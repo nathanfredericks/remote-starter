@@ -1,0 +1,65 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/rstart-proto",
+    "crates/rstart-core",
+    "crates/relay-server",
+    "crates/rstart-sim",
+    "crates/rstart-ble-ota",
+]
+exclude = [
+    "crates/firmware-esp32s3",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+rust-version = "1.89"
+
+[workspace.dependencies]
+# Core no_std crypto & hashing (zero alloc, explicit byte arrays -> no rand_core conflicts)
+ed25519-dalek = { version = "2.1", default-features = false }
+x25519-dalek = { version = "2.0", default-features = false, features = ["static_secrets"] }
+chacha20poly1305 = { version = "0.10", default-features = false }
+blake2 = { version = "0.10", default-features = false }
+sha2 = { version = "0.10", default-features = false }
+subtle = { version = "2.6", default-features = false }
+
+# Embassy async primitives (no global mock-driver in core; isolated Clock trait)
+embassy-futures = "0.1"
+
+# Flash storage (no_std wear-leveled NOR flash map & queue)
+embedded-storage-async = "0.4"
+sequential-storage = "4.0"
+
+# Host / Relay / Simulator dependencies
+tokio = { version = "1.43", features = ["full"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+
+# Workspace crates
+rstart-proto = { path = "crates/rstart-proto" }
+rstart-core = { path = "crates/rstart-core" }
+rstart-ble-ota = { path = "crates/rstart-ble-ota" }
+relay-server = { path = "crates/relay-server" }
+
+[profile.dev]
+overflow-checks = true
+
+[profile.release]
+overflow-checks = true
+lto = true
+codegen-units = 1
+
+# The tests and the simulator spend most of their time in signatures, key exchange and the
+# checksums of the flash storage, so those libraries are optimised even in test builds.
+[profile.dev.package]
+curve25519-dalek = { opt-level = 3 }
+ed25519-dalek = { opt-level = 3 }
+x25519-dalek = { opt-level = 3 }
+blake2 = { opt-level = 3 }
+sha2 = { opt-level = 3 }
+chacha20 = { opt-level = 3 }
+poly1305 = { opt-level = 3 }
+sequential-storage = { opt-level = 3 }

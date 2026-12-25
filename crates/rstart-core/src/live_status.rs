@@ -1,0 +1,127 @@
+//! Tells the relay the car's state while it matters. Records of the [`crate::OfflineLog`] are
+//! read from flash, so they stay in the car until every output is off: a whole remote run, up
+//! to 30 min.
+
+use core::mem::discriminant;
+
+use rstart_proto::{LockState, Packet, TelemetryBatch, TelemetrySnapshot, VehicleState};
+
+/// During a remote run a snapshot goes at least this often (ms). It makes up for a lost one,
+/// also for the answer to an `ExtendRun`.
+pub const RUN_STATUS_INTERVAL_MS: u64 = 60_000;
+
+/// Decides when a snapshot is sent as a [`Packet::TelemetryPush`].
+pub struct LiveStatus {
+    batch_seq: u32,
+    /// State, locks and doors in the last snapshot sent.
+    state: VehicleState,
+    lock_state: LockState,
+    doors_ajar_mask: u8,
+    sent_ms: u64,
+}
+
+impl LiveStatus {
+    /// `boot_id` keeps the batch numbers of two boots apart: the relay ignores a repeated one.
+    pub const fn new(boot_id: u16) -> Self {
+        Self {
+            batch_seq: (boot_id as u32) << 16,
+            state: VehicleState::Parked,
+            lock_state: LockState::Unknown,
+            doors_ajar_mask: 0,
+            sent_ms: 0,
+        }
+    }
+
+    /// The packet to send now, if any: when the vehicle state, the locks or the doors have
+    /// changed, and every [`RUN_STATUS_INTERVAL_MS`] of a remote run. It counts as sent. Call it
+    /// only while the link is up and the data budget allows telemetry.
+    pub fn next(&mut self, now_ms: u64, snapshot: TelemetrySnapshot) -> Option<Packet> {
+        let state = snapshot.vehicle_state;
+        let changed = discriminant(&state) != discriminant(&self.state)
+            || snapshot.lock_state != self.lock_state
+            || snapshot.doors_ajar_mask != self.doors_ajar_mask;
+        let running = matches!(state, VehicleState::RemoteRunning { .. });
+        if !changed && !(running && now_ms.saturating_sub(self.sent_ms) >= RUN_STATUS_INTERVAL_MS) {
+            return None;
+        }
+        self.state = state;
+        self.lock_state = snapshot.lock_state;
+        self.doors_ajar_mask = snapshot.doors_ajar_mask;
+        self.sent_ms = now_ms;
+        self.batch_seq = self.batch_seq.wrapping_add(1);
+        let mut batch = TelemetryBatch::new(self.batch_seq);
+        batch.push(snapshot);
+        Some(Packet::TelemetryPush(batch))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rstart_proto::DoorMask;
+
+    /// Batch number and state of what is sent at `now_ms` with the car in `state`.
+    fn sent(l: &mut LiveStatus, now_ms: u64, state: VehicleState) -> Option<(u32, VehicleState)> {
+        let snapshot = TelemetrySnapshot {
+            vehicle_state: state,
+            ..Default::default()
+        };
+        match l.next(now_ms, snapshot)? {
+            Packet::TelemetryPush(b) => Some((b.batch_seq, b.as_slice()[0].vehicle_state)),
+            other => panic!("expected TelemetryPush, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_snapshot_goes_on_every_change_and_every_minute_of_a_run() {
+        const HOUR: u64 = 3_600_000;
+        let running = |remaining_s| VehicleState::RemoteRunning { remaining_s };
+        let cranking = VehicleState::Cranking { attempt: 1 };
+        let mut l = LiveStatus::new(3);
+        let first = 3 << 16 | 1;
+        assert_eq!(sent(&mut l, HOUR, VehicleState::Parked), None);
+        assert_eq!(sent(&mut l, HOUR + 1, cranking), Some((first, cranking)));
+        assert_eq!(sent(&mut l, HOUR + 2, cranking), None);
+        let t = HOUR + 10_000;
+        assert_eq!(
+            sent(&mut l, t, running(900)),
+            Some((first + 1, running(900)))
+        );
+        assert_eq!(sent(&mut l, t + 59_999, running(841)), None);
+        assert_eq!(
+            sent(&mut l, t + 60_000, running(840)),
+            Some((first + 2, running(840)))
+        );
+        assert_eq!(sent(&mut l, t + 60_001, running(839)), None);
+        let t = t + 70_000;
+        assert_eq!(
+            sent(&mut l, t, VehicleState::Parked),
+            Some((first + 3, VehicleState::Parked))
+        );
+        // Parked, the records of the offline log tell the rest.
+        assert_eq!(sent(&mut l, t + HOUR, VehicleState::Parked), None);
+    }
+
+    /// Locking the car is often the last thing it hears before its bus goes quiet.
+    #[test]
+    fn a_change_of_the_locks_or_doors_goes_at_once() {
+        let mut l = LiveStatus::new(3);
+        let mut goes = |lock_state, doors_ajar_mask| {
+            let snapshot = TelemetrySnapshot {
+                lock_state,
+                doors_ajar_mask,
+                ..Default::default()
+            };
+            l.next(1, snapshot).is_some()
+        };
+        for (lock_state, doors) in [
+            (LockState::Unlocked, 0),
+            (LockState::Unlocked, DoorMask::DRIVER),
+            (LockState::Unlocked, 0),
+            (LockState::Locked, 0),
+        ] {
+            assert!(goes(lock_state, doors), "{lock_state:?} {doors}");
+            assert!(!goes(lock_state, doors), "{lock_state:?} {doors} again");
+        }
+    }
+}

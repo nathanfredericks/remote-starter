@@ -1,0 +1,19 @@
+# Advisories that were reviewed and accepted, so that `scripts/check.sh audit` fails only on
+# something new.
+#
+# heapless 0.8.0 comes in only through embassy-sync, which does not use the affected calls. Our
+# own code uses heapless 0.9.
+[advisories]
+ignore = [
+    "RUSTSEC-2026-0620", # curve25519-dalek: wrong only with AVX-512, which takes a nightly compiler on x86-64
+    "RUSTSEC-2026-0387", # crypto-bigint: only signs the token for Apple, which nobody outside can time
+    "RUSTSEC-2026-0574", # heapless: `FindMutView::pop` is never called
+    "RUSTSEC-2026-0575", # heapless: `Spsc::peek` is never called
+    "RUSTSEC-2026-0576", # heapless: `IndexMap::truncate` is never called
+    "RUSTSEC-2026-0577", # heapless: needs an element whose `Drop` panics, and there is none
+    "RUSTSEC-2026-0578", # heapless: `SortedLinkedList` is never used
+    "RUSTSEC-2026-0579", # heapless: `Deque` is never made with `TryFrom`
+    "RUSTSEC-2026-0580", # heapless: its Treiber stack is never used
+    "RUSTSEC-2026-0581", # heapless: `Deque::make_contiguous` is never called
+    "RUSTSEC-2026-0582", # heapless: `IndexMap` is never used
+]

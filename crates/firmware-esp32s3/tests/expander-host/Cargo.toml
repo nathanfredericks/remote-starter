@@ -1,0 +1,40 @@
+# From repository root: cargo test --manifest-path crates/firmware-esp32s3/tests/expander-host/Cargo.toml
+[workspace]
+
+[package]
+name = "expander-host"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+# Named here only because the included files have code for them. The stop tests are those of the
+# build for a real crank. scripts/check.sh also runs those of the heartbeat's dry check.
+[features]
+default = ["bench", "test-kill-1s", "test-hb-starve", "test-crank-cap-3s"]
+active-gps-antenna = []
+bench = []
+prod-secure = []
+test-crank-cap-3s = []
+test-hb-starve = []
+test-kill-1s = []
+test-run-cap-30s = []
+test-single-path = []
+
+[[test]]
+name = "expander"
+path = "expander.rs"
+
+[[test]]
+name = "pmu"
+path = "pmu.rs"
+
+[dev-dependencies]
+rstart-core = { path = "../../../rstart-core", features = ["bench"] }
+rstart-proto = { path = "../../../rstart-proto" }
+critical-section = { version = "1", features = ["std"] }
+embassy-sync = "0.6"
+embassy-time = { version = "0.5", features = ["mock-driver", "generic-queue-8"] }
+embedded-hal-async = "1.0"
+embedded-io-async = "0.7"
+heapless = "0.9"

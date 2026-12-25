@@ -1,0 +1,32 @@
+# Build output
+target/
+.build/
+.swiftpm/
+DerivedData*/
+ios/*.xcodeproj/
+ios/Screenshots/
+*.bin
+*.elf
+
+# Case: Python and slicer output
+__pycache__/
+.venv/
+*.gcode
+
+# Secrets and local settings
+.keys-offline/
+*.key
+*.pem
+*.p8
+*.hex
+.env*
+/relay.json
+ios/Local.xcconfig
+
+# Private data
+car-logs/
+relay-data/
+
+# Tools
+.claude/
+.DS_Store

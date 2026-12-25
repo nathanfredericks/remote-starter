@@ -1,0 +1,42 @@
+{
+  "udp_bind": "0.0.0.0:4141",
+  "http_bind": "127.0.0.1:8080",
+  "server_static_priv_hex": "4242424242424242424242424242424242424242424242424242424242424242",
+  "ios_bearer_token": "replace-with-strong-random-bearer-token",
+  "command_ttl_secs": 15,
+  "challenge_hold_secs": 90,
+  "online_window_secs": 1300,
+  "default_oil_interval_km": 8000,
+  "max_dedup_window": 1024,
+  "tank_litres": 51.1,
+  "gauge_full_litres": 53.3,
+  "utc_offset_minutes": -240,
+  "daylight_saving": true,
+  "require_prod_secrets": true,
+  "allow_dev_secrets": false,
+  "data_dir": "./relay-data",
+  "zones_path": "crates/relay-server/data/ns-price-zones.geojson",
+  "nserb_url": "https://nserbt.ca/nseb/mandates/gasoline-diesel-pricing/gasoline-diesel-prices-zone-map",
+  "weather_url": "https://api.weather.gc.ca/collections/citypageweather-realtime/items",
+  "fetch_interval_secs": 3600,
+  "external_fetch_enabled": true,
+  "devices": [
+    {
+      "device_id_hex": "0102030405060708",
+      "device_static_pub_hex": "0000000000000000000000000000000000000000000000000000000000000000"
+    }
+  ],
+  "apns": {
+    "endpoint_override": null,
+    "sandbox": true,
+    "team_id": "ABCDE12345",
+    "key_id": "12345ABCDE",
+    "p8_pem_path": "/etc/rstart-relay/AuthKey_12345ABCDE.p8",
+    "bundle_id": "com.example.RemoteStarter",
+    "apns_timeout_secs": 10,
+    "jwt_cache_ttl_secs": 3000,
+    "device_tokens": [
+      "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"
+    ]
+  }
+}

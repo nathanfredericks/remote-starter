@@ -1,0 +1,34 @@
+# From repository root: cargo test --manifest-path crates/firmware-esp32s3/tests/modem-host/Cargo.toml
+[workspace]
+
+[package]
+name = "modem-host"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+# Named here only because the drivers have code for them.
+[features]
+active-gps-antenna = []
+bench = []
+wifi-dev = []
+
+[[test]]
+name = "modem"
+path = "modem.rs"
+
+[[test]]
+name = "ota_storage"
+path = "ota_storage.rs"
+
+[dev-dependencies]
+rstart-core = { path = "../../../rstart-core" }
+rstart-proto = { path = "../../../rstart-proto" }
+critical-section = { version = "1", features = ["std"] }
+embassy-futures = "0.1"
+embassy-time = { version = "0.5", features = ["mock-driver", "generic-queue-8"] }
+embedded-hal = "1.0"
+embedded-hal-async = "1.0"
+embedded-io-async = "0.7"
+embedded-storage = "0.3"

@@ -1,0 +1,95 @@
+# The three builds (run from this directory; `cargo +esp` picks the Xtensa toolchain):
+#
+# Bench build: USB console (`scripts/bench.py`), placeholder keys allowed. Used for the
+# board tests (docs/build.md, "The boards") and the checks (docs/checks.md).
+#   cargo +esp build --release --features bench
+#
+# Car build: no console. Refuses to compile without the relay host, the device id and every
+# key, set as the RSTART_* variables at the top of src/config.rs.
+#   cargo +esp build --release
+#
+# Development build with the Wi-Fi uplink: the car build plus Wi-Fi, so the same variables are
+# required, and RSTART_WIFI_SSID and RSTART_WIFI_PASS as well. Never stays in the car.
+#   cargo +esp build --release --features wifi-dev
+#
+# `prod-secure` is for the eFuse-protected image only (PROVISIONING.md): the car build that no
+# development feature can be added to.
+
+# Its own workspace, so it also builds from a git worktree inside the repository.
+[workspace]
+
+[package]
+name = "firmware-esp32s3"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+rust-version = "1.95"
+
+[features]
+default = []
+# USB bench console (src/bench.rs). Placeholder keys allowed. Never with `prod-secure`.
+bench = ["rstart-core/bench"]
+# Production build: does not compile together with a development feature.
+prod-secure = []
+# Test builds for the dry stop runs and first cranks (docs/checks.md). They never ship: each one prints a
+# banner at boot, each turns on `bench`, and none compiles together with `prod-secure`.
+# GPIO 48 is driven low 1.0 s after the START output turns on.
+test-kill-1s = ["bench"]
+# The GPIO 21 heartbeat stops when the START output turns on.
+test-hb-starve = ["bench"]
+# Dry-check modifier for the two builds above: START is held until the stop under test
+# acts, and with `test-hb-starve` GPIO 48 stays an input (KILL disabled).
+test-single-path = ["bench"]
+# Any START output ends 3 s after it turns on.
+test-crank-cap-3s = ["bench"]
+# The session ends 30 s after START is released.
+test-run-cap-30s = ["bench"]
+# Enable AXP2101 BLDO2 (3.3 V) rail for an active GNSS antenna (off by default to save power).
+active-gps-antenna = []
+# Dev-only Wi-Fi station uplink (src/wifi_link.rs). Never ships: needs RSTART_WIFI_SSID and
+# RSTART_WIFI_PASS at build time, prints a banner at boot and fails to build with `prod-secure`.
+wifi-dev = ["dep:embassy-net", "esp-radio/wifi", "esp-radio/coex"]
+
+[dependencies]
+esp-hal = { version = "1.0", features = ["esp32s3", "unstable"] }
+esp-rtos = { version = "0.4", features = ["esp32s3", "embassy", "esp-radio"] }
+# BLE (spike): controller + host stack must agree on bt-hci 0.9.
+esp-radio = { version = "=1.0.0-beta.1", default-features = false, features = ["esp32s3", "ble", "esp-alloc", "unstable"] }
+esp-alloc = { version = "0.11", features = ["esp32s3"] }
+trouble-host = { version = "0.7", default-features = false, features = ["peripheral", "gatt", "derive", "default-packet-pool-mtu-255"] }
+heapless = "0.9"
+static_cell = "2.1"
+esp-storage = { version = "0.10", features = ["esp32s3", "embedded-storage"] }
+esp-backtrace = { version = "0.20", features = ["esp32s3", "println"] }
+esp-println = { version = "0.18", features = ["esp32s3"] }
+
+embassy-executor = "0.10"
+embassy-time = "0.5"
+embassy-sync = "0.6"
+embassy-futures = "0.1"
+embassy-net = { version = "0.9", default-features = false, features = ["udp", "dhcpv4", "dns", "proto-ipv4", "medium-ethernet"], optional = true }
+
+embedded-can = "0.4"
+embedded-hal = "1.0"
+embedded-hal-async = "1.0"
+embedded-io-async = "0.7"
+embedded-storage = "0.3"
+embedded-storage-async = "0.4"
+ed25519-dalek = { version = "2.1", default-features = false }
+
+rstart-proto = { path = "../rstart-proto" }
+rstart-core = { path = "../rstart-core" }
+esp-bootloader-esp-idf = { version = "0.6.0", features = ["esp32s3"] }
+
+[build-dependencies]
+ed25519-dalek = { version = "2.1", default-features = false }
+
+[profile.dev]
+opt-level = "s"
+overflow-checks = true
+
+[profile.release]
+opt-level = "s"
+overflow-checks = true
+lto = true
+codegen-units = 1

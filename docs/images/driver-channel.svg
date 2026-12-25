@@ -1,0 +1,187 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="1010" viewBox="0 0 1100 1010" role="img" aria-labelledby="svg-title svg-desc">
+  <title id="svg-title">Driver channel, fob press channel and relay blades</title>
+  <desc id="svg-desc">Three panels. One relay driver channel with its MOSFET, gate resistors, relay coil and diode. One fob press channel, where the MOSFET acts as the button. A map of the relay blades at rest and with the coil on, with the meter readings that identify each blade.</desc>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1F2328; }
+    .title { font-size: 24px; font-weight: 700; }
+    .head { font-size: 17px; font-weight: 700; }
+    .name { font-size: 15px; font-weight: 700; }
+    .label { font-size: 14px; }
+    .small { font-size: 13px; }
+    .tag { font-size: 13px; font-weight: 700; fill: #C62828; }
+    .warn { font-size: 14px; font-weight: 700; fill: #A40E26; }
+    .c { text-anchor: middle; }
+    .e { text-anchor: end; }
+    .power { fill: none; stroke: #C62828; stroke-width: 3; stroke-linejoin: round; }
+    .signal { fill: none; stroke: #1558B0; stroke-width: 2; stroke-linejoin: round; }
+    .car { fill: none; stroke: #0B7A53; stroke-width: 5; stroke-linejoin: round; }
+    .gnd { fill: none; stroke: #1F2328; stroke-width: 2; stroke-linejoin: round; }
+    .part { fill: #FFFFFF; stroke: #1F2328; stroke-width: 2; stroke-linejoin: round; }
+    .solid { fill: #1F2328; stroke: #1F2328; stroke-width: 1; stroke-linejoin: round; }
+    .line { fill: none; stroke: #1F2328; stroke-width: 2; stroke-linejoin: round; }
+    .group { fill: #F3F5F8; stroke: #8C959F; stroke-width: 1.5; }
+    .block { fill: #FFFFFF; stroke: #57606A; stroke-width: 1.5; }
+    .carbox { fill: #E7F4EE; stroke: #0B7A53; stroke-width: 1.5; }
+    .tagbox { fill: #FDECEC; stroke: #C62828; stroke-width: 1.5; }
+    .dotp { fill: #C62828; } .dots { fill: #1558B0; } .dotc { fill: #0B7A53; } .dotg { fill: #1F2328; }
+  </style>
+  <rect id="background" width="1100" height="1010" fill="#FFFFFF"/>
+  <text x="24" y="40" class="title">Driver channels and relay blades</text>
+  <g id="legend">
+    <path id="legend-power" class="power" d="M24 66 H64"/>
+    <text x="72" y="71" class="label">Power</text>
+    <path id="legend-signal" class="signal" d="M140 66 H180"/>
+    <text x="188" y="71" class="label">Signal</text>
+    <path id="legend-gnd" class="gnd" d="M256 66 H296"/>
+    <text x="304" y="71" class="label">Module GND</text>
+    <text x="420" y="71" class="label">A diode's band is the bar on its symbol. The nine driver channels are the same up to the drain.</text>
+  </g>
+  <g id="relay-channel">
+    <rect id="relay-channel-group" class="group" x="14" y="92" width="528" height="462" rx="6"/>
+    <text x="30" y="118" class="head">1. Relay channel: M, RUN, ACC, START</text>
+    <rect id="relay-term" class="block" x="30" y="326" width="112" height="48" rx="6"/>
+    <text x="86" y="347" class="small c">Expander pin</text>
+    <text x="86" y="365" class="name c">21, 22, 23, 24</text>
+    <path id="relay-in" class="signal" d="M142 350 H168"/>
+    <rect id="relay-r-100" class="part" x="168" y="342" width="44" height="16"/>
+    <text x="190" y="334" class="label c">100 Ω</text>
+    <path id="relay-gate" class="signal" d="M212 350 H304"/>
+    <circle class="dots" cx="244" cy="350" r="4.5"/>
+    <path id="relay-r-10k-top" class="signal" d="M244 350 V378"/>
+    <rect id="relay-r-10k" class="part" x="236" y="378" width="16" height="44"/>
+    <text x="228" y="405" class="label e">10 kΩ</text>
+    <path id="relay-r-10k-bottom" class="gnd" d="M244 422 V442 H336"/>
+    <circle class="dotg" cx="336" cy="442" r="4.5"/>
+    <g id="relay-irlz44n"><path class="line" style="stroke-width:3" d="M304 330 V370 M313 326 V340 M313 343 V357 M313 360 V374"/><path class="line" d="M313 333 H336 V320 M313 367 H336 V380 M313 350 H336 V367"/><path class="solid" d="M315 350 l10 -5 v10 z"/></g>
+    <path id="relay-source" class="gnd" d="M336 380 V454"/>
+    <path class="gnd" d="M336 454 V462 M325 462 H347 M329 467 H343 M333 472 H339"/>
+    <text x="296" y="372" class="small e">gate</text>
+    <text x="346" y="330" class="small">drain</text>
+    <text x="346" y="353" class="name">IRLZ44N</text>
+    <text x="346" y="382" class="small">source</text>
+    <path id="drain-85" class="signal" d="M336 320 V246"/>
+    <path id="coil" class="part" d="M322 204 H350 V246 H322 Z M322 246 L350 204"/>
+    <path id="coil-86" class="power" d="M336 204 V150"/>
+    <rect id="term-prot12v" class="tagbox" x="282" y="132" width="108" height="28" rx="6"/>
+    <text x="336" y="151" class="tag c">PROT_12V</text>
+    <path id="diode-top" class="power" d="M336 184 H420 V215"/>
+    <g id="coil-diode" transform="translate(420 225) rotate(270)"><path class="solid" d="M-10 -10 L8 0 L-10 10 Z"/><path class="line" style="stroke-width:3" d="M9 -11 V11"/></g>
+    <path id="diode-bottom" class="signal" d="M420 234 V266 H336"/>
+    <circle class="dotp" cx="336" cy="184" r="4.5"/>
+    <circle class="dots" cx="336" cy="266" r="4.5"/>
+    <text x="327" y="190" class="name e">86</text>
+    <text x="327" y="272" class="name e">85</text>
+    <text x="312" y="230" class="small e">relay coil</text>
+    <text x="438" y="223" class="name">1N4007</text>
+    <text x="438" y="240" class="small">band on 86</text>
+    <g id="irlz44n-pinout">
+      <rect class="part" x="456" y="318" width="48" height="26"/><rect class="solid" x="456" y="344" width="48" height="38"/><path class="line" style="stroke-width:4" d="M464 382 V410 M480 382 V410 M496 382 V410"/><circle class="part" cx="480" cy="331" r="6"/>
+      <text x="464" y="426" class="name c">G</text>
+      <text x="480" y="426" class="name c">D</text>
+      <text x="496" y="426" class="name c">S</text>
+      <text x="480" y="310" class="small c">tab is drain</text>
+      <text x="480" y="446" class="small c">text facing you</text>
+    </g>
+    <text x="30" y="491" class="small">Solder the 10 kΩ straight across the gate and source legs.</text>
+    <text x="30" y="508" class="small">BYPASS (pin 25): the drain goes to the bypass box's black wire. Its 1N4007 goes</text>
+    <text x="30" y="525" class="small">from black to red at the module end, band on red.</text>
+    <text x="30" y="545" class="warn">No MOSFET tab may touch another tab or part.</text>
+  </g>
+  <g id="fob-channel">
+    <rect id="fob-channel-group" class="group" x="558" y="92" width="528" height="462" rx="6"/>
+    <text x="574" y="118" class="head">2. Fob press channel: LOCK, UNLOCK, TRUNK, HORN</text>
+    <rect id="fob-term" class="block" x="574" y="326" width="112" height="48" rx="6"/>
+    <text x="630" y="347" class="small c">Expander pin</text>
+    <text x="630" y="365" class="name c">26, 27, 1, 5</text>
+    <path id="fob-in" class="signal" d="M686 350 H712"/>
+    <rect id="fob-r-100" class="part" x="712" y="342" width="44" height="16"/>
+    <text x="734" y="334" class="label c">100 Ω</text>
+    <path id="fob-gate" class="signal" d="M756 350 H848"/>
+    <circle class="dots" cx="788" cy="350" r="4.5"/>
+    <path id="fob-r-10k-top" class="signal" d="M788 350 V378"/>
+    <rect id="fob-r-10k" class="part" x="780" y="378" width="16" height="44"/>
+    <text x="772" y="405" class="label e">10 kΩ</text>
+    <path id="fob-r-10k-bottom" class="gnd" d="M788 422 V442 H880"/>
+    <circle class="dotg" cx="880" cy="442" r="4.5"/>
+    <g id="fob-irlz44n"><path class="line" style="stroke-width:3" d="M848 330 V370 M857 326 V340 M857 343 V357 M857 360 V374"/><path class="line" d="M857 333 H880 V320 M857 367 H880 V380 M857 350 H880 V367"/><path class="solid" d="M859 350 l10 -5 v10 z"/></g>
+    <path id="fob-source" class="gnd" d="M880 380 V454"/>
+    <path class="gnd" d="M880 454 V462 M869 462 H891 M873 467 H887 M877 472 H883"/>
+    <text x="840" y="372" class="small e">gate</text>
+    <text x="890" y="330" class="small">drain</text>
+    <text x="890" y="353" class="name">IRLZ44N</text>
+    <text x="890" y="382" class="small">source</text>
+    <rect id="fob-box" class="block" x="760" y="132" width="310" height="116" rx="6"/>
+    <text x="776" y="154" class="name">Spare key fob</text>
+    <text x="1054" y="154" class="small e">no coin cell</text>
+    <path id="drain-pad" class="signal" d="M880 320 V248"/>
+    <path id="fob-button" class="line" d="M880 248 V196 H902 M940 196 H966 V248 M902 184 H940 M921 184 V174"/><circle class="part" cx="904" cy="196" r="4"/><circle class="part" cx="938" cy="196" r="4"/>
+    <text x="870" y="223" class="small e">button</text>
+    <text x="870" y="240" class="small e">input pad</text>
+    <text x="976" y="223" class="small">battery −</text>
+    <text x="1060" y="240" class="small e">battery +</text>
+    <path id="fob-minus" class="gnd" d="M966 248 V262"/>
+    <path class="gnd" d="M966 262 V270 M955 270 H977 M959 275 H973 M963 280 H969"/>
+    <path id="fob-plus" class="power" d="M1040 248 V284"/>
+    <g id="fob-diode" transform="translate(1040 294) rotate(270)"><path class="solid" d="M-10 -10 L8 0 L-10 10 Z"/><path class="line" style="stroke-width:3" d="M9 -11 V11"/></g>
+    <path id="fob-3v3" class="power" d="M1040 304 V330"/>
+    <rect class="tagbox" x="1018" y="330" width="44" height="20" rx="4"/>
+    <text x="1040" y="344.5" class="tag c">3V3</text>
+    <text x="1024" y="299" class="small e">1N4007</text>
+    <text x="1070" y="384" class="small e">Fob + contact:</text>
+    <text x="1070" y="401" class="small e">2.6 to 3.1 V</text>
+    <text x="574" y="494" class="small">The MOSFET does what your finger does: it joins the input pad to battery minus.</text>
+    <text x="574" y="512" class="small">LOCK, UNLOCK and TRUNK go to those pads. HORN goes to the panic pad.</text>
+    <text x="574" y="536" class="warn">No coin cell once wired. Never switch on two fob channels at once.</text>
+  </g>
+  <g id="relay-blades">
+    <rect id="relay-blades-group" class="group" x="14" y="570" width="1072" height="424" rx="6"/>
+    <text x="30" y="596" class="head">3. Relay blades</text>
+    <text x="130" y="630" class="name c">Coil off</text>
+    <text x="130" y="648" class="small c">30 joins 87a</text>
+    <text x="360" y="630" class="name c">Coil on</text>
+    <text x="360" y="648" class="small c">30 joins 87</text>
+    <g id="relay-off">
+      <rect id="relay-off-box" class="block" x="40" y="702" width="180" height="150" rx="6"/>
+      <path class="part" d="M70 756 h28 v42 h-28 z m0 42 l28 -42"/>
+      <path class="line" d="M84 756 V686"/><path class="line" d="M84 798 V868"/>
+      <path class="line" d="M140 686 V752 M190 686 V752 M165 868 V802"/><path class="line" style="stroke-width:4" d="M165 802 L144 754"/><circle class="solid" cx="165" cy="802" r="4"/><circle class="part" cx="140" cy="752" r="4"/><circle class="part" cx="190" cy="752" r="4"/>
+      <text x="84" y="679" class="name c">86</text>
+      <text x="140" y="679" class="name c">87a</text>
+      <text x="190" y="679" class="name c">87</text>
+      <text x="84" y="884" class="name c">85</text>
+      <text x="165" y="884" class="name c">30</text>
+    </g>
+    <g id="relay-on">
+      <rect id="relay-on-box" class="block" x="270" y="702" width="180" height="150" rx="6"/>
+      <path class="part" d="M300 756 h28 v42 h-28 z m0 42 l28 -42"/>
+      <path class="power" d="M314 756 V686"/><path class="signal" d="M314 798 V868"/>
+      <path class="line" d="M370 686 V752 M420 686 V752 M395 868 V802"/><path class="line" style="stroke-width:4" d="M395 802 L416 754"/><circle class="solid" cx="395" cy="802" r="4"/><circle class="part" cx="370" cy="752" r="4"/><circle class="part" cx="420" cy="752" r="4"/>
+      <text x="314" y="679" class="name c">86</text>
+      <text x="370" y="679" class="name c">87a</text>
+      <text x="420" y="679" class="name c">87</text>
+      <text x="314" y="884" class="name c">85</text>
+      <text x="395" y="884" class="name c">30</text>
+    </g>
+    <text x="30" y="922" class="small">86: PROT_12V. 85: its MOSFET drain.</text>
+    <text x="30" y="940" class="small">30 and 87: heavy wire. 87a: nothing.</text>
+    <text x="500" y="630" class="name">Find the blades with a meter on ohms. Relay unpowered. Measure every pair.</text>
+    <rect id="meter-table" class="block" x="500" y="644" width="566" height="96" rx="6"/>
+    <text x="514" y="666" class="label">About 60 to 100 Ω</text>
+    <text x="710" y="666" class="label">85 and 86 (the coil), either way round</text>
+    <text x="514" y="698" class="label">0 Ω</text>
+    <text x="710" y="698" class="label">30 and 87a (closed at rest)</text>
+    <text x="514" y="730" class="label">Open to every other blade</text>
+    <text x="710" y="730" class="label">87</text>
+    <path class="line" d="M500 676 H1066 M500 708 H1066 M696 644 V740" style="stroke:#57606A;stroke-width:1"/>
+    <text x="500" y="772" class="name">Tell 30 from 87a</text>
+    <text x="500" y="791" class="small">1. Wire the coil and its diode. Switch the relay on with its bench command:</text>
+    <text x="514" y="808" class="small">out m on, out run on and out acc on last 30 s; out start on lasts only 5 s.</text>
+    <text x="500" y="826" class="small">2. Meter on continuity. Keep one probe on 87.</text>
+    <text x="500" y="844" class="small">3. Touch each blade of the 30 and 87a pair. The one that beeps is 30. Mark it.</text>
+    <text x="500" y="871" class="small">This drawing shows how the blades connect, not where they sit. Blade positions</text>
+    <text x="500" y="888" class="small">differ between models. Check every relay, even four of the same model.</text>
+    <text x="500" y="916" class="warn">Insulate 87a. It is joined to 30 at rest, so on relay M it is live</text>
+    <text x="500" y="935" class="warn">whenever the constant lead is.</text>
+    <text x="500" y="962" class="small">Then do the interlock check in the build guide. It finds swapped blades.</text>
+  </g>
+</svg>

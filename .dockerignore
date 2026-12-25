@@ -1,0 +1,21 @@
+# Only what the relay image is built from. Cargo needs the manifest and source of every workspace crate.
+*
+!Cargo.toml
+!Cargo.lock
+!LICENSE
+!THIRD-PARTY.md
+!crates
+crates/firmware-esp32s3
+crates/*/*
+!crates/*/Cargo.toml
+!crates/*/src
+!crates/relay-server/data
+
+**/.DS_Store
+**/.env*
+**/*.key
+**/*.pem
+**/*.p8
+**/*.hex
+**/relay.json
+**/relay-data

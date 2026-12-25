@@ -1,0 +1,440 @@
+{
+  "_comment": "The app's notification for each car alert, checked by relay-server (tests/notification_fixture.rs) and RemoteStarterKit (AlertNotificationFixtureTests). The app's copy is the source: change it there, then here, then in src/notification_copy.rs. Levels use the app's names (timeSensitive); the relay sends time-sensitive. app_notifications holds the relay's own pushes (walk-away, climate, fill-up): the title is always the app's; a body is the app's too unless the entry has relay_body, which is the relay's own wording for a trigger the app's sentence would be untrue for. Numbers are formatted as in English (Canada).",
+  "device_id": "a1b2c3d4e5f60718",
+  "thread": "vehicle.a1b2c3d4e5f60718",
+  "alerts": [
+    {
+      "alert": {
+        "kind": "fault",
+        "fault": "UnauthorizedBrakeAbort"
+      },
+      "snapshot": {
+        "state": "parked",
+        "start_lockout": false
+      },
+      "title": "Engine stopped",
+      "body": "The brake was pressed.",
+      "level": "active",
+      "category": "rstart.category.activity",
+      "identifier": "rstart.a1b2c3d4e5f60718.fault.unauthorizedBrakeAbort"
+    },
+    {
+      "alert": {
+        "kind": "fault",
+        "fault": "MidRunStall"
+      },
+      "snapshot": {
+        "state": "parked",
+        "start_lockout": false
+      },
+      "title": "Engine stalled",
+      "body": "The engine stalled and was turned off.",
+      "level": "active",
+      "category": "rstart.category.restartable",
+      "identifier": "rstart.a1b2c3d4e5f60718.fault.midRunStall"
+    },
+    {
+      "alert": {
+        "kind": "fault",
+        "fault": "CrankFailedNoRpm"
+      },
+      "snapshot": {
+        "state": "parked",
+        "start_lockout": false
+      },
+      "title": "Car didn’t start",
+      "body": "The car tried to start, but the engine didn’t run.",
+      "level": "active",
+      "category": "rstart.category.restartable",
+      "identifier": "rstart.a1b2c3d4e5f60718.fault.crankFailedNoRpm"
+    },
+    {
+      "alert": {
+        "kind": "fault",
+        "fault": "ExpanderBusFault"
+      },
+      "snapshot": {
+        "state": "parked",
+        "start_lockout": false
+      },
+      "title": "Controller reset",
+      "body": "The car’s controller had a hardware problem and reset.",
+      "level": "passive",
+      "category": "rstart.category.activity",
+      "identifier": "rstart.a1b2c3d4e5f60718.fault.expanderBusFault"
+    },
+    {
+      "alert": {
+        "kind": "fault",
+        "fault": "CanBusFault"
+      },
+      "snapshot": {
+        "state": "parked",
+        "start_lockout": false
+      },
+      "title": "Engine computer silent",
+      "body": "The engine computer didn’t answer after the module woke it.",
+      "level": "passive",
+      "category": "rstart.category.activity",
+      "identifier": "rstart.a1b2c3d4e5f60718.fault.canBusFault"
+    },
+    {
+      "alert": {
+        "kind": "fault",
+        "fault": "OtaVerifyFailed"
+      },
+      "snapshot": {
+        "state": "parked",
+        "start_lockout": false
+      },
+      "title": "Firmware update failed",
+      "body": "The update couldn’t be verified.",
+      "level": "active",
+      "category": "rstart.category.activity",
+      "identifier": "rstart.a1b2c3d4e5f60718.fault.otaVerifyFailed"
+    },
+    {
+      "alert": {
+        "kind": "fault",
+        "fault": "OtaRolledBack"
+      },
+      "snapshot": {
+        "state": "parked",
+        "start_lockout": false
+      },
+      "title": "Firmware rolled back",
+      "body": "The update failed and the car went back to its old firmware.",
+      "level": "active",
+      "category": "rstart.category.activity",
+      "identifier": "rstart.a1b2c3d4e5f60718.fault.otaRolledBack"
+    },
+    {
+      "alert": {
+        "kind": "fault",
+        "fault": "LowFuelCutoff"
+      },
+      "snapshot": {
+        "state": "parked",
+        "start_lockout": false
+      },
+      "title": "Fuel too low",
+      "body": "The engine stopped because the fuel is too low.",
+      "level": "active",
+      "category": "rstart.category.activity",
+      "identifier": "rstart.a1b2c3d4e5f60718.fault.lowFuelCutoff"
+    },
+    {
+      "alert": {
+        "kind": "fault",
+        "fault": "StartStuck"
+      },
+      "snapshot": {
+        "state": "parked",
+        "start_lockout": false
+      },
+      "title": "Car fault",
+      "body": "The car found a hardware fault. Start stays off until it is repaired.",
+      "level": "active",
+      "category": "rstart.category.activity",
+      "identifier": "rstart.a1b2c3d4e5f60718.fault.startStuck"
+    },
+    {
+      "alert": {
+        "kind": "fault",
+        "fault": "StartSenseFault"
+      },
+      "snapshot": {
+        "state": "parked",
+        "start_lockout": false
+      },
+      "title": "Car fault",
+      "body": "The car found a hardware fault. Start stays off until it is repaired.",
+      "level": "active",
+      "category": "rstart.category.activity",
+      "identifier": "rstart.a1b2c3d4e5f60718.fault.startSenseFault"
+    },
+    {
+      "alert": {
+        "kind": "fault",
+        "fault": "FailSafeSelfTestFailed"
+      },
+      "snapshot": {
+        "state": "parked",
+        "start_lockout": false
+      },
+      "title": "Car fault",
+      "body": "The car found a hardware fault. Start stays off until it is repaired.",
+      "level": "active",
+      "category": "rstart.category.activity",
+      "identifier": "rstart.a1b2c3d4e5f60718.fault.failSafeSelfTestFailed"
+    },
+    {
+      "alert": {
+        "kind": "fault",
+        "fault": "EngineStillRunning"
+      },
+      "snapshot": {
+        "state": "parked",
+        "start_lockout": false
+      },
+      "title": "Engine still running",
+      "body": "The engine is still running. Unplug the OBD connector, then pull F1.",
+      "level": "active",
+      "category": "rstart.category.activity",
+      "identifier": "rstart.a1b2c3d4e5f60718.fault.engineStillRunning"
+    },
+    {
+      "alert": {
+        "kind": "fault",
+        "fault": "BrakeSenseFault"
+      },
+      "snapshot": {
+        "state": "parked",
+        "start_lockout": false
+      },
+      "title": "Car fault",
+      "body": "The car found a hardware fault. Start stays off until it is repaired.",
+      "level": "active",
+      "category": "rstart.category.activity",
+      "identifier": "rstart.a1b2c3d4e5f60718.fault.brakeSenseFault"
+    },
+    {
+      "alert": {
+        "kind": "fault",
+        "fault": "StartAbandonedCarAwake"
+      },
+      "snapshot": {
+        "state": "parked",
+        "start_lockout": false
+      },
+      "title": "Start cancelled",
+      "body": "The car was awake, so the start was cancelled. Try again in a minute.",
+      "level": "active",
+      "category": "rstart.category.restartable",
+      "identifier": "rstart.a1b2c3d4e5f60718.fault.startAbandonedCarAwake"
+    },
+    {
+      "alert": {
+        "kind": "low_battery_warning",
+        "vbat_mv": 12100
+      },
+      "snapshot": {
+        "state": "parked",
+        "start_lockout": false
+      },
+      "title": "Battery low",
+      "body": "The battery is at 12.1 V. Drive the car to charge it.",
+      "level": "active",
+      "category": "rstart.category.activity",
+      "identifier": "rstart.a1b2c3d4e5f60718.lowBattery"
+    },
+    {
+      "alert": {
+        "kind": "low_battery_warning",
+        "vbat_mv": 12150
+      },
+      "snapshot": {
+        "state": "parked",
+        "start_lockout": false
+      },
+      "title": "Battery low",
+      "body": "The battery is at 12.2 V. Drive the car to charge it.",
+      "level": "active",
+      "category": "rstart.category.activity",
+      "identifier": "rstart.a1b2c3d4e5f60718.lowBattery"
+    },
+    {
+      "alert": {
+        "kind": "low_battery_warning",
+        "vbat_mv": 12250
+      },
+      "snapshot": {
+        "state": "parked",
+        "start_lockout": false
+      },
+      "title": "Battery low",
+      "body": "The battery is at 12.2 V. Drive the car to charge it.",
+      "level": "active",
+      "category": "rstart.category.activity",
+      "identifier": "rstart.a1b2c3d4e5f60718.lowBattery"
+    },
+    {
+      "alert": {
+        "kind": "low_battery_warning",
+        "vbat_mv": 11800
+      },
+      "snapshot": {
+        "state": "low_battery_lockout",
+        "start_lockout": true
+      },
+      "title": "Start locked",
+      "body": "The battery is at 11.8 V, so Start is turned off.",
+      "level": "timeSensitive",
+      "category": "rstart.category.activity",
+      "identifier": "rstart.a1b2c3d4e5f60718.lowBattery"
+    },
+    {
+      "alert": {
+        "kind": "low_battery_warning",
+        "vbat_mv": 11450
+      },
+      "snapshot": {
+        "state": "parked",
+        "start_lockout": true
+      },
+      "title": "Start locked",
+      "body": "The battery is at 11.4 V, so Start is turned off.",
+      "level": "timeSensitive",
+      "category": "rstart.category.activity",
+      "identifier": "rstart.a1b2c3d4e5f60718.lowBattery"
+    },
+    {
+      "alert": {
+        "kind": "low_battery_warning",
+        "vbat_mv": 11550
+      },
+      "snapshot": {
+        "state": "hibernating",
+        "start_lockout": false
+      },
+      "title": "Car hibernating",
+      "body": "The battery is at 11.6 V, so the car is sleeping to save power.",
+      "level": "timeSensitive",
+      "category": "rstart.category.activity",
+      "identifier": "rstart.a1b2c3d4e5f60718.lowBattery"
+    },
+    {
+      "alert": {
+        "kind": "remote_start_expired"
+      },
+      "snapshot": {
+        "state": "parked",
+        "start_lockout": false
+      },
+      "title": "Run ended",
+      "body": "The engine turned off when the run time was up.",
+      "level": "active",
+      "category": "rstart.category.restartable",
+      "identifier": "rstart.a1b2c3d4e5f60718.runEnded"
+    },
+    {
+      "alert": {
+        "kind": "ota_completed",
+        "firmware_version": 66304
+      },
+      "snapshot": {
+        "state": "parked",
+        "start_lockout": false
+      },
+      "title": "Firmware updated",
+      "body": "The car is now running firmware 1.3.0.",
+      "level": "active",
+      "category": "rstart.category.activity",
+      "identifier": "rstart.a1b2c3d4e5f60718.firmwareUpdated"
+    },
+    {
+      "alert": {
+        "kind": "warmup_ready",
+        "coolant_c": 72
+      },
+      "snapshot": {
+        "state": "parked",
+        "start_lockout": false
+      },
+      "title": "Ready to go",
+      "body": "The engine is warm at 72 °C.",
+      "level": "active",
+      "category": "rstart.category.activity",
+      "identifier": "rstart.a1b2c3d4e5f60718.engineWarm"
+    },
+    {
+      "alert": {
+        "kind": "warmup_ready",
+        "coolant_c": -8
+      },
+      "snapshot": {
+        "state": "parked",
+        "start_lockout": false
+      },
+      "title": "Ready to go",
+      "body": "The engine is warm at -8 °C.",
+      "level": "active",
+      "category": "rstart.category.activity",
+      "identifier": "rstart.a1b2c3d4e5f60718.engineWarm"
+    }
+  ],
+  "not_notified": [
+    {
+      "kind": "parked"
+    },
+    {
+      "kind": "refuel_detected"
+    }
+  ],
+  "app_notifications": {
+    "walk_away_unlocked": {
+      "identifier": "rstart.a1b2c3d4e5f60718.walkAwayUnlocked",
+      "category": "rstart.category.walkAwayUnlocked",
+      "level": "active",
+      "title": "Your car is unlocked",
+      "app_body": "You walked away from it.",
+      "relay_body": "The car is parked and unlocked. Lock it from here."
+    },
+    "climate_reminder": {
+      "identifier": "rstart.a1b2c3d4e5f60718.climate",
+      "category": "rstart.category.climateReminder",
+      "level": "active",
+      "cases": [
+        {
+          "need": "heat",
+          "low_c": -8,
+          "high_c": 2,
+          "title": "It’s cold out",
+          "relay_body": "Tomorrow’s low is −8 °C. Set the heat before you leave the car."
+        },
+        {
+          "need": "cool",
+          "low_c": 18,
+          "high_c": 31,
+          "title": "It’s hot out",
+          "relay_body": "Tomorrow’s high is 31 °C. Set the A/C before you leave the car."
+        },
+        {
+          "need": "none",
+          "low_c": 5,
+          "high_c": 15,
+          "title": "It’s mild out",
+          "relay_body": "Tomorrow looks mild, low 5 °C and high 15 °C. No climate changes needed."
+        }
+      ]
+    },
+    "refuel_detected": {
+      "identifier": "rstart.a1b2c3d4e5f60718.refuel",
+      "category": "rstart.category.refuelDetected",
+      "level": "passive",
+      "title": "Fill-up detected",
+      "cases": [
+        {
+          "litres_ml": 31400,
+          "price_tenths_cent_per_l": 1546,
+          "body": "About 31.4 L for $48.54."
+        },
+        {
+          "litres_ml": 1000,
+          "price_tenths_cent_per_l": 1005,
+          "body": "About 1.0 L for $1.01."
+        },
+        {
+          "litres_ml": 38250,
+          "price_tenths_cent_per_l": null,
+          "body": "About 38.2 L."
+        },
+        {
+          "litres_ml": 38350,
+          "price_tenths_cent_per_l": null,
+          "body": "About 38.4 L."
+        }
+      ]
+    }
+  }
+}

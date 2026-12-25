@@ -1,0 +1,311 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "lastUpdated": "2026-12-06T15:03:14Z",
+        "identifier": "ns-0",
+        "name": {
+          "en": "Halifax",
+          "fr": "Halifax"
+        },
+        "region": {
+          "en": "Sample region",
+          "fr": "Sample region"
+        },
+        "currentConditions": {
+          "timestamp": {
+            "en": "2026-12-06T15:00:00Z",
+            "fr": "2026-12-06T15:00:00Z"
+          },
+          "temperature": {
+            "units": {
+              "en": "C",
+              "fr": "C"
+            },
+            "value": {
+              "en": 1,
+              "fr": 1
+            }
+          }
+        },
+        "forecastGroup": {
+          "timestamp": {
+            "en": "2026-12-06T15:00:00Z",
+            "fr": "2026-12-06T15:00:00Z"
+          },
+          "regionalNormals": {
+            "textSummary": {
+              "en": "Sample normals.",
+              "fr": "Sample normals."
+            },
+            "temperature": [
+              {
+                "unitType": {
+                  "en": "metric",
+                  "fr": "metric"
+                },
+                "units": {
+                  "en": "C",
+                  "fr": "C"
+                },
+                "class": {
+                  "en": "high",
+                  "fr": "high"
+                },
+                "value": {
+                  "en": 4,
+                  "fr": 4
+                }
+              },
+              {
+                "unitType": {
+                  "en": "metric",
+                  "fr": "metric"
+                },
+                "units": {
+                  "en": "C",
+                  "fr": "C"
+                },
+                "class": {
+                  "en": "low",
+                  "fr": "low"
+                },
+                "value": {
+                  "en": -4,
+                  "fr": -4
+                }
+              }
+            ]
+          },
+          "forecasts": [
+            {
+              "period": {
+                "textForecastName": {
+                  "en": "Today",
+                  "fr": "Today"
+                },
+                "value": {
+                  "en": "Today",
+                  "fr": "Today"
+                }
+              },
+              "textSummary": {
+                "en": "Sample forecast.",
+                "fr": "Sample forecast."
+              },
+              "temperatures": {
+                "textSummary": {
+                  "en": "Sample temperature.",
+                  "fr": "Sample temperature."
+                },
+                "temperature": [
+                  {
+                    "unitType": {
+                      "en": "metric",
+                      "fr": "metric"
+                    },
+                    "units": {
+                      "en": "C",
+                      "fr": "C"
+                    },
+                    "class": {
+                      "en": "high",
+                      "fr": "high"
+                    },
+                    "value": {
+                      "en": 3,
+                      "fr": 3
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "period": {
+                "textForecastName": {
+                  "en": "Tonight",
+                  "fr": "Tonight"
+                },
+                "value": {
+                  "en": "Tonight",
+                  "fr": "Tonight"
+                }
+              },
+              "textSummary": {
+                "en": "Sample forecast.",
+                "fr": "Sample forecast."
+              },
+              "temperatures": {
+                "textSummary": {
+                  "en": "Sample temperature.",
+                  "fr": "Sample temperature."
+                },
+                "temperature": [
+                  {
+                    "unitType": {
+                      "en": "metric",
+                      "fr": "metric"
+                    },
+                    "units": {
+                      "en": "C",
+                      "fr": "C"
+                    },
+                    "class": {
+                      "en": "low",
+                      "fr": "low"
+                    },
+                    "value": {
+                      "en": -6,
+                      "fr": -6
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "period": {
+                "textForecastName": {
+                  "en": "Monday",
+                  "fr": "Monday"
+                },
+                "value": {
+                  "en": "Monday",
+                  "fr": "Monday"
+                }
+              },
+              "textSummary": {
+                "en": "Sample forecast.",
+                "fr": "Sample forecast."
+              },
+              "temperatures": {
+                "textSummary": {
+                  "en": "Sample temperature.",
+                  "fr": "Sample temperature."
+                },
+                "temperature": [
+                  {
+                    "unitType": {
+                      "en": "metric",
+                      "fr": "metric"
+                    },
+                    "units": {
+                      "en": "C",
+                      "fr": "C"
+                    },
+                    "class": {
+                      "en": "high",
+                      "fr": "high"
+                    },
+                    "value": {
+                      "en": 9,
+                      "fr": 9
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "period": {
+                "textForecastName": {
+                  "en": "Monday night",
+                  "fr": "Monday night"
+                },
+                "value": {
+                  "en": "Monday night",
+                  "fr": "Monday night"
+                }
+              },
+              "textSummary": {
+                "en": "Sample forecast.",
+                "fr": "Sample forecast."
+              },
+              "temperatures": {
+                "textSummary": {
+                  "en": "Sample temperature.",
+                  "fr": "Sample temperature."
+                },
+                "temperature": [
+                  {
+                    "unitType": {
+                      "en": "metric",
+                      "fr": "metric"
+                    },
+                    "units": {
+                      "en": "C",
+                      "fr": "C"
+                    },
+                    "class": {
+                      "en": "low",
+                      "fr": "low"
+                    },
+                    "value": {
+                      "en": 2,
+                      "fr": 2
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "period": {
+                "textForecastName": {
+                  "en": "Tuesday",
+                  "fr": "Tuesday"
+                },
+                "value": {
+                  "en": "Tuesday",
+                  "fr": "Tuesday"
+                }
+              },
+              "textSummary": {
+                "en": "Sample forecast.",
+                "fr": "Sample forecast."
+              },
+              "temperatures": {
+                "textSummary": {
+                  "en": "Sample temperature.",
+                  "fr": "Sample temperature."
+                },
+                "temperature": [
+                  {
+                    "unitType": {
+                      "en": "metric",
+                      "fr": "metric"
+                    },
+                    "units": {
+                      "en": "C",
+                      "fr": "C"
+                    },
+                    "class": {
+                      "en": "high",
+                      "fr": "high"
+                    },
+                    "value": {
+                      "en": 5,
+                      "fr": 5
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "warnings": []
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -63.57,
+          44.65
+        ]
+      },
+      "id": "ns-0"
+    }
+  ],
+  "numberMatched": 1,
+  "numberReturned": 1,
+  "links": [],
+  "timeStamp": "2026-12-06T15:05:00Z"
+}

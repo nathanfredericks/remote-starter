@@ -1,0 +1,63 @@
+import Foundation
+import Observation
+
+public enum AppState: Sendable, Hashable {
+    case launching
+    case onboarding
+    case main
+}
+
+/// Owns the app-level state machine. `@main` and `RootView` stay thin and only observe `state`.
+@Observable
+@MainActor
+public final class AppStateController {
+    public private(set) var state: AppState = .launching
+    /// The fill-up whose form the user asked for, from its notification, by the relay's number. iOS may have launched the
+    /// app for that, so it waits here until Home is on screen and takes it.
+    public var fillUpToEdit: UInt64?
+
+    @ObservationIgnored private let settings: any SettingsPersistence
+
+    public init(settings: any SettingsPersistence) {
+        self.settings = settings
+    }
+
+    /// Resolves `.launching` into `.onboarding` or `.main` from the persisted flag.
+    public func start() {
+        guard state == .launching else { return }
+        transition(to: settings.isOnboardingComplete ? .main : .onboarding)
+    }
+
+    public func completeOnboarding() {
+        settings.setOnboardingComplete(true)
+        transition(to: .main)
+    }
+
+    /// Clears settings and returns to onboarding. The caller also clears the activity log, and the store forgets the car
+    /// when it hears that the setup changed.
+    /// The signing key stays in the Keychain, because the car still trusts it; onboarding shows it again.
+    public func resetApp() {
+        settings.reset()
+        transition(to: .onboarding)
+    }
+
+    /// Jumps straight to a state. Previews and the scenario player use this.
+    public func force(_ newState: AppState) {
+        state = newState
+    }
+
+    private func transition(to newState: AppState) {
+        guard Self.isValid(from: state, to: newState) else {
+            assertionFailure("Invalid app state transition \(state) to \(newState)")
+            return
+        }
+        state = newState
+    }
+
+    static func isValid(from: AppState, to: AppState) -> Bool {
+        switch (from, to) {
+        case (.launching, .onboarding), (.launching, .main), (.onboarding, .main), (.main, .onboarding): true
+        default: false
+        }
+    }
+}

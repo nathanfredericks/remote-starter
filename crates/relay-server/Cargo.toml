@@ -1,0 +1,24 @@
+[package]
+name = "relay-server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+rstart-proto.workspace = true
+tokio.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+subtle.workspace = true
+sha2.workspace = true
+axum = { version = "0.8", features = ["ws"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "http2"] }
+p256 = { version = "0.13", features = ["ecdsa", "pem"] }
+base64 = "0.22"
+# OpenAPI document for the app's generated client.
+utoipa = { version = "5.5", features = ["axum_extras", "non_strict_integers", "preserve_order"] }
+
+[dev-dependencies]
+ed25519-dalek.workspace = true
+rstart-core.workspace = true
+tokio = { workspace = true, features = ["test-util"] }

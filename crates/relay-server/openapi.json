@@ -1,0 +1,3642 @@
+{
+  "components": {
+    "schemas": {
+      "AlertEventDto": {
+        "description": "JSON representation of an [`AlertEvent`].",
+        "discriminator": {
+          "mapping": {
+            "fault": "#/components/schemas/AlertEventDtoFault",
+            "low_battery_warning": "#/components/schemas/AlertEventDtoLowBatteryWarning",
+            "ota_completed": "#/components/schemas/AlertEventDtoOtaCompleted",
+            "parked": "#/components/schemas/AlertEventDtoParked",
+            "refuel_detected": "#/components/schemas/AlertEventDtoRefuelDetected",
+            "remote_start_expired": "#/components/schemas/AlertEventDtoRemoteStartExpired",
+            "warmup_ready": "#/components/schemas/AlertEventDtoWarmupReady"
+          },
+          "propertyName": "kind"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/AlertEventDtoFault"
+          },
+          {
+            "$ref": "#/components/schemas/AlertEventDtoLowBatteryWarning"
+          },
+          {
+            "$ref": "#/components/schemas/AlertEventDtoRemoteStartExpired"
+          },
+          {
+            "$ref": "#/components/schemas/AlertEventDtoOtaCompleted"
+          },
+          {
+            "$ref": "#/components/schemas/AlertEventDtoWarmupReady"
+          },
+          {
+            "$ref": "#/components/schemas/AlertEventDtoParked"
+          },
+          {
+            "$ref": "#/components/schemas/AlertEventDtoRefuelDetected"
+          }
+        ]
+      },
+      "AlertEventDtoFault": {
+        "description": "Vehicle controller reported a fault condition.",
+        "properties": {
+          "fault": {
+            "description": "A [`FaultCodeName`]; a string so a newer name never breaks an older client.",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "fault"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "fault",
+          "kind"
+        ],
+        "type": "object"
+      },
+      "AlertEventDtoLowBatteryWarning": {
+        "description": "Starter battery voltage dropped below the warning threshold.",
+        "properties": {
+          "kind": {
+            "enum": [
+              "low_battery_warning"
+            ],
+            "type": "string"
+          },
+          "vbat_mv": {
+            "description": "Measured battery voltage in millivolts.",
+            "format": "u-int16",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "vbat_mv",
+          "kind"
+        ],
+        "type": "object"
+      },
+      "AlertEventDtoOtaCompleted": {
+        "description": "Over-the-air firmware update completed.",
+        "properties": {
+          "firmware_version": {
+            "description": "Newly activated firmware version.",
+            "format": "u-int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "ota_completed"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "firmware_version",
+          "kind"
+        ],
+        "type": "object"
+      },
+      "AlertEventDtoParked": {
+        "description": "Vehicle was parked (gear in Park or key-off).",
+        "properties": {
+          "fuel_pct_x2": {
+            "description": "Fuel level in 0.5% units (`None` when unknown).",
+            "format": "u-int8",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "kind": {
+            "enum": [
+              "parked"
+            ],
+            "type": "string"
+          },
+          "last_fix": {
+            "$ref": "#/components/schemas/GpsFixDto",
+            "description": "Newest GNSS fix seen during the drive, if any."
+          },
+          "odometer_km": {
+            "description": "Odometer in km (`None` when unknown).",
+            "format": "u-int32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "source": {
+            "description": "A [`ParkSourceName`]: `\"KeyOff\"` or `\"GearPark\"`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "kind"
+        ],
+        "type": "object"
+      },
+      "AlertEventDtoRefuelDetected": {
+        "description": "A refuel was detected at the start of a drive.",
+        "properties": {
+          "kind": {
+            "enum": [
+              "refuel_detected"
+            ],
+            "type": "string"
+          },
+          "location": {
+            "$ref": "#/components/schemas/GpsFixDto",
+            "description": "Last parked fix, if any."
+          },
+          "pct_after_x2": {
+            "description": "Fuel level after refuel in 0.5% units.",
+            "format": "u-int8",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "pct_before_x2": {
+            "description": "Fuel level before refuel in 0.5% units.",
+            "format": "u-int8",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "pct_before_x2",
+          "pct_after_x2",
+          "kind"
+        ],
+        "type": "object"
+      },
+      "AlertEventDtoRemoteStartExpired": {
+        "description": "Remote-start run timer expired normally.",
+        "properties": {
+          "kind": {
+            "enum": [
+              "remote_start_expired"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "type": "object"
+      },
+      "AlertEventDtoWarmupReady": {
+        "description": "Engine coolant reached the cabin warm-up target temperature.",
+        "properties": {
+          "coolant_c": {
+            "description": "Measured coolant temperature in degrees Celsius.",
+            "format": "int16",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "warmup_ready"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "coolant_c",
+          "kind"
+        ],
+        "type": "object"
+      },
+      "BalanceEntry": {
+        "properties": {
+          "average_price_tenths_cent_per_l": {
+            "format": "u-int32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "balance_millicents": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "balance_ml": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "delta_millicents": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "delta_ml": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "id": {
+            "format": "u-int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "unix": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "unix"
+        ],
+        "type": "object"
+      },
+      "ChallengeResponse": {
+        "description": "Response body returned by `POST /v1/devices/{device_id}/challenge`.",
+        "properties": {
+          "nonce_hex": {
+            "description": "Hex-encoded 16-byte single-use challenge nonce from the vehicle controller.",
+            "type": "string"
+          },
+          "req_id": {
+            "description": "Correlation ID to echo in [`CommandRequest::req_id`].",
+            "format": "u-int32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "req_id",
+          "nonce_hex"
+        ],
+        "type": "object"
+      },
+      "ClimateSettings": {
+        "description": "Park-time climate reminder settings.",
+        "properties": {
+          "ac_above_c": {
+            "description": "Notify with A/C advice when tomorrow's high is above this (whole degrees Celsius).",
+            "format": "int16",
+            "type": "integer"
+          },
+          "enabled": {
+            "description": "Master switch.",
+            "type": "boolean"
+          },
+          "heat_below_c": {
+            "description": "Notify with heat advice when tomorrow's low is below this (whole degrees Celsius).",
+            "format": "int16",
+            "type": "integer"
+          },
+          "home": {
+            "$ref": "#/components/schemas/Home",
+            "description": "Home point; reminders are sent only when parking near it."
+          },
+          "home_radius_m": {
+            "description": "Home radius in metres (50..=1000).",
+            "format": "u-int16",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "notify_mild_days": {
+            "description": "Also notify on days that need neither.",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "CommandOutcomeDto": {
+        "description": "JSON representation of a [`CommandOutcome`].",
+        "discriminator": {
+          "mapping": {
+            "confirmed": "#/components/schemas/CommandOutcomeDtoConfirmed",
+            "fault_aborted": "#/components/schemas/CommandOutcomeDtoFaultAborted",
+            "refused": "#/components/schemas/CommandOutcomeDtoRefused"
+          },
+          "propertyName": "status"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/CommandOutcomeDtoConfirmed"
+          },
+          {
+            "$ref": "#/components/schemas/CommandOutcomeDtoRefused"
+          },
+          {
+            "$ref": "#/components/schemas/CommandOutcomeDtoFaultAborted"
+          }
+        ]
+      },
+      "CommandOutcomeDtoConfirmed": {
+        "description": "Command was accepted and executed.",
+        "properties": {
+          "status": {
+            "enum": [
+              "confirmed"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "type": "object"
+      },
+      "CommandOutcomeDtoFaultAborted": {
+        "description": "Command execution aborted due to a vehicle fault.",
+        "properties": {
+          "fault": {
+            "description": "A [`FaultCodeName`]; a string so a newer name never breaks an older client.",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "fault_aborted"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "fault",
+          "status"
+        ],
+        "type": "object"
+      },
+      "CommandOutcomeDtoRefused": {
+        "description": "Command was refused due to a precondition or authentication check.",
+        "properties": {
+          "reason": {
+            "description": "A [`RefusalReasonName`]; a string so a newer name never breaks an older client.",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "refused"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason",
+          "status"
+        ],
+        "type": "object"
+      },
+      "CommandRequest": {
+        "description": "Request body for `POST /v1/devices/{device_id}/command`.",
+        "properties": {
+          "authenticated_command_hex": {
+            "description": "Hex-encoded [`AuthenticatedCommand`] in canonical `rstart-proto` wire format.",
+            "type": "string"
+          },
+          "req_id": {
+            "description": "Correlation ID returned by `POST /v1/devices/{device_id}/challenge`.",
+            "format": "u-int32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "req_id",
+          "authenticated_command_hex"
+        ],
+        "type": "object"
+      },
+      "CommandResponse": {
+        "description": "Response body returned by `POST /v1/devices/{device_id}/command`.",
+        "properties": {
+          "outcome": {
+            "$ref": "#/components/schemas/CommandOutcomeDto",
+            "description": "Command execution outcome reported by the vehicle controller."
+          },
+          "snapshot": {
+            "$ref": "#/components/schemas/TelemetrySnapshotDto",
+            "description": "Fresh telemetry snapshot returned alongside the command result."
+          }
+        },
+        "required": [
+          "outcome",
+          "snapshot"
+        ],
+        "type": "object"
+      },
+      "CostInfo": {
+        "description": "Which price a cost was computed from.",
+        "properties": {
+          "cost_millicents": {
+            "description": "Cost in millicents (1/1000 cent); `None` when unknown.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "price_effective_date": {
+            "description": "NSERB effective date of the zone price used.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "price_source": {
+            "description": "`\"zone\"` (NSERB minimum) or `\"manual\"` (settings); `None` when cost is unknown.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "price_tenths_cent_per_l": {
+            "description": "Price used in tenths of a cent per litre.",
+            "format": "u-int32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "zone": {
+            "description": "Zone of the start (trip) or refuel (fill-up) position, if inside the province.",
+            "format": "u-int8",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "DeviceShadowDto": {
+        "description": "JSON representation of a vehicle's latest relay shadow state.",
+        "properties": {
+          "alerts_received": {
+            "description": "Total unique `AlertPush` events accepted.",
+            "format": "u-int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "device_id": {
+            "description": "Hex-encoded 8-byte vehicle controller identifier.",
+            "type": "string"
+          },
+          "duplicate_batches_ignored": {
+            "description": "Total duplicate `TelemetryPush` batches ignored.",
+            "format": "u-int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "last_keepalive_state": {
+            "description": "Compact controller state discriminant from the most recent `Keepalive`.",
+            "format": "u-int8",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "last_keepalive_vbat_mv": {
+            "description": "Starter battery voltage (mV) from the most recent `Keepalive`.",
+            "format": "u-int16",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "last_seen_ms_ago": {
+            "description": "Elapsed milliseconds since the most recent authenticated datagram, if any.",
+            "format": "u-int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "latest_snapshot": {
+            "$ref": "#/components/schemas/TelemetrySnapshotDto",
+            "description": "Latest decoded telemetry snapshot, if any."
+          },
+          "maintenance": {
+            "$ref": "#/components/schemas/MaintenanceDto",
+            "description": "Oil-change maintenance status."
+          },
+          "online": {
+            "description": "`true` if an authenticated datagram arrived within the configured `online_window`.",
+            "type": "boolean"
+          },
+          "telemetry_batches_received": {
+            "description": "Total unique `TelemetryPush` batches accepted.",
+            "format": "u-int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "device_id",
+          "online",
+          "telemetry_batches_received",
+          "duplicate_batches_ignored",
+          "alerts_received",
+          "maintenance"
+        ],
+        "type": "object"
+      },
+      "DistanceHistoryResponse": {
+        "description": "Per-device distances ordered by effective start and trip id.",
+        "properties": {
+          "trips": {
+            "items": {
+              "$ref": "#/components/schemas/DistanceSample"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "trips"
+        ],
+        "type": "object"
+      },
+      "DistanceSample": {
+        "description": "Distance for a single completed trip.",
+        "properties": {
+          "distance_m": {
+            "format": "u-int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "distance_quality": {
+            "description": "legacy, odometer, estimated, incomplete or unavailable.",
+            "type": "string"
+          },
+          "start_unix": {
+            "description": "Effective start in Unix seconds.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "trip_id": {
+            "format": "u-int32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "trip_id",
+          "start_unix",
+          "distance_m",
+          "distance_quality"
+        ],
+        "type": "object"
+      },
+      "DoorsDto": {
+        "description": "Decoded door and trunk ajar states from [`DoorMask`].",
+        "properties": {
+          "driver": {
+            "description": "Front driver door ajar.",
+            "type": "boolean"
+          },
+          "passenger": {
+            "description": "Front passenger door ajar.",
+            "type": "boolean"
+          },
+          "rear_left": {
+            "description": "Rear left door ajar.",
+            "type": "boolean"
+          },
+          "rear_right": {
+            "description": "Rear right door ajar.",
+            "type": "boolean"
+          },
+          "trunk_ajar": {
+            "description": "Trunk or hatch ajar.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "driver",
+          "passenger",
+          "rear_left",
+          "rear_right",
+          "trunk_ajar"
+        ],
+        "type": "object"
+      },
+      "ErrorBody": {
+        "description": "Body of every error response: `{\"error\": \"message\"}`.",
+        "properties": {
+          "error": {
+            "description": "Human-readable reason (`\"timeout_unknown\"` for 504).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "type": "object"
+      },
+      "FaultCodeName": {
+        "description": "Name of a [`FaultCode`], as sent in fault fields.",
+        "enum": [
+          "UnauthorizedBrakeAbort",
+          "MidRunStall",
+          "CrankFailedNoRpm",
+          "ExpanderBusFault",
+          "CanBusFault",
+          "OtaVerifyFailed",
+          "OtaRolledBack",
+          "LowFuelCutoff",
+          "StartStuck",
+          "StartSenseFault",
+          "FailSafeSelfTestFailed",
+          "EngineStillRunning",
+          "BrakeSenseFault",
+          "StartAbandonedCarAwake"
+        ],
+        "type": "string"
+      },
+      "Fix": {
+        "description": "A GNSS fix as stored and served.",
+        "properties": {
+          "accuracy_m": {
+            "description": "Horizontal accuracy in metres.",
+            "format": "u-int16",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "age_s": {
+            "description": "Age in seconds when the record was produced.",
+            "format": "u-int16",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "lat_e7": {
+            "description": "Latitude in degrees times 1e7.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "lon_e7": {
+            "description": "Longitude in degrees times 1e7.",
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "lat_e7",
+          "lon_e7",
+          "accuracy_m",
+          "age_s"
+        ],
+        "type": "object"
+      },
+      "FuelPricesDto": {
+        "description": "Response of `GET /v1/devices/{device_id}/fuel-prices` and payload of the `prices_updated` event.",
+        "properties": {
+          "current": {
+            "description": "Latest price per zone (zones 1..=6 that have any), ordered by zone.",
+            "items": {
+              "$ref": "#/components/schemas/PriceRecord"
+            },
+            "type": "array"
+          },
+          "history": {
+            "description": "All stored prices, oldest first (empty in WebSocket events).",
+            "items": {
+              "$ref": "#/components/schemas/PriceRecord"
+            },
+            "type": "array"
+          },
+          "last_error": {
+            "description": "Message of the last failed scrape.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_success_unix": {
+            "description": "Unix seconds of the last successful scrape.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "stale": {
+            "description": "`true` after a failed scrape until the next success; `current` is then the last known.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "current",
+          "history",
+          "stale"
+        ],
+        "type": "object"
+      },
+      "GpsFixDto": {
+        "description": "JSON representation of a [`rstart_proto::GpsFix`].",
+        "properties": {
+          "accuracy_m": {
+            "description": "Horizontal accuracy in meters.",
+            "format": "u-int16",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "age_s": {
+            "description": "Age of the fix in seconds.",
+            "format": "u-int16",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "lat_e7": {
+            "description": "Latitude in degrees times 1e7.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "lon_e7": {
+            "description": "Longitude in degrees times 1e7.",
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "lat_e7",
+          "lon_e7",
+          "accuracy_m",
+          "age_s"
+        ],
+        "type": "object"
+      },
+      "HistoryResponse": {
+        "properties": {
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/BalanceEntry"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "entries"
+        ],
+        "type": "object"
+      },
+      "Home": {
+        "description": "Home point for the park-time climate reminder.",
+        "properties": {
+          "lat": {
+            "description": "Latitude in degrees.",
+            "format": "double",
+            "type": "number"
+          },
+          "lon": {
+            "description": "Longitude in degrees.",
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "lat",
+          "lon"
+        ],
+        "type": "object"
+      },
+      "IdleSession": {
+        "properties": {
+          "average_price_tenths_cent_per_l": {
+            "format": "u-int32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "cost_millicents": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "coverage_pct": {
+            "format": "u-int8",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "duration_ms": {
+            "format": "u-int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "fuel_used_ml": {
+            "format": "u-int32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "session_id": {
+            "format": "u-int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "start_unix": {
+            "description": "Zero if an offline upload has no recoverable start time.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "timestamp_estimated": {
+            "description": "True for unplaced sessions excluded from historical fuel accounting.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "session_id",
+          "start_unix",
+          "duration_ms",
+          "coverage_pct",
+          "outcome"
+        ],
+        "type": "object"
+      },
+      "InventoryResponse": {
+        "properties": {
+          "active": {
+            "$ref": "#/components/schemas/IdleSession"
+          },
+          "average_price_tenths_cent_per_l": {
+            "format": "u-int32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "confidence": {
+            "type": "string"
+          },
+          "current_price_tenths_cent_per_l": {
+            "format": "u-int32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "litres_ml": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "tank_litres": {
+            "description": "Size of the fuel tank in litres.",
+            "format": "double",
+            "type": "number"
+          },
+          "value_millicents": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "tank_litres",
+          "confidence"
+        ],
+        "type": "object"
+      },
+      "LocationDto": {
+        "description": "JSON representation of a [`LocationReport`], tagged by `type`.",
+        "discriminator": {
+          "mapping": {
+            "MovingHidden": "#/components/schemas/LocationDtoMovingHidden",
+            "ParkedFix": "#/components/schemas/LocationDtoParkedFix",
+            "StaleGarageFix": "#/components/schemas/LocationDtoStaleGarageFix",
+            "Unknown": "#/components/schemas/LocationDtoUnknown"
+          },
+          "propertyName": "type"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/LocationDtoMovingHidden"
+          },
+          {
+            "$ref": "#/components/schemas/LocationDtoParkedFix"
+          },
+          {
+            "$ref": "#/components/schemas/LocationDtoStaleGarageFix"
+          },
+          {
+            "$ref": "#/components/schemas/LocationDtoUnknown"
+          }
+        ]
+      },
+      "LocationDtoMovingHidden": {
+        "description": "Moving; coordinates hidden.",
+        "properties": {
+          "type": {
+            "enum": [
+              "MovingHidden"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "type": "object"
+      },
+      "LocationDtoParkedFix": {
+        "description": "Recent fix taken while parked.",
+        "properties": {
+          "acc_m": {
+            "description": "Horizontal accuracy in metres.",
+            "format": "u-int16",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "age_min": {
+            "description": "Age of the fix in minutes.",
+            "format": "u-int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "lat_e7": {
+            "description": "Latitude in degrees times 1e7.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "lon_e7": {
+            "description": "Longitude in degrees times 1e7.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "type": {
+            "enum": [
+              "ParkedFix"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "lat_e7",
+          "lon_e7",
+          "acc_m",
+          "age_min",
+          "type"
+        ],
+        "type": "object"
+      },
+      "LocationDtoStaleGarageFix": {
+        "description": "Last fix from before entering a covered area.",
+        "properties": {
+          "acc_m": {
+            "description": "Horizontal accuracy in metres.",
+            "format": "u-int16",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "age_min": {
+            "description": "Age of the fix in minutes.",
+            "format": "u-int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "lat_e7": {
+            "description": "Latitude in degrees times 1e7.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "lon_e7": {
+            "description": "Longitude in degrees times 1e7.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "type": {
+            "enum": [
+              "StaleGarageFix"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "lat_e7",
+          "lon_e7",
+          "acc_m",
+          "age_min",
+          "type"
+        ],
+        "type": "object"
+      },
+      "LocationDtoUnknown": {
+        "description": "No valid fix.",
+        "properties": {
+          "type": {
+            "enum": [
+              "Unknown"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "type": "object"
+      },
+      "LockStateName": {
+        "description": "Name of a [`LockState`], as sent in the snapshot's `lock_state`.",
+        "enum": [
+          "Unknown",
+          "Locked",
+          "Unlocked"
+        ],
+        "type": "string"
+      },
+      "LogOilChangeRequest": {
+        "description": "Request body for `POST /v1/devices/{device_id}/maintenance/log-oil-change`.",
+        "properties": {
+          "interval_km": {
+            "description": "Optional updated oil-change interval in kilometers.",
+            "format": "u-int32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "odometer_km": {
+            "description": "Vehicle odometer reading in kilometers at the time of service.",
+            "format": "u-int32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "odometer_km"
+        ],
+        "type": "object"
+      },
+      "MaintenanceDto": {
+        "description": "JSON representation of a vehicle's oil-change maintenance status.",
+        "properties": {
+          "km_since_oil_change": {
+            "description": "Kilometers driven since the last logged oil change, if both readings are known.",
+            "format": "u-int32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "last_oil_change_km": {
+            "description": "Odometer reading at the last logged oil change, if recorded.",
+            "format": "u-int32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "oil_change_due": {
+            "description": "`true` when `km_since_oil_change >= oil_interval_km`.",
+            "type": "boolean"
+          },
+          "oil_interval_km": {
+            "description": "Configured oil-change service interval in kilometers.",
+            "format": "u-int32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "oil_interval_km",
+          "oil_change_due"
+        ],
+        "type": "object"
+      },
+      "ManualRequest": {
+        "properties": {
+          "actual_litres_ml": {
+            "format": "u-int32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "actual_total_millicents": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "detected_unix": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "request_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "detected_unix",
+          "request_id"
+        ],
+        "type": "object"
+      },
+      "OtaUploadRequest": {
+        "description": "Request body for `POST /v1/devices/{device_id}/ota`.",
+        "properties": {
+          "image_base64": {
+            "description": "Standard base64-encoded raw firmware binary image.",
+            "type": "string"
+          },
+          "version": {
+            "description": "Monotonic firmware version number served to `OtaChunkReq` requests.",
+            "format": "u-int32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "image_base64"
+        ],
+        "type": "object"
+      },
+      "OtaUploadResponse": {
+        "description": "Response body of `POST /v1/devices/{device_id}/ota`.",
+        "properties": {
+          "size": {
+            "description": "Image size in bytes.",
+            "format": "u-int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "status": {
+            "description": "Always `\"registered\"`.",
+            "type": "string"
+          },
+          "version": {
+            "description": "The registered firmware version.",
+            "format": "u-int32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "status",
+          "version",
+          "size"
+        ],
+        "type": "object"
+      },
+      "ParkSourceName": {
+        "description": "Name of a [`ParkSource`], as sent in the `parked` alert's `source`.",
+        "enum": [
+          "KeyOff",
+          "GearPark"
+        ],
+        "type": "string"
+      },
+      "PatchRefuelRequest": {
+        "description": "Request body of `PATCH /v1/devices/{device_id}/refuels/{refuel_id}`.\n\nWith `replace` false (the default) each field omitted keeps the earlier correction, `null`\nclears it, and a number sets it. With `replace` true both fields are replaced: omitted or\n`null` clears, a number sets (for clients that cannot send an explicit `null`).",
+        "properties": {
+          "actual_litres_ml": {
+            "description": "Actual litres pumped, in millilitres (1 to 300000).",
+            "format": "u-int32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "actual_total_millicents": {
+            "description": "Actual total paid, in millicents (1/1000 cent; `$48.10` is `4_810_000`; 1 to 100000000).",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "replace": {
+            "description": "Replace both fields instead of patching them.",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "PriceRecord": {
+        "description": "A stored (effective date, zone) price.",
+        "properties": {
+          "effective_date": {
+            "description": "Effective date `YYYY-MM-DD`.",
+            "type": "string"
+          },
+          "effective_unix": {
+            "description": "Effective date as Unix seconds at 00:00 UTC.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "fetched_unix": {
+            "description": "When the relay fetched it (Unix seconds).",
+            "format": "int64",
+            "type": "integer"
+          },
+          "max_tenths_cent": {
+            "description": "Maximum Regular Unleaded Self-Service price in tenths of a cent per litre.",
+            "format": "u-int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "min_tenths_cent": {
+            "description": "Minimum Regular Unleaded Self-Service price in tenths of a cent per litre.",
+            "format": "u-int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "zone": {
+            "description": "Zone number.",
+            "format": "u-int8",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "effective_date",
+          "effective_unix",
+          "zone",
+          "min_tenths_cent",
+          "max_tenths_cent",
+          "fetched_unix"
+        ],
+        "type": "object"
+      },
+      "PushTokenKind": {
+        "description": "What a token may be used for. APNs issues a different token for each, and rejects a push of\none type sent to another's token.",
+        "enum": [
+          "alert",
+          "live_activity",
+          "widgets",
+          "controls"
+        ],
+        "type": "string"
+      },
+      "PushTokenRequest": {
+        "description": "Request body of `PUT /v1/devices/{device_id}/push-token`.",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/PushTokenKind",
+            "description": "What the token is for; `alert` when left out."
+          },
+          "token_hex": {
+            "description": "APNs token as 64 to 512 hex digits (any case).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token_hex"
+        ],
+        "type": "object"
+      },
+      "RefuelEntry": {
+        "description": "A detected fill-up (estimated from the fuel gauge until the user corrects it).",
+        "properties": {
+          "cost_millicents": {
+            "description": "Cost in millicents (1/1000 cent); `None` when unknown.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "detected_unix": {
+            "description": "When the relay received the detection (Unix seconds).",
+            "format": "int64",
+            "type": "integer"
+          },
+          "device_id": {
+            "description": "Hex device id.",
+            "type": "string"
+          },
+          "est_litres_ml": {
+            "description": "Litres estimate with the calibration factor in effect at detection, in millilitres.",
+            "format": "u-int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "location": {
+            "$ref": "#/components/schemas/Fix",
+            "description": "Last parked fix, if known."
+          },
+          "pct_after_x2": {
+            "description": "Fuel level after in 0.5% units.",
+            "format": "u-int8",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "pct_before_x2": {
+            "description": "Fuel level before in 0.5% units.",
+            "format": "u-int8",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "price_effective_date": {
+            "description": "NSERB effective date of the zone price used.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "price_source": {
+            "description": "`\"zone\"` (NSERB minimum) or `\"manual\"` (settings); `None` when cost is unknown.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "price_tenths_cent_per_l": {
+            "description": "Price used in tenths of a cent per litre.",
+            "format": "u-int32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "raw_litres_ml": {
+            "description": "Litres estimate with factor 1.0, in millilitres (what calibration compares against).",
+            "format": "u-int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "refuel_id": {
+            "description": "Relay-assigned fill-up id, unique per relay.",
+            "format": "u-int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "zone": {
+            "description": "Zone of the start (trip) or refuel (fill-up) position, if inside the province.",
+            "format": "u-int8",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "device_id",
+          "refuel_id",
+          "detected_unix",
+          "pct_before_x2",
+          "pct_after_x2",
+          "raw_litres_ml",
+          "est_litres_ml"
+        ],
+        "type": "object"
+      },
+      "RefuelView": {
+        "description": "Fill-up as served by the API: estimate merged with any correction.",
+        "properties": {
+          "actual_litres_ml": {
+            "description": "Actual litres from a correction, if any.",
+            "format": "u-int32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "actual_total_millicents": {
+            "description": "Actual total from a correction, if any.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "average_price_tenths_cent_per_l": {
+            "format": "u-int32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "cost_millicents": {
+            "description": "Cost in millicents (1/1000 cent); `None` when unknown.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "detected_unix": {
+            "description": "When the relay received the detection (Unix seconds).",
+            "format": "int64",
+            "type": "integer"
+          },
+          "device_id": {
+            "description": "Hex device id.",
+            "type": "string"
+          },
+          "edited_unix": {
+            "description": "When the correction was made.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "est_litres_ml": {
+            "description": "Litres estimate with the calibration factor in effect at detection, in millilitres.",
+            "format": "u-int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "estimated": {
+            "description": "`true` when neither actual value has been entered.",
+            "type": "boolean"
+          },
+          "inventory_cost_millicents": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "litres_ml": {
+            "description": "Best litres: actual when entered, else the estimate.",
+            "format": "u-int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "location": {
+            "$ref": "#/components/schemas/Fix",
+            "description": "Last parked fix, if known."
+          },
+          "pct_after_x2": {
+            "description": "Fuel level after in 0.5% units.",
+            "format": "u-int8",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "pct_before_x2": {
+            "description": "Fuel level before in 0.5% units.",
+            "format": "u-int8",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "price_effective_date": {
+            "description": "NSERB effective date of the zone price used.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "price_source": {
+            "description": "`\"zone\"` (NSERB minimum) or `\"manual\"` (settings); `None` when cost is unknown.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "price_tenths_cent_per_l": {
+            "description": "Price used in tenths of a cent per litre.",
+            "format": "u-int32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "raw_litres_ml": {
+            "description": "Litres estimate with factor 1.0, in millilitres (what calibration compares against).",
+            "format": "u-int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "refuel_id": {
+            "description": "Relay-assigned fill-up id, unique per relay.",
+            "format": "u-int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "total_millicents": {
+            "description": "Best total: actual when entered, else the estimated cost.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "zone": {
+            "description": "Zone of the start (trip) or refuel (fill-up) position, if inside the province.",
+            "format": "u-int8",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "device_id",
+          "refuel_id",
+          "detected_unix",
+          "pct_before_x2",
+          "pct_after_x2",
+          "raw_litres_ml",
+          "est_litres_ml",
+          "estimated",
+          "litres_ml"
+        ],
+        "type": "object"
+      },
+      "RefuelsResponse": {
+        "description": "Response of `GET /v1/devices/{device_id}/refuels`.",
+        "properties": {
+          "calibration_factor": {
+            "description": "Median actual/estimated litres ratio over corrected fill-ups (1.0 until corrected).",
+            "format": "double",
+            "type": "number"
+          },
+          "calibration_samples": {
+            "description": "Number of corrections behind `calibration_factor`.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "refuels": {
+            "description": "Fill-ups, oldest first.",
+            "items": {
+              "$ref": "#/components/schemas/RefuelView"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "refuels",
+          "calibration_factor",
+          "calibration_samples"
+        ],
+        "type": "object"
+      },
+      "RefusalReasonName": {
+        "description": "Name of a [`RefusalReason`], as sent in `CommandOutcomeDto::Refused::reason`.",
+        "enum": [
+          "BrakePressed",
+          "AlreadyDriving",
+          "AlreadyRemoteRunning",
+          "LowBatteryLockout",
+          "CooldownActive",
+          "ReplayOrStaleCounter",
+          "ExpiredOrUnknownNonce",
+          "InvalidSignature",
+          "OtaUnsafeState",
+          "OtaDowngradeRejected",
+          "LowFuelLockout",
+          "RunLimitReached",
+          "NotParked",
+          "InvalidArgument",
+          "NotRunning",
+          "CarAwake",
+          "FaultLatched",
+          "FuelUnknown",
+          "Busy"
+        ],
+        "type": "string"
+      },
+      "SessionsResponse": {
+        "properties": {
+          "sessions": {
+            "items": {
+              "$ref": "#/components/schemas/IdleSession"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "sessions"
+        ],
+        "type": "object"
+      },
+      "Settings": {
+        "description": "All per-device settings.",
+        "properties": {
+          "climate": {
+            "$ref": "#/components/schemas/ClimateSettings",
+            "description": "Park-time climate reminder."
+          },
+          "manual_price_tenths_cent": {
+            "description": "Manual price in tenths of a cent per litre, used out of province or without a zone price.",
+            "format": "u-int32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "unlocked_reminder_min": {
+            "description": "Minutes after parking to remind about an unlocked car: `3`, `5`, `10`, or `null` for off. Omitted in a\nPUT body it is off too, because clients that leave out empty values could not send off otherwise; a device\nthat never saved still reads the default of 5.",
+            "format": "u-int8",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "TelemetrySnapshotDto": {
+        "description": "JSON representation of a [`TelemetrySnapshot`].",
+        "properties": {
+          "cabin_c_x10": {
+            "description": "Cabin temperature in tenths of a degree Celsius (`None` when unknown).",
+            "format": "int16",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "coolant_c": {
+            "description": "Engine coolant temperature in degrees Celsius (`None` when [`UNKNOWN_COOLANT_C`]).",
+            "format": "int16",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "doors": {
+            "$ref": "#/components/schemas/DoorsDto",
+            "description": "Individual decoded door/trunk ajar flags."
+          },
+          "doors_ajar_mask": {
+            "description": "Raw [`DoorMask`] bitfield.",
+            "format": "u-int8",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "flags": {
+            "description": "Raw [`ValidityFlags`] bitfield.",
+            "format": "u-int8",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "fuel_age_min": {
+            "description": "Age of the fuel reading in minutes.",
+            "format": "u-int16",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "fuel_pct_x2": {
+            "description": "Fuel level in half-percent units (`0..=200`, or `UNKNOWN_FUEL_PCT_X2`).",
+            "format": "u-int8",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "location": {
+            "$ref": "#/components/schemas/LocationDto",
+            "description": "Privacy-preserving location."
+          },
+          "lock_live": {
+            "description": "`true` when `lock_state` was read from the bus this session; `false` when it is the\nlast known value carried over (the bus may be asleep).",
+            "type": "boolean"
+          },
+          "lock_state": {
+            "description": "Door lock state, a [`LockStateName`]: `\"Unknown\"`, `\"Locked\"` or `\"Unlocked\"`. A string so\na newer name never breaks an older client.",
+            "type": "string"
+          },
+          "needs_repair": {
+            "description": "`true` when a fault has latched and remote start stays off until someone checks the car\n(`ValidityFlags2::FAULT_LATCHED`).",
+            "type": "boolean"
+          },
+          "odometer_km": {
+            "description": "Odometer reading in kilometers (`None` when [`UNKNOWN_ODOMETER_KM`]).",
+            "format": "u-int32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "range_estimated": {
+            "description": "`true` when range is estimated rather than directly reported by the cluster.",
+            "type": "boolean"
+          },
+          "range_km": {
+            "description": "Remaining driving range in kilometers (`None` when [`UNKNOWN_RANGE_KM`]).",
+            "format": "u-int16",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "vbat_mv": {
+            "description": "Starter battery voltage in millivolts.",
+            "format": "u-int16",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "vehicle_state": {
+            "$ref": "#/components/schemas/VehicleStateDto",
+            "description": "Controller state."
+          }
+        },
+        "required": [
+          "vbat_mv",
+          "fuel_pct_x2",
+          "fuel_age_min",
+          "doors_ajar_mask",
+          "doors",
+          "lock_state",
+          "lock_live",
+          "vehicle_state",
+          "location",
+          "flags",
+          "range_estimated",
+          "needs_repair"
+        ],
+        "type": "object"
+      },
+      "TripEntry": {
+        "description": "One completed drive with its computed cost.",
+        "properties": {
+          "average_price_tenths_cent_per_l": {
+            "format": "u-int32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "cost_millicents": {
+            "description": "Cost in millicents (1/1000 cent); `None` when unknown.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "device_id": {
+            "description": "Hex device id.",
+            "type": "string"
+          },
+          "distance_m": {
+            "description": "Driven distance in metres: the odometer change when known, else speed integrated over the trip.",
+            "format": "u-int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "distance_quality": {
+            "description": "legacy, odometer, estimated, incomplete or unavailable.",
+            "type": "string"
+          },
+          "duration_s": {
+            "description": "Drive duration in seconds.",
+            "format": "u-int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "end_fix": {
+            "$ref": "#/components/schemas/Fix",
+            "description": "Fix after the drive."
+          },
+          "end_unix": {
+            "description": "Trip end (Unix seconds; receipt time when the device did not know it).",
+            "format": "u-int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "fuel_end_pct_x2": {
+            "description": "Fuel level at end in 0.5% units, if known.",
+            "format": "u-int8",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "fuel_method": {
+            "description": "`\"Unknown\"`, `\"Maf\"`, `\"LevelDelta\"` or `\"Estimate\"`.",
+            "type": "string"
+          },
+          "fuel_start_pct_x2": {
+            "description": "Fuel level at start in 0.5% units, if known.",
+            "format": "u-int8",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "fuel_used_ml": {
+            "description": "Fuel used in millilitres.",
+            "format": "u-int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "inventory_cost_millicents": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "max_speed_kmh": {
+            "description": "Maximum speed in km/h.",
+            "format": "u-int8",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "odo_end_km": {
+            "description": "Odometer at end in km (`0` = unknown).",
+            "format": "u-int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "odo_start_km": {
+            "description": "Odometer at start in km (`0` = unknown).",
+            "format": "u-int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "price_effective_date": {
+            "description": "NSERB effective date of the zone price used.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "price_source": {
+            "description": "`\"zone\"` (NSERB minimum) or `\"manual\"` (settings); `None` when cost is unknown.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "price_tenths_cent_per_l": {
+            "description": "Price used in tenths of a cent per litre.",
+            "format": "u-int32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "received_unix": {
+            "description": "When the relay received it (Unix seconds).",
+            "format": "int64",
+            "type": "integer"
+          },
+          "start_fix": {
+            "$ref": "#/components/schemas/Fix",
+            "description": "Fix before the drive."
+          },
+          "start_unix": {
+            "description": "Trip start (Unix seconds, `0` = unknown).",
+            "format": "u-int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "trip_id": {
+            "description": "Per-device trip id.",
+            "format": "u-int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "zone": {
+            "description": "Zone of the start (trip) or refuel (fill-up) position, if inside the province.",
+            "format": "u-int8",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "device_id",
+          "trip_id",
+          "received_unix",
+          "start_unix",
+          "end_unix",
+          "duration_s",
+          "odo_start_km",
+          "odo_end_km",
+          "distance_m",
+          "fuel_used_ml",
+          "fuel_method",
+          "max_speed_kmh"
+        ],
+        "type": "object"
+      },
+      "TripsResponse": {
+        "description": "Response of `GET /v1/devices/{device_id}/trips`.",
+        "properties": {
+          "trips": {
+            "description": "Trips ordered by start time, oldest first.",
+            "items": {
+              "$ref": "#/components/schemas/TripEntry"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "trips"
+        ],
+        "type": "object"
+      },
+      "VehicleStateDto": {
+        "description": "JSON representation of a [`VehicleState`], tagged by `type`.",
+        "discriminator": {
+          "mapping": {
+            "Cranking": "#/components/schemas/VehicleStateDtoCranking",
+            "DrivingHidden": "#/components/schemas/VehicleStateDtoDrivingHidden",
+            "FaultCooldown": "#/components/schemas/VehicleStateDtoFaultCooldown",
+            "Hibernating": "#/components/schemas/VehicleStateDtoHibernating",
+            "LowBatteryLockout": "#/components/schemas/VehicleStateDtoLowBatteryLockout",
+            "Parked": "#/components/schemas/VehicleStateDtoParked",
+            "RemoteRunning": "#/components/schemas/VehicleStateDtoRemoteRunning"
+          },
+          "propertyName": "type"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/VehicleStateDtoParked"
+          },
+          {
+            "$ref": "#/components/schemas/VehicleStateDtoCranking"
+          },
+          {
+            "$ref": "#/components/schemas/VehicleStateDtoRemoteRunning"
+          },
+          {
+            "$ref": "#/components/schemas/VehicleStateDtoDrivingHidden"
+          },
+          {
+            "$ref": "#/components/schemas/VehicleStateDtoFaultCooldown"
+          },
+          {
+            "$ref": "#/components/schemas/VehicleStateDtoLowBatteryLockout"
+          },
+          {
+            "$ref": "#/components/schemas/VehicleStateDtoHibernating"
+          }
+        ]
+      },
+      "VehicleStateDtoCranking": {
+        "description": "Cranking the starter.",
+        "properties": {
+          "attempt": {
+            "description": "1-based cranking attempt.",
+            "format": "u-int8",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": {
+            "enum": [
+              "Cranking"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "attempt",
+          "type"
+        ],
+        "type": "object"
+      },
+      "VehicleStateDtoDrivingHidden": {
+        "description": "Being driven; details hidden.",
+        "properties": {
+          "type": {
+            "enum": [
+              "DrivingHidden"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "type": "object"
+      },
+      "VehicleStateDtoFaultCooldown": {
+        "description": "Lockout after a fault.",
+        "properties": {
+          "remaining_s": {
+            "description": "Seconds of cooldown left.",
+            "format": "u-int16",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": {
+            "enum": [
+              "FaultCooldown"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "remaining_s",
+          "type"
+        ],
+        "type": "object"
+      },
+      "VehicleStateDtoHibernating": {
+        "description": "Controller hibernating.",
+        "properties": {
+          "type": {
+            "enum": [
+              "Hibernating"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "type": "object"
+      },
+      "VehicleStateDtoLowBatteryLockout": {
+        "description": "Remote start locked out by low battery.",
+        "properties": {
+          "type": {
+            "enum": [
+              "LowBatteryLockout"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "type": "object"
+      },
+      "VehicleStateDtoParked": {
+        "description": "Parked, engine off, ready for commands.",
+        "properties": {
+          "type": {
+            "enum": [
+              "Parked"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "type": "object"
+      },
+      "VehicleStateDtoRemoteRunning": {
+        "description": "Running under remote-start control.",
+        "properties": {
+          "remaining_s": {
+            "description": "Seconds of run time left.",
+            "format": "u-int16",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": {
+            "enum": [
+              "RemoteRunning"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "remaining_s",
+          "type"
+        ],
+        "type": "object"
+      },
+      "WsEventDto": {
+        "description": "JSON frame pushed over `/v1/devices/{device_id}/ws`.",
+        "discriminator": {
+          "mapping": {
+            "alert": "#/components/schemas/WsEventDtoAlert",
+            "operator_alert": "#/components/schemas/WsEventDtoOperatorAlert",
+            "prices_updated": "#/components/schemas/WsEventDtoPricesUpdated",
+            "refuel_detected": "#/components/schemas/WsEventDtoRefuelDetected",
+            "telemetry": "#/components/schemas/WsEventDtoTelemetry",
+            "trip_recorded": "#/components/schemas/WsEventDtoTripRecorded"
+          },
+          "propertyName": "type"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/WsEventDtoTelemetry"
+          },
+          {
+            "$ref": "#/components/schemas/WsEventDtoAlert"
+          },
+          {
+            "$ref": "#/components/schemas/WsEventDtoTripRecorded"
+          },
+          {
+            "$ref": "#/components/schemas/WsEventDtoRefuelDetected"
+          },
+          {
+            "$ref": "#/components/schemas/WsEventDtoPricesUpdated"
+          },
+          {
+            "$ref": "#/components/schemas/WsEventDtoOperatorAlert"
+          }
+        ]
+      },
+      "WsEventDtoAlert": {
+        "description": "Live alert notification.",
+        "properties": {
+          "alert": {
+            "$ref": "#/components/schemas/AlertEventDto",
+            "description": "Alert event payload."
+          },
+          "device_id": {
+            "description": "Hex-encoded 8-byte vehicle controller identifier.",
+            "type": "string"
+          },
+          "raised_unix": {
+            "description": "When the car raised the alert (Unix seconds); `null` when the relay cannot place it\nin time. Absent in frames from relays older than this field.",
+            "format": "u-int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "snapshot": {
+            "$ref": "#/components/schemas/TelemetrySnapshotDto",
+            "description": "Telemetry snapshot captured when the alert fired."
+          },
+          "type": {
+            "enum": [
+              "alert"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "device_id",
+          "alert",
+          "snapshot",
+          "type"
+        ],
+        "type": "object"
+      },
+      "WsEventDtoOperatorAlert": {
+        "description": "Something the operator should look at, such as a failed price scrape.",
+        "properties": {
+          "message": {
+            "description": "Human-readable description.",
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "operator_alert"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "message",
+          "type"
+        ],
+        "type": "object"
+      },
+      "WsEventDtoPricesUpdated": {
+        "description": "New NSERB prices were stored.",
+        "properties": {
+          "prices": {
+            "$ref": "#/components/schemas/FuelPricesDto",
+            "description": "Current prices (history omitted)."
+          },
+          "type": {
+            "enum": [
+              "prices_updated"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "prices",
+          "type"
+        ],
+        "type": "object"
+      },
+      "WsEventDtoRefuelDetected": {
+        "description": "A fill-up was detected and stored.",
+        "properties": {
+          "device_id": {
+            "description": "Hex-encoded 8-byte vehicle controller identifier.",
+            "type": "string"
+          },
+          "refuel": {
+            "$ref": "#/components/schemas/RefuelView",
+            "description": "The stored fill-up (not yet corrected)."
+          },
+          "type": {
+            "enum": [
+              "refuel_detected"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "device_id",
+          "refuel",
+          "type"
+        ],
+        "type": "object"
+      },
+      "WsEventDtoTelemetry": {
+        "description": "Live telemetry update.",
+        "properties": {
+          "device_id": {
+            "description": "Hex-encoded 8-byte vehicle controller identifier.",
+            "type": "string"
+          },
+          "snapshot": {
+            "$ref": "#/components/schemas/TelemetrySnapshotDto",
+            "description": "Latest telemetry snapshot."
+          },
+          "type": {
+            "enum": [
+              "telemetry"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "device_id",
+          "snapshot",
+          "type"
+        ],
+        "type": "object"
+      },
+      "WsEventDtoTripRecorded": {
+        "description": "A trip was received, costed and stored.",
+        "properties": {
+          "device_id": {
+            "description": "Hex-encoded 8-byte vehicle controller identifier.",
+            "type": "string"
+          },
+          "trip": {
+            "$ref": "#/components/schemas/TripEntry",
+            "description": "The stored trip."
+          },
+          "type": {
+            "enum": [
+              "trip_recorded"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "device_id",
+          "trip",
+          "type"
+        ],
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "bearer": {
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "description": "HTTP API of the relay. Every route needs `Authorization: Bearer <token>`. WebSocket frames on `/v1/devices/{device_id}/ws` are `WsEventDto` objects.",
+    "license": {
+      "name": "MIT"
+    },
+    "title": "Remote Starter relay",
+    "version": "1"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/v1/devices/{device_id}/challenge": {
+      "post": {
+        "operationId": "postChallenge",
+        "parameters": [
+          {
+            "description": "Device id, 16 hex digits",
+            "in": "path",
+            "name": "device_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChallengeResponse"
+                }
+              }
+            },
+            "description": "Fresh single-use nonce"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Bad input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Missing or wrong bearer token"
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "The car did not answer in time (`timeout_unknown`)"
+          }
+        },
+        "tags": [
+          "super"
+        ]
+      }
+    },
+    "/v1/devices/{device_id}/command": {
+      "post": {
+        "operationId": "postCommand",
+        "parameters": [
+          {
+            "description": "Device id, 16 hex digits",
+            "in": "path",
+            "name": "device_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CommandRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommandResponse"
+                }
+              }
+            },
+            "description": "Outcome and snapshot"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Bad input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Missing or wrong bearer token"
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "The car did not answer in time (`timeout_unknown`)"
+          }
+        },
+        "tags": [
+          "super"
+        ]
+      }
+    },
+    "/v1/devices/{device_id}/distance-history": {
+      "get": {
+        "operationId": "getDistanceHistory",
+        "parameters": [
+          {
+            "description": "Device id, 16 hex digits",
+            "in": "path",
+            "name": "device_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Inclusive lower bound, Unix seconds.",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Inclusive upper bound, Unix seconds.",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DistanceHistoryResponse"
+                }
+              }
+            },
+            "description": "Trips, oldest first"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Bad input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Missing or wrong bearer token"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unknown device"
+          }
+        },
+        "tags": [
+          "super"
+        ]
+      }
+    },
+    "/v1/devices/{device_id}/fuel-inventory": {
+      "get": {
+        "operationId": "getFuelInventory",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "device_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InventoryResponse"
+                }
+              }
+            },
+            "description": "Fuel record data"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Invalid request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unknown device"
+          }
+        },
+        "tags": [
+          "super"
+        ]
+      }
+    },
+    "/v1/devices/{device_id}/fuel-inventory/history": {
+      "get": {
+        "operationId": "getFuelHistory",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "device_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryResponse"
+                }
+              }
+            },
+            "description": "Fuel record data"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Invalid request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unknown device"
+          }
+        },
+        "tags": [
+          "super"
+        ]
+      }
+    },
+    "/v1/devices/{device_id}/fuel-prices": {
+      "get": {
+        "operationId": "getFuelPrices",
+        "parameters": [
+          {
+            "description": "Device id, 16 hex digits",
+            "in": "path",
+            "name": "device_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FuelPricesDto"
+                }
+              }
+            },
+            "description": "Current prices and history"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Bad input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Missing or wrong bearer token"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unknown device"
+          }
+        },
+        "tags": [
+          "super"
+        ]
+      }
+    },
+    "/v1/devices/{device_id}/idle-sessions": {
+      "get": {
+        "operationId": "getIdleSessions",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "device_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionsResponse"
+                }
+              }
+            },
+            "description": "Fuel record data"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Invalid request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unknown device"
+          }
+        },
+        "tags": [
+          "super"
+        ]
+      }
+    },
+    "/v1/devices/{device_id}/maintenance": {
+      "get": {
+        "operationId": "getMaintenance",
+        "parameters": [
+          {
+            "description": "Device id, 16 hex digits",
+            "in": "path",
+            "name": "device_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaintenanceDto"
+                }
+              }
+            },
+            "description": "Maintenance status"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Bad input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Missing or wrong bearer token"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unknown device"
+          }
+        },
+        "tags": [
+          "super"
+        ]
+      }
+    },
+    "/v1/devices/{device_id}/maintenance/log-oil-change": {
+      "post": {
+        "operationId": "logOilChange",
+        "parameters": [
+          {
+            "description": "Device id, 16 hex digits",
+            "in": "path",
+            "name": "device_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LogOilChangeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaintenanceDto"
+                }
+              }
+            },
+            "description": "Updated maintenance status"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Bad input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Missing or wrong bearer token"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unknown device"
+          }
+        },
+        "tags": [
+          "super"
+        ]
+      }
+    },
+    "/v1/devices/{device_id}/ota": {
+      "post": {
+        "operationId": "postOta",
+        "parameters": [
+          {
+            "description": "Device id, 16 hex digits",
+            "in": "path",
+            "name": "device_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OtaUploadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OtaUploadResponse"
+                }
+              }
+            },
+            "description": "Image registered"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Bad input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Missing or wrong bearer token"
+          }
+        },
+        "tags": [
+          "super"
+        ]
+      }
+    },
+    "/v1/devices/{device_id}/push-token": {
+      "put": {
+        "operationId": "putPushToken",
+        "parameters": [
+          {
+            "description": "Device id, 16 hex digits",
+            "in": "path",
+            "name": "device_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PushTokenRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Stored"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Bad input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Missing or wrong bearer token"
+          }
+        },
+        "summary": "Stores the phone's APNs token for the device. The device need not be registered yet.\nRe-sending a token makes it the newest; the oldest is dropped beyond eight per device and kind.",
+        "tags": [
+          "super"
+        ]
+      }
+    },
+    "/v1/devices/{device_id}/refuels": {
+      "get": {
+        "operationId": "getRefuels",
+        "parameters": [
+          {
+            "description": "Device id, 16 hex digits",
+            "in": "path",
+            "name": "device_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefuelsResponse"
+                }
+              }
+            },
+            "description": "Fill-ups and calibration"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Bad input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Missing or wrong bearer token"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unknown device"
+          }
+        },
+        "tags": [
+          "super"
+        ]
+      },
+      "post": {
+        "operationId": "postRefuel",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "device_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManualRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefuelView"
+                }
+              }
+            },
+            "description": "Fuel record data"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Invalid request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unknown device"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Storage error"
+          }
+        },
+        "tags": [
+          "super"
+        ]
+      }
+    },
+    "/v1/devices/{device_id}/refuels/{refuel_id}": {
+      "delete": {
+        "operationId": "deleteRefuel",
+        "parameters": [
+          {
+            "description": "Device id, 16 hex digits",
+            "in": "path",
+            "name": "device_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Fill-up id",
+            "in": "path",
+            "name": "refuel_id",
+            "required": true,
+            "schema": {
+              "format": "u-int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "description": "Purchase removed"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Bad input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Missing or wrong bearer token"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unknown device or fill-up"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Storage error"
+          }
+        },
+        "tags": [
+          "super"
+        ]
+      },
+      "patch": {
+        "operationId": "patchRefuel",
+        "parameters": [
+          {
+            "description": "Device id, 16 hex digits",
+            "in": "path",
+            "name": "device_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Fill-up id",
+            "in": "path",
+            "name": "refuel_id",
+            "required": true,
+            "schema": {
+              "format": "u-int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatchRefuelRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefuelView"
+                }
+              }
+            },
+            "description": "The updated fill-up"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Bad input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Missing or wrong bearer token"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unknown device or fill-up"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Storage error"
+          }
+        },
+        "tags": [
+          "super"
+        ]
+      }
+    },
+    "/v1/devices/{device_id}/settings": {
+      "get": {
+        "operationId": "getSettings",
+        "parameters": [
+          {
+            "description": "Device id, 16 hex digits",
+            "in": "path",
+            "name": "device_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Settings"
+                }
+              }
+            },
+            "description": "Settings (defaults if never saved)"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Bad input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Missing or wrong bearer token"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unknown device"
+          }
+        },
+        "tags": [
+          "super"
+        ]
+      },
+      "put": {
+        "operationId": "putSettings",
+        "parameters": [
+          {
+            "description": "Device id, 16 hex digits",
+            "in": "path",
+            "name": "device_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Settings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Settings"
+                }
+              }
+            },
+            "description": "The stored settings"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Bad input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Missing or wrong bearer token"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unknown device"
+          }
+        },
+        "tags": [
+          "super"
+        ]
+      }
+    },
+    "/v1/devices/{device_id}/status": {
+      "get": {
+        "operationId": "getStatus",
+        "parameters": [
+          {
+            "description": "Device id, 16 hex digits",
+            "in": "path",
+            "name": "device_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceShadowDto"
+                }
+              }
+            },
+            "description": "Shadow state"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Bad input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Missing or wrong bearer token"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unknown device"
+          }
+        },
+        "tags": [
+          "super"
+        ]
+      }
+    },
+    "/v1/devices/{device_id}/trips": {
+      "get": {
+        "operationId": "getTrips",
+        "parameters": [
+          {
+            "description": "Device id, 16 hex digits",
+            "in": "path",
+            "name": "device_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Inclusive lower bound, Unix seconds.",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Inclusive upper bound, Unix seconds.",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TripsResponse"
+                }
+              }
+            },
+            "description": "Trips, oldest first"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Bad input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Missing or wrong bearer token"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unknown device"
+          }
+        },
+        "tags": [
+          "super"
+        ]
+      }
+    }
+  },
+  "security": [
+    {
+      "bearer": []
+    }
+  ]
+}

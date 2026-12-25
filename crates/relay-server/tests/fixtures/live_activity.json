@@ -1,0 +1,190 @@
+[
+  {
+    "content_state": {
+      "extendStatus": "none",
+      "phase": {
+        "starting": {}
+      },
+      "stopStatus": "none",
+      "totalDuration": 1800
+    },
+    "expected": {
+      "coolant_c": null,
+      "end_reason": null,
+      "ends_at_unix": null,
+      "phase": "starting",
+      "start_coolant_c": null,
+      "total_duration_s": 1800
+    },
+    "name": "starting"
+  },
+  {
+    "content_state": {
+      "endsAt": 821693700,
+      "extendStatus": "none",
+      "phase": {
+        "running": {}
+      },
+      "stopStatus": "none",
+      "totalDuration": 900
+    },
+    "expected": {
+      "coolant_c": null,
+      "end_reason": null,
+      "ends_at_unix": 1800000900,
+      "phase": "running",
+      "start_coolant_c": null,
+      "total_duration_s": 900
+    },
+    "name": "running without coolant"
+  },
+  {
+    "content_state": {
+      "coolantC": 4,
+      "endsAt": 821693700,
+      "extendStatus": "none",
+      "phase": {
+        "running": {}
+      },
+      "startCoolantC": -12,
+      "stopStatus": "none",
+      "totalDuration": 900
+    },
+    "expected": {
+      "coolant_c": 4,
+      "end_reason": null,
+      "ends_at_unix": 1800000900,
+      "phase": "running",
+      "start_coolant_c": -12,
+      "total_duration_s": 900
+    },
+    "name": "running with coolant"
+  },
+  {
+    "content_state": {
+      "coolantC": 41,
+      "endsAt": 821694000,
+      "extendStatus": "none",
+      "phase": {
+        "running": {}
+      },
+      "startCoolantC": 20,
+      "stopStatus": "none",
+      "totalDuration": 1200
+    },
+    "expected": {
+      "coolant_c": 41,
+      "end_reason": null,
+      "ends_at_unix": 1800001200,
+      "phase": "running",
+      "start_coolant_c": 20,
+      "total_duration_s": 1200
+    },
+    "name": "running and extended"
+  },
+  {
+    "content_state": {
+      "extendStatus": "none",
+      "phase": {
+        "ended": {
+          "_0": "expired"
+        }
+      },
+      "stopStatus": "none",
+      "totalDuration": 1800
+    },
+    "expected": {
+      "coolant_c": null,
+      "end_reason": "expired",
+      "ends_at_unix": null,
+      "phase": "ended",
+      "start_coolant_c": null,
+      "total_duration_s": 1800
+    },
+    "name": "ended expired"
+  },
+  {
+    "content_state": {
+      "extendStatus": "none",
+      "phase": {
+        "ended": {
+          "_0": "stopped"
+        }
+      },
+      "stopStatus": "none",
+      "totalDuration": 1800
+    },
+    "expected": {
+      "coolant_c": null,
+      "end_reason": "stopped",
+      "ends_at_unix": null,
+      "phase": "ended",
+      "start_coolant_c": null,
+      "total_duration_s": 1800
+    },
+    "name": "ended stopped"
+  },
+  {
+    "content_state": {
+      "extendStatus": "none",
+      "phase": {
+        "ended": {
+          "_0": "failedToStart"
+        }
+      },
+      "stopStatus": "none",
+      "totalDuration": 1800
+    },
+    "expected": {
+      "coolant_c": null,
+      "end_reason": "failedToStart",
+      "ends_at_unix": null,
+      "phase": "ended",
+      "start_coolant_c": null,
+      "total_duration_s": 1800
+    },
+    "name": "ended failed to start"
+  },
+  {
+    "content_state": {
+      "extendStatus": "none",
+      "phase": {
+        "ended": {
+          "_0": "stalled"
+        }
+      },
+      "stopStatus": "none",
+      "totalDuration": 1800
+    },
+    "expected": {
+      "coolant_c": null,
+      "end_reason": "stalled",
+      "ends_at_unix": null,
+      "phase": "ended",
+      "start_coolant_c": null,
+      "total_duration_s": 1800
+    },
+    "name": "ended stalled"
+  },
+  {
+    "content_state": {
+      "extendStatus": "none",
+      "phase": {
+        "ended": {
+          "_0": "drivingWithKey"
+        }
+      },
+      "stopStatus": "none",
+      "totalDuration": 1800
+    },
+    "expected": {
+      "coolant_c": null,
+      "end_reason": "drivingWithKey",
+      "ends_at_unix": null,
+      "phase": "ended",
+      "start_coolant_c": null,
+      "total_duration_s": 1800
+    },
+    "name": "ended driving with the key"
+  }
+]
