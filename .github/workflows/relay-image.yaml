@@ -54,7 +54,13 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         id: build
+        # The build record and provenance would publish the whole push event, which can hold an email address.
+        env:
+          BUILDX_METADATA_PROVENANCE: disabled
+          DOCKER_BUILD_RECORD_UPLOAD: false
+          DOCKER_BUILD_SUMMARY: false
         with:
+          provenance: false
           context: .
           file: crates/relay-server/Dockerfile
           platforms: linux/arm64
