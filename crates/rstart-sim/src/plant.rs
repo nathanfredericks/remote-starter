@@ -296,14 +296,13 @@ pub struct SimulatedVehiclePlant {
     pub all_doors_unlock_count: u32,
     /// Number of times the car locked on a lock press.
     pub lock_count: u32,
-    /// Number of times the trunk opened (two trunk presses within the window).
+    /// Number of times the trunk opened (once per trunk press).
     pub trunk_popped_count: u32,
     /// Plant times (ms) at which the START output turned on, oldest first.
     pub start_rises_ms: Vec<u64>,
     /// Plant times (ms) at which the START output turned off, oldest first.
     pub start_drops_ms: Vec<u64>,
     last_unlock_press_ms: Option<u64>,
-    last_trunk_press_ms: Option<u64>,
     /// Number of times the module has set the outputs.
     pub relay_write_count: u64,
     /// Number of KILLs (hardware resets) the module has issued.
@@ -384,7 +383,6 @@ impl SimulatedVehiclePlant {
             start_rises_ms: Vec::new(),
             start_drops_ms: Vec::new(),
             last_unlock_press_ms: None,
-            last_trunk_press_ms: None,
             relay_write_count: 0,
             kill_count: 0,
             self_tests_run: 0,
@@ -568,14 +566,7 @@ impl SimulatedVehiclePlant {
                     self.last_unlock_press_ms = Some(now_ms);
                 }
             }
-            FobButton::Trunk => {
-                if within(self.last_trunk_press_ms) {
-                    self.trunk_popped_count += 1;
-                    self.last_trunk_press_ms = None;
-                } else {
-                    self.last_trunk_press_ms = Some(now_ms);
-                }
-            }
+            FobButton::Trunk => self.trunk_popped_count += 1,
             FobButton::Panic => {
                 self.alarm_sounding = !self.alarm_sounding;
                 self.alarm_toggles += 1;
@@ -870,14 +861,16 @@ impl SimulatedVehiclePlant {
         if let Some(f) = hs_odo {
             frames.push((CanBusId::Hs, f));
         }
-        // The PCM's key-on frame: sent only while the PCM is powered (key on, or `RUN`).
+        // The PCM's key-on frame, with the engine speed: sent only while the PCM is powered (key
+        // on, or `RUN`).
         if self.pcm_powered() {
+            let [rpm_high, rpm_low] = (4 * self.rpm).to_be_bytes();
             frames.push((
                 CanBusId::Hs,
                 CanFrame {
                     id: profile.hs_id_key_on,
                     dlc: 8,
-                    data: [0; 8],
+                    data: [rpm_high, rpm_low, 0, 0, 0, 0, 0, 0],
                 },
             ));
         }
@@ -1131,10 +1124,7 @@ mod tests {
         press(&mut plant, OutputMask::UNLOCK, 10_000);
         press(&mut plant, OutputMask::UNLOCK, 14_000);
         assert_eq!(plant.lock_state, LockState::Locked);
-        // Trunk: one press does nothing, two within 3 s open it.
         press(&mut plant, OutputMask::TRUNK, 20_000);
-        assert_eq!(plant.trunk_popped_count, 0);
-        press(&mut plant, OutputMask::TRUNK, 21_000);
         assert_eq!(plant.trunk_popped_count, 1);
         // Panic toggles the alarm.
         press(&mut plant, OutputMask::HORN, 30_000);

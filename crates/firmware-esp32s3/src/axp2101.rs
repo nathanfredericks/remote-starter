@@ -15,8 +15,8 @@
 //! - Battery detection (`0x68[0]`): **OFF** (avoids false missing-battery IRQs).
 //! - Charging LED (`0x69`): **OFF** (eliminates parasitic LED current draw).
 //! - `DC3` (`0x84` / `0x80[2]`): `3000 mV` **ON** (powers the SIM7080G modem rail).
-//! - `BLDO2` (`0x97` / `0x90[5]`): **OFF** by default; enabled at `3300 mV` only when built with
-//!   `--features active-gps-antenna`.
+//! - `BLDO2` (`0x97` / `0x90[5]`): `3300 mV`, **OFF** except during a GNSS search. It feeds the
+//!   active GNSS antenna through its cable.
 //!
 //! The `0x15`, `0x30`, `0x50` and `0x93` values follow the X-Powers register map used by
 //! LilyGo's own examples. They are still to be checked against the datasheet; the bench check is
@@ -85,8 +85,10 @@ const DC3_3000MV: u8 = 102;
 /// `DC3` enable bit of [`reg::DCDC_ONOFF`].
 const DC3_ENABLE: u8 = 1 << 2;
 /// `BLDO2` voltage register code for `3300 mV` (`(3300 - 500) / 100 = 28`).
-#[cfg(feature = "active-gps-antenna")]
 const BLDO2_3300MV: u8 = 28;
+
+/// `BLDO2` enable bit of [`reg::LDO_ONOFF_0`].
+pub const BLDO2_ENABLE: u8 = 1 << 5;
 
 /// How often the setup, or switching `DC3` off, is tried before it counts as failed.
 const TRIES: u8 = 5;
@@ -182,22 +184,18 @@ impl<I: I2c> Axp2101<I> {
         self.update_reg(reg::DC3_VOLT, 0xFF, DC3_3000MV).await?;
         self.switch_dc3_on().await?;
 
-        // 6. BLDO2 (active GNSS antenna): OFF by default unless `active-gps-antenna` is enabled.
-        self.set_gps_antenna_power(cfg!(feature = "active-gps-antenna"))
-            .await?;
+        // 6. BLDO2 = 3300 mV and OFF: a reset during a GNSS search leaves the antenna powered.
+        self.update_reg(reg::BLDO2_VOLT, 0xFF, BLDO2_3300MV).await?;
+        self.set_gnss_antenna_power(false).await?;
 
         Ok(())
     }
 
-    /// Enables or disables the `BLDO2` rail (`3300 mV`) for an external active GNSS antenna.
-    pub async fn set_gps_antenna_power(&mut self, on: bool) -> Result<(), HalError> {
-        #[cfg(feature = "active-gps-antenna")]
-        if on {
-            self.write_reg(reg::BLDO2_VOLT, BLDO2_3300MV).await?;
-            return self.update_reg(reg::LDO_ONOFF_0, 0, 1 << 5).await;
-        }
-        let _ = on;
-        self.update_reg(reg::LDO_ONOFF_0, 1 << 5, 0).await
+    /// Switches the `BLDO2` rail, which feeds the active GNSS antenna.
+    pub async fn set_gnss_antenna_power(&mut self, on: bool) -> Result<(), HalError> {
+        let enable = if on { BLDO2_ENABLE } else { 0 };
+        self.update_reg(reg::LDO_ONOFF_0, BLDO2_ENABLE, enable)
+            .await
     }
 
     /// Switches the SIM7080G `DC3` power rail on, whatever else of the setup fails.

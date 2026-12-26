@@ -12,6 +12,7 @@
 //! - `RSTART_BLE_CLIENT_STATIC_PUB_HEX` (64 hex chars = 32 bytes)
 //! - `VBAT_CAL_READ1_MV`, `VBAT_CAL_TRUE1_MV`, and the same for points 2 and 3 (three-point
 //!   battery-voltage calibration: what the firmware read, and what the meter read)
+//! - `RSTART_HS_CAN_LISTEN_ONLY` (`1`: never send on the engine bus)
 //! - `RSTART_MCP2515_CRYSTAL_HZ` (`8000000`, the default, or `16000000`: read off the crystal
 //!   can)
 //! - `RSTART_MS_CAN_BITRATE` (body-bus bit rate, default `125000`)
@@ -257,6 +258,14 @@ pub const MS_CAN_BITRATE: u32 = match option_env!("RSTART_MS_CAN_BITRATE") {
     None => 125_000,
 };
 
+/// `true` when the module only listens on the engine bus, for a transceiver that cannot send. It
+/// then sends no request and no acknowledgement, and cannot start the engine
+/// ([`rstart_core::CanProfileConfig::listen_only`]).
+pub const HS_CAN_LISTEN_ONLY: bool = match option_env!("RSTART_HS_CAN_LISTEN_ONLY") {
+    Some(v) => parse_u32_const(v) != 0,
+    None => false,
+};
+
 /// Prints what this image was built with: a value lost with an old shell shows nowhere else.
 pub fn print_settings() {
     println!(
@@ -269,11 +278,12 @@ pub fn print_settings() {
         CABIN_NTC.ntc_t_c_x10
     );
     println!(
-        "body bus: {} Hz crystal, {} bit/s; active GPS antenna: {}",
-        MCP2515_CRYSTAL_HZ,
-        MS_CAN_BITRATE,
-        cfg!(feature = "active-gps-antenna")
+        "body bus: {} Hz crystal, {} bit/s",
+        MCP2515_CRYSTAL_HZ, MS_CAN_BITRATE
     );
+    if HS_CAN_LISTEN_ONLY {
+        println!("engine bus: listen only, no remote start");
+    }
     #[cfg(feature = "bench")]
     print_unset!(
         "RSTART_APN",

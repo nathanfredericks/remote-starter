@@ -113,6 +113,7 @@ Know these before you rely on a rule.
 | S6, S7 | **START does not need a fresh Park reading.** An unknown gear (no frame for 1 s) neither refuses the start nor holds back START. Only a fresh reading other than Park is a KILL |
 | S7 | A start is accepted when the engine bus is silent and nothing was read. RPM 0 and speed 0 are required only before START |
 | S7 | The fuel check uses the last known level, however old |
+| S6 | A listen-only build (`RSTART_HS_CAN_LISTEN_ONLY`) never knows the speed, so START never comes on |
 | S8 | With no usable offline log (reduced mode, or it failed to open) an alert is sent once and can be lost. A full alert log drops new alerts. A full trip queue (31) drops the oldest. Telemetry batches are acknowledged without being stored |
 
 ### Stop hardware
@@ -222,13 +223,13 @@ While parked, the CAN boards are powered for 400 ms every 5 s. A frame keeps the
 
 | Rule | Value |
 |---|---|
-| Presses (500 ms on, 500 ms off) | Lock 1, unlock 2 (the second unlocks all doors), trunk 2, panic 1 |
+| Presses (500 ms on, 500 ms off) | Lock 1, unlock 2 (the second unlocks all doors), trunk 1, panic 1 |
 | One at a time | Never two buttons, never with START or within 100 ms after it |
 | Queue | 4 commands wait behind the current one. More is `Busy` |
 | `Confirmed` | Accepted, not necessarily pressed yet |
 | KILL or output fault | Drops the press and the queue |
 | Lock, unlock, panic | Accepted in every state except reduced mode |
-| Lock state without a body bus | What the module last pressed (`LOCK_FROM_PRESS`), shown as "Locked from the app". Back to unknown on a brake press, a key drive, an expander fault or a restart. The owner's remote, the door switch and the key are not seen |
+| Lock state without a body bus | What the module last pressed (`LOCK_FROM_PRESS`), shown as "Locked from the app". Back to unknown on a brake press, a key drive, an expander fault or a restart. Also when the car does not wake within 20 s of the press (it did not hear it), and when it wakes later by itself: the owner's remote, the door switch or a door did that. The module cannot tell which. Not noticed: a change within 20 s of the press or during a remote run, and any change while the regular parked listens are stopped by a low battery |
 | Trunk | Parked or cooldown, standing still, gear not known to be out of Park, else `NotParked`. Checked again before the first press |
 
 Standing still means nothing seen moving, and either a fresh speed of 0, or a quiet engine bus with a resting battery. The module cannot tell whether the horn sounds. A second panic press stops it.

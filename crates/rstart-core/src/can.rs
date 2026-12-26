@@ -46,8 +46,8 @@ const fn uds_read(did: u16) -> [u8; 8] {
 pub struct VehicleCanState {
     config: CanProfileConfig,
 
-    /// Engine RPM from the newest PID `0x0C` reply; `0` once that reply is stale
-    /// (see [`Self::expire_stale`]).
+    /// Engine RPM from the newest `config.hs_id_rpm` frame or PID `0x0C` reply; `0` once that is
+    /// stale (see [`Self::expire_stale`]).
     pub rpm: u16,
     /// Road speed in km/h from the newest PID `0x0D` reply; `0` once that reply is stale.
     pub speed_kmh: u16,
@@ -124,6 +124,10 @@ pub struct VehicleCanState {
     lock_live: bool,
     /// `true` while `lock_state` is only what the module last pressed on its fob.
     lock_from_press: bool,
+    /// `true` once the car has woken for that press.
+    lock_press_heard: bool,
+    /// When the module last did something that wakes the car: a fob press or a session.
+    own_wake_ms: u64,
 
     /// `true` when the CAN transceiver power rail is currently enabled.
     pub can_powered: bool,
@@ -194,6 +198,8 @@ impl VehicleCanState {
             lock_updated_ms: None,
             lock_live: false,
             lock_from_press: false,
+            lock_press_heard: false,
+            own_wake_ms: 0,
             can_powered: false,
             last_activity_ms: 0,
             powered_ms: 0,
@@ -313,11 +319,26 @@ impl VehicleCanState {
 
     /// Takes a press of the module's fob as the lock state until the car says otherwise. A
     /// state the car is reporting now is left alone: it reports the change itself.
-    pub fn note_lock_press(&mut self, state: LockState) {
+    ///
+    /// The press is forgotten when the car does not wake within `config.own_wake_window_ms`,
+    /// and when it wakes later: every lock, unlock and door movement wakes it.
+    pub fn note_lock_press(&mut self, now_ms: u64, state: LockState) {
+        self.note_own_wake(now_ms);
         if !self.lock_live {
             self.lock_state = state;
             self.lock_from_press = true;
+            self.lock_press_heard = false;
         }
+    }
+
+    /// The module is doing something that wakes the car, so a wake says nothing about the locks
+    /// for `config.own_wake_window_ms`.
+    pub fn note_own_wake(&mut self, now_ms: u64) {
+        self.own_wake_ms = now_ms;
+    }
+
+    fn in_own_wake_window(&self, now_ms: u64) -> bool {
+        now_ms.saturating_sub(self.own_wake_ms) <= self.config.own_wake_window_ms
     }
 
     /// Forgets the press, because someone may have locked or unlocked the car since.
@@ -337,6 +358,11 @@ impl VehicleCanState {
         self.last_activity_ms = now_ms;
         // A frame during a parked listen: the bus is awake, the quiet window applies.
         self.sample_started_ms = None;
+        if self.in_own_wake_window(now_ms) {
+            self.lock_press_heard = true;
+        } else {
+            self.forget_lock_press();
+        }
 
         let dlc = usize::from(frame.dlc).min(frame.data.len());
         let data = &frame.data[..dlc];
@@ -352,6 +378,9 @@ impl VehicleCanState {
                 }
                 if frame.id == self.config.hs_id_key_on {
                     self.last_key_on_rx_ms = Some(now_ms);
+                }
+                if self.config.hs_id_rpm == Some(frame.id) && dlc >= 2 {
+                    self.update_rpm([data[0], data[1]], now_ms);
                 }
                 if self.config.hs_id_odometer == Some(frame.id) && dlc >= 3 {
                     let odo =
@@ -380,8 +409,7 @@ impl VehicleCanState {
                         // Negative response to UDS 0x22 -> fall back to OBD-II Mode 01.
                         self.use_mode01_fallback = true;
                     } else if dlc >= 5 && data[1] == 0x41 && data[2] == self.config.obd_rpm_pid {
-                        self.rpm = u16::from_be_bytes([data[3], data[4]]) / 4;
-                        self.rpm_updated_ms = Some(now_ms);
+                        self.update_rpm([data[3], data[4]], now_ms);
                     } else if data[1] == 0x41 && data[2] == self.config.obd_speed_pid {
                         self.integrate_econ_distance(now_ms);
                         self.speed_kmh = u16::from(data[3]);
@@ -456,6 +484,11 @@ impl VehicleCanState {
         {
             self.gear_park = None;
             self.gear_updated_ms = None;
+        }
+        // Without the parked listen nobody would have heard the car wake.
+        let listens = self.config.can_parked_sample_interval_ms > 0;
+        if listens && !self.lock_press_heard && !self.in_own_wake_window(now_ms) {
+            self.forget_lock_press();
         }
     }
 
@@ -665,7 +698,8 @@ impl VehicleCanState {
     ///   switched OFF in any case after `config.can_parked_on_max_ms`.
     /// - Once off, it is powered for `config.can_parked_sample_ms` every
     ///   `config.can_parked_sample_interval_ms` (the parked listen), and stays on if a
-    ///   frame arrives, so a change made while the car slept is seen too.
+    ///   frame arrives, so a change made while the car slept is seen too. A lock press that the
+    ///   car has not answered yet is listened for even while the parked listen is stopped.
     pub async fn update_power<C: CanBus>(
         &mut self,
         now_ms: u64,
@@ -710,7 +744,10 @@ impl VehicleCanState {
                 }
                 self.next_sample_ms = now_ms.saturating_add(interval);
             }
-        } else if (self.parked_sampling || self.charging || self.listen_requested)
+        } else if (self.parked_sampling
+            || self.charging
+            || self.listen_requested
+            || (self.lock_from_press && !self.lock_press_heard))
             && interval > 0
             && now_ms >= self.next_sample_ms
         {
@@ -739,6 +776,12 @@ impl VehicleCanState {
     /// so a key start on a weak battery is noticed.
     pub fn set_parked_sampling(&mut self, enabled: bool) {
         self.parked_sampling = enabled;
+    }
+
+    /// `quarter_rpm` is big-endian.
+    fn update_rpm(&mut self, quarter_rpm: [u8; 2], now_ms: u64) {
+        self.rpm = u16::from_be_bytes(quarter_rpm) / 4;
+        self.rpm_updated_ms = Some(now_ms);
     }
 
     fn update_odometer(&mut self, raw: u32, tenths: bool, now_ms: u64) {
@@ -1376,6 +1419,38 @@ mod tests {
     }
 
     #[test]
+    fn a_module_that_only_listens_knows_the_engine_speed_and_sends_nothing() {
+        block_on(async {
+            // Recorded on the car at idle, and with the key on and the engine off.
+            let broadcast = |rpm_high, rpm_low| CanFrame {
+                id: 0x201,
+                dlc: 8,
+                data: [rpm_high, rpm_low, 0, 0, 0x27, 0x10, 0, 0],
+            };
+            let mut can =
+                VehicleCanState::with_config(CanProfileConfig::default_config().listen_only());
+            let mut bus = MockCan::new();
+            can.update_power(0, true, &mut bus).await.unwrap();
+            assert_eq!(can.engine_view(0).rpm, None);
+
+            can.on_frame(CanBusId::Hs, broadcast(0x0C, 0x04), 1_000);
+            assert_eq!(can.engine_view(1_000).rpm, Some(769));
+            assert_eq!(can.engine_view(1_000).speed_kmh, None);
+            can.maybe_poll_engine(1_000, true, &mut bus).await.unwrap();
+            can.maybe_poll_fuel(1_000, &mut bus).await.unwrap();
+            can.maybe_poll_coolant(1_000, true, &mut bus).await.unwrap();
+            can.maybe_poll_odometer(1_000, &mut bus).await.unwrap();
+            can.maybe_poll_maf(1_000, &mut bus).await.unwrap();
+            assert_eq!(bus.tx_count, 0);
+
+            can.on_frame(CanBusId::Hs, broadcast(0, 0), 2_000);
+            assert_eq!(can.engine_view(2_000).rpm, Some(0));
+            let stale_ms = 2_001 + can.config().engine_fresh_ms;
+            assert_eq!(can.engine_view(stale_ms).rpm, None);
+        });
+    }
+
+    #[test]
     fn a_lock_press_counts_until_the_car_reports_or_it_is_forgotten() {
         block_on(async {
             let reported = |state: u8| CanFrame {
@@ -1385,7 +1460,7 @@ mod tests {
             };
             let mut can = VehicleCanState::new();
             can.forget_lock_press();
-            can.note_lock_press(LockState::Locked);
+            can.note_lock_press(0, LockState::Locked);
             assert_eq!(can.lock_state, LockState::Locked);
             assert!(can.lock_is_from_press() && !can.lock_is_live());
             can.forget_lock_press();
@@ -1393,16 +1468,70 @@ mod tests {
             assert!(!can.lock_is_from_press());
 
             // What the car reports replaces a press, and no press replaces it while it is current.
-            can.note_lock_press(LockState::Locked);
+            can.note_lock_press(0, LockState::Locked);
             can.update_power(0, true, &mut MockCan::new())
                 .await
                 .unwrap();
             can.on_frame(CanBusId::Ms, reported(0x38), 1_000);
             assert_eq!(can.lock_state, LockState::Unlocked);
-            can.note_lock_press(LockState::Locked);
+            can.note_lock_press(0, LockState::Locked);
             can.forget_lock_press();
             assert_eq!(can.lock_state, LockState::Unlocked);
             assert!(can.lock_is_live() && !can.lock_is_from_press());
+        });
+    }
+
+    #[test]
+    fn a_lock_press_needs_the_wake_it_causes_and_ends_with_the_next_one() {
+        let awake = CanFrame {
+            id: 0x350,
+            dlc: 8,
+            data: [0; 8],
+        };
+        let pressed = || {
+            let mut can = VehicleCanState::new();
+            can.note_lock_press(100_000, LockState::Locked);
+            can
+        };
+        let window = pressed().config().own_wake_window_ms;
+        let last_ms = 100_000 + window;
+
+        // The car wakes for the press, and later for something that the module did not do.
+        let mut can = pressed();
+        can.on_frame(CanBusId::Hs, awake, 102_000);
+        can.on_frame(CanBusId::Hs, awake, last_ms);
+        can.expire_stale(last_ms + 3_600_000);
+        assert_eq!(can.lock_state, LockState::Locked);
+        can.on_frame(CanBusId::Hs, awake, last_ms + 3_600_000);
+        assert_eq!(can.lock_state, LockState::Unknown);
+        assert!(!can.lock_is_from_press());
+
+        // The car never wakes: it did not hear the press.
+        let mut can = pressed();
+        can.expire_stale(last_ms);
+        assert_eq!(can.lock_state, LockState::Locked);
+        can.expire_stale(last_ms + 1);
+        assert_eq!(can.lock_state, LockState::Unknown);
+
+        // A second press needs its own wake.
+        let mut can = pressed();
+        can.on_frame(CanBusId::Hs, awake, 102_000);
+        can.note_lock_press(500_000, LockState::Unlocked);
+        can.expire_stale(500_001 + window);
+        assert_eq!(can.lock_state, LockState::Unknown);
+    }
+
+    #[test]
+    fn an_unanswered_lock_press_is_listened_for_while_the_parked_listen_is_stopped() {
+        block_on(async {
+            let mut can = VehicleCanState::new();
+            let mut bus = MockCan::new();
+            can.set_parked_sampling(false);
+            can.update_power(100_000, false, &mut bus).await.unwrap();
+            assert!(!bus.powered);
+            can.note_lock_press(100_000, LockState::Locked);
+            can.update_power(100_010, false, &mut bus).await.unwrap();
+            assert!(bus.powered);
         });
     }
 

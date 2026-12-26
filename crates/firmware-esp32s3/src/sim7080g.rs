@@ -552,6 +552,8 @@ where
         let was_udp_open = self.udp_open;
         self.close_udp_socket().await;
 
+        // Without it an active antenna hears nothing; the search is tried all the same.
+        let _ = self.pmu.set_gnss_antenna_power(true).await;
         let result = match self.send_at(b"AT+CGNSPWR=1", med_ms).await {
             Ok(_) => Ok(self.poll_gnss_fix(timeout_ms).await),
             Err(e) => Err(e),
@@ -582,8 +584,12 @@ where
         None
     }
 
-    /// Switches GNSS off, trying twice: LTE cannot attach while it is on.
+    /// Switches GNSS and its antenna off, trying twice: LTE cannot attach while GNSS is on, and the
+    /// antenna would take current from the parked car.
     async fn gnss_off(&mut self) {
+        if self.pmu.set_gnss_antenna_power(false).await.is_err() {
+            let _ = self.pmu.set_gnss_antenna_power(false).await;
+        }
         let med_ms = self.cfg.timing.at_medium_timeout_ms;
         if self.send_at(b"AT+CGNSPWR=0", med_ms).await.is_err() {
             let _ = self.send_at(b"AT+CGNSPWR=0", med_ms).await;

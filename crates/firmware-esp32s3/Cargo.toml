@@ -44,8 +44,6 @@ test-single-path = ["bench"]
 test-crank-cap-3s = ["bench"]
 # The session ends 30 s after START is released.
 test-run-cap-30s = ["bench"]
-# Enable AXP2101 BLDO2 (3.3 V) rail for an active GNSS antenna (off by default to save power).
-active-gps-antenna = []
 # Dev-only Wi-Fi station uplink (src/wifi_link.rs). Never ships: needs RSTART_WIFI_SSID and
 # RSTART_WIFI_PASS at build time, prints a banner at boot and fails to build with `prod-secure`.
 wifi-dev = ["dep:embassy-net", "esp-radio/wifi", "esp-radio/coex"]

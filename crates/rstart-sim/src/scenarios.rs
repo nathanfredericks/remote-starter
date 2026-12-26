@@ -234,7 +234,7 @@ async fn run_scenario_inner(id: u8) -> Result<String, String> {
         72 => Box::pin(scenario_72_record_log_full_history_gap()).await,
         73 => Box::pin(scenario_73_unlock_is_two_presses()).await,
         74 => Box::pin(scenario_74_lock_is_one_press()).await,
-        75 => Box::pin(scenario_75_trunk_two_presses_when_parked()).await,
+        75 => Box::pin(scenario_75_trunk_one_press_when_parked()).await,
         76 => Box::pin(scenario_76_trunk_refused_during_run_and_key_drive()).await,
         77 => Box::pin(scenario_77_panic_is_one_press()).await,
         78 => Box::pin(scenario_78_lock_and_unlock_during_remote_run()).await,
@@ -1132,14 +1132,12 @@ async fn scenario_12_dual_slot_ota_and_budget() -> Result<String, String> {
     let digest: [u8; 32] = Sha256::digest(&image).into();
     let valid_manifest = OtaManifest::sign(2, image.len() as u32, digest, &ota_sk);
 
-    // 0. The engine runs on the key, but the PCM answers nothing: a missing RPM is not 0.
+    // 0. The engine runs on the key, but the engine bus is dead: a missing RPM is not 0.
     veh.plant_mut().pcm_no_reply = true;
+    veh.plant_mut().hs_silent_unless_asked = true;
     key_on_engine_running(&mut veh);
     veh.tick(20_000).await;
-    check(
-        is_parked(&veh),
-        "a drive without RPM replies is not recognised",
-    )?;
+    check(is_parked(&veh), "a drive without any RPM is not recognised")?;
     let begin = Command::OtaBegin(valid_manifest);
     let out = send_outcome(&relay, &mut veh, &ios_sk, &mut counter, begin).await?;
     check(
@@ -1148,6 +1146,7 @@ async fn scenario_12_dual_slot_ota_and_budget() -> Result<String, String> {
     )?;
     key_off(&mut veh);
     veh.plant_mut().pcm_no_reply = false;
+    veh.plant_mut().hs_silent_unless_asked = false;
     let_car_sleep(&mut veh).await;
 
     // 1. Downgrade rejection (version 1 <= current 1)
@@ -1273,9 +1272,8 @@ async fn scenario_14_trunk_release() -> Result<String, String> {
     let (relay, _, mut veh, ios_sk, _) = setup_harness(AMPLE_TTL).await;
     let mut counter = 0;
 
-    // 1. Parked trunk release: two 500 ms TRUNK presses with a 500 ms gap; the car opens the
-    // trunk on the second press and not before. (The module needs a listen on the quiet bus
-    // and 5 s of resting battery voltage first.)
+    // 1. Parked trunk release: one 500 ms TRUNK press opens it. (The module needs a listen on the
+    // quiet bus and 5 s of resting battery voltage first.)
     veh.tick(10_000).await;
     let out = send_outcome(
         &relay,
@@ -1291,24 +1289,15 @@ async fn scenario_14_trunk_release() -> Result<String, String> {
     )?;
     check(
         veh.plant().outputs.contains(OutputMask::TRUNK),
-        "first press starts at once",
+        "the press starts at once",
     )?;
     check(
         veh.plant().outputs == OutputMask::TRUNK,
         "TRUNK is the only output",
     )?;
-    veh.tick(700).await;
-    check(
-        veh.plant().trunk_popped_count == 0,
-        "one press does not open it",
-    )?;
-    veh.tick(1_000).await;
-    check(
-        veh.plant().trunk_popped_count == 1,
-        "second press opens the trunk",
-    )?;
-    check(veh.plant().presses_of(FobButton::Trunk) == 2, "two presses")?;
-    veh.tick(1_000).await;
+    veh.tick(2_700).await;
+    check(veh.plant().trunk_popped_count == 1, "the trunk opens")?;
+    check(veh.plant().presses_of(FobButton::Trunk) == 1, "one press")?;
     check(
         veh.plant().outputs == OutputMask::NONE,
         "all fob outputs off afterwards",
@@ -1369,7 +1358,7 @@ async fn scenario_14_trunk_release() -> Result<String, String> {
     check(veh.plant().trunk_popped_count == 2, "no extra trunk pops")?;
 
     relay.shutdown().await;
-    Ok("Trunk release: two 500 ms TRUNK presses open it only on the second, works in LowBatteryLockout, NotParked while driving".into())
+    Ok("Trunk release: one 500 ms TRUNK press opens it, works in LowBatteryLockout, NotParked while driving".into())
 }
 
 async fn scenario_15_low_fuel_interlock_cutoff_and_range() -> Result<String, String> {
@@ -3559,7 +3548,7 @@ async fn scenario_74_lock_is_one_press() -> Result<String, String> {
     Ok("Lock = one 500 ms press of the fob's lock button".into())
 }
 
-async fn scenario_75_trunk_two_presses_when_parked() -> Result<String, String> {
+async fn scenario_75_trunk_one_press_when_parked() -> Result<String, String> {
     let (relay, _, mut veh, ios_sk, _) = setup_harness(AMPLE_TTL).await;
     let mut counter = 0;
     check(!veh.plant().bus_awake(), "car asleep")?;
@@ -3577,40 +3566,25 @@ async fn scenario_75_trunk_two_presses_when_parked() -> Result<String, String> {
     .await?;
     check(
         veh.plant().outputs == OutputMask::TRUNK,
-        "first press starts at once, alone",
-    )?;
-    veh.tick(900).await;
-    check(
-        veh.plant().trunk_popped_count == 0,
-        "one press does nothing",
+        "the press starts at once, alone",
     )?;
     wait_fob_idle(&mut veh, 3_000).await?;
     let presses = presses_since(&veh, 0);
     check(
-        buttons_of(&presses) == [FobButton::Trunk; 2],
-        "two trunk presses",
+        buttons_of(&presses) == [FobButton::Trunk],
+        "one trunk press",
     )?;
     check_press_shape(&veh, &presses)?;
-    check(
-        presses[1].start_ms - presses[0].start_ms <= 3_000,
-        "second press inside the car's 3 s window",
-    )?;
-    check(
-        veh.plant().trunk_popped_count == 1,
-        "the second press opened the trunk",
-    )?;
     veh.tick(5_000).await;
     check(
-        veh.plant().presses_of(FobButton::Trunk) == 2,
-        "no third press",
+        veh.plant().presses_of(FobButton::Trunk) == 1,
+        "no second press",
     )?;
+    check(veh.plant().trunk_popped_count == 1, "the trunk opened once")?;
     check(veh.plant().violation.is_none(), "no fob rule broken")?;
 
     relay.shutdown().await;
-    Ok(
-        "Trunk when parked and asleep = two presses within 3 s; the car opens it on the second"
-            .into(),
-    )
+    Ok("Trunk when parked and asleep = one press".into())
 }
 
 async fn scenario_76_trunk_refused_during_run_and_key_drive() -> Result<String, String> {
@@ -4394,7 +4368,7 @@ async fn scenario_86_trunk_allowed_after_parking_once_settled() -> Result<String
     )
     .await?;
     wait_fob_idle(&mut veh, 3_000).await?;
-    check(veh.plant().presses_of(FobButton::Trunk) == 2, "two presses")?;
+    check(veh.plant().presses_of(FobButton::Trunk) == 1, "one press")?;
     check(veh.plant().trunk_popped_count == 1, "trunk opened")?;
 
     relay.shutdown().await;

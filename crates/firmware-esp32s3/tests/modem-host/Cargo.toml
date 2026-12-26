@@ -10,7 +10,6 @@ publish = false
 
 # Named here only because the drivers have code for them.
 [features]
-active-gps-antenna = []
 bench = []
 wifi-dev = []
 

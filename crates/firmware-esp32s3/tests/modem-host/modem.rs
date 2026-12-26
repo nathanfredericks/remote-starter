@@ -43,6 +43,8 @@ struct FakeModem {
     /// The registers of the power chip.
     pmu: Registers,
     gnss_on: bool,
+    /// Asked for a position while the antenna had no power.
+    searched_deaf: bool,
     socket_open: bool,
     /// The network has dropped the data connection.
     data_lost: bool,
@@ -76,10 +78,18 @@ impl Default for Registers {
 
 const DCDC_ONOFF: usize = 0x80;
 const DC3_ON: u8 = 1 << 2;
+const LDO_ONOFF_0: usize = 0x90;
+const BLDO2_VOLT: usize = 0x97;
+/// 0.5 V and 28 steps of 100 mV.
+const BLDO2_3V3: u8 = 28;
 
 impl FakeModem {
     fn has_supply(&self) -> bool {
         self.pmu.0[DCDC_ONOFF] & DC3_ON != 0
+    }
+
+    fn antenna_on(&self) -> bool {
+        self.pmu.0[LDO_ONOFF_0] & axp2101::BLDO2_ENABLE != 0 && self.pmu.0[BLDO2_VOLT] == BLDO2_3V3
     }
 
     fn write_pmu(&mut self, register: u8, value: u8) {
@@ -124,6 +134,7 @@ impl FakeModem {
     }
 
     fn command(&mut self, cmd: &str) {
+        self.searched_deaf |= cmd == "AT+CGNSINF" && !self.antenna_on();
         let fault = self
             .faults
             .iter_mut()
@@ -326,6 +337,29 @@ fn a_receiver_left_on_across_an_esp32_reset_does_not_block_lte() {
     modem.borrow_mut().running = true;
     modem.borrow_mut().gnss_on = true;
     assert_eq!(run(driver.power_on()), Ok(()));
+}
+
+#[test]
+fn the_antenna_has_power_only_during_a_search() {
+    let (_clock, modem, mut driver) = driver();
+    // Left on by a reset during a search.
+    modem.borrow_mut().pmu.0[LDO_ONOFF_0] = 0xFF;
+    run(driver.power_on()).unwrap();
+    assert!(!modem.borrow().antenna_on());
+
+    // Once with the modem on for LTE, once from off.
+    for _ in 0..2 {
+        assert_eq!(run(driver.acquire_gnss_fix(3_000)), Ok(None));
+        assert!(!modem.borrow().searched_deaf);
+        assert!(!modem.borrow().antenna_on());
+        run(driver.power_off()).unwrap();
+    }
+
+    modem
+        .borrow_mut()
+        .fault("AT+CGNSPWR=1", Some("\r\nERROR\r\n"), 1);
+    assert!(run(driver.acquire_gnss_fix(3_000)).is_err());
+    assert!(!modem.borrow().antenna_on());
 }
 
 #[test]

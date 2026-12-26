@@ -340,6 +340,9 @@ impl<B: Board> Car<B> {
         snap.brake |= core::mem::take(&mut self.brake_during_poll);
         let state = &mut self.state;
         state.snap = snap;
+        if state.supervisor.state() != IgnitionState::Parked {
+            state.can.note_own_wake(now_ms);
+        }
         state.can.expire_stale(now_ms);
         state.can.update_charging(now_ms, snap.vbat_mv);
         state.engine = state.can.engine_view(now_ms);
@@ -543,10 +546,11 @@ impl<B: Board> Car<B> {
             _ => supervisor.request_fob(now_ms, button, outputs).await,
         };
         if outcome == CommandOutcome::Confirmed {
+            let can = &mut self.state.can;
             match button {
-                FobCommand::Lock => self.state.can.note_lock_press(LockState::Locked),
-                FobCommand::Unlock => self.state.can.note_lock_press(LockState::Unlocked),
-                FobCommand::Trunk | FobCommand::Panic => {}
+                FobCommand::Lock => can.note_lock_press(now_ms, LockState::Locked),
+                FobCommand::Unlock => can.note_lock_press(now_ms, LockState::Unlocked),
+                FobCommand::Trunk | FobCommand::Panic => can.note_own_wake(now_ms),
             }
         }
         outcome

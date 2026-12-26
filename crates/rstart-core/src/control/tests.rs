@@ -161,9 +161,11 @@ impl World {
     }
 
     fn send_key_on(&self) {
+        let [rpm_high, rpm_low] = (4 * self.rpm.get().unwrap_or(0)).to_be_bytes();
         let key_on = CanFrame {
             id: CanProfileConfig::default_config().hs_id_key_on,
-            ..CanFrame::default()
+            dlc: 8,
+            data: [rpm_high, rpm_low, 0, 0, 0, 0, 0, 0],
         };
         self.frames.borrow_mut().push_back((CanBusId::Hs, key_on));
     }
@@ -792,6 +794,69 @@ fn a_lock_press_is_remembered_until_someone_is_in_the_car() {
         world.expander_was_reset.set(true);
         run_for(&mut car, &world, 1_000).await;
         assert_eq!(locks(&car), (LockState::Unknown, false));
+    });
+}
+
+#[test]
+fn a_drive_is_seen_when_no_request_gets_through() {
+    block_on(async {
+        let (world, mut car) = parked_car().await;
+        world.can_unplugged.set(true);
+        drive_on_key(&mut car, &world, 50, 10_000).await;
+        assert_eq!(car.state.engine.rpm, Some(2_000));
+        assert_eq!(car.state.engine.speed_kmh, None);
+    });
+}
+
+/// The engine bus talks for `ms`. The module hears it only while the CAN boards have power.
+async fn run_awake(car: &mut Car<TestBoard>, world: &World, ms: u64) {
+    let end_ms = world.now_ms() + ms;
+    while world.now_ms() < end_ms {
+        if world.can_on.get() {
+            let frame = CanFrame {
+                id: 0x350,
+                ..CanFrame::default()
+            };
+            world.frames.borrow_mut().push_back((CanBusId::Hs, frame));
+        }
+        run_for(car, world, TICK_MS).await;
+    }
+}
+
+#[test]
+fn a_lock_press_is_forgotten_when_the_car_wakes_by_itself() {
+    block_on(async {
+        let (world, mut car) = parked_car().await;
+        car.press(FobCommand::Lock).await;
+        run_awake(&mut car, &world, 12_000).await;
+        run_for(&mut car, &world, 90_000).await;
+        assert_eq!(car.state.can.lock_state, LockState::Locked);
+
+        // The module wakes the car itself, for longer than after a press.
+        start(&mut car, &world, 1).await;
+        run_until_remote_running(&mut car, &world).await;
+        run_awake(&mut car, &world, 60_000).await;
+        car.stop().await;
+        run_awake(&mut car, &world, 9_000).await;
+        run_for(&mut car, &world, 90_000).await;
+        assert_eq!(car.state.can.lock_state, LockState::Locked);
+
+        // The owner's fob, the door switch or a door wakes it for 12 s, seen by a parked listen.
+        while world.can_on.get() {
+            run_for(&mut car, &world, TICK_MS).await;
+        }
+        run_awake(&mut car, &world, 12_000).await;
+        assert_eq!(car.state.can.lock_state, LockState::Unknown);
+    });
+}
+
+#[test]
+fn a_lock_press_the_car_does_not_wake_for_is_forgotten() {
+    block_on(async {
+        let (world, mut car) = parked_car().await;
+        car.press(FobCommand::Lock).await;
+        run_for(&mut car, &world, 25_000).await;
+        assert_eq!(car.state.can.lock_state, LockState::Unknown);
     });
 }
 

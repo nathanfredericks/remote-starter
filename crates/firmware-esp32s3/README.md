@@ -23,7 +23,7 @@ Run all commands below in `crates/firmware-esp32s3`. This crate is its own works
 | Wi-Fi development | `cargo +esp build --release --features wifi-dev` | Car build plus Wi-Fi. Bench only: the password is in the image in plain text |
 | Stop tests | `cargo +esp build --release --features test-...` | Never ship. Feature sets and procedure: [checks](../../docs/checks.md) |
 
-Features: `active-gps-antenna` powers an active antenna. `prod-secure` is for the eFuse-protected image only ([PROVISIONING.md](PROVISIONING.md)); it does not build with `bench`, `test-*` or `wifi-dev`.
+`prod-secure` is for the eFuse-protected image only ([PROVISIONING.md](PROVISIONING.md)); it does not build with `bench`, `test-*` or `wifi-dev`.
 
 ## Settings
 
@@ -37,6 +37,7 @@ They are read at build time (`src/config.rs`). Set them as environment variables
 | `RSTART_DEVICE_STATIC_PRIV_HEX`, `RSTART_SERVER_STATIC_PUB_HEX`, `RSTART_BLE_CLIENT_STATIC_PUB_HEX`, `RSTART_CLIENT_VERIFYING_PUB_HEX`, `RSTART_OTA_VERIFYING_PUB_HEX` | 64 hex characters each. Required. [PROVISIONING.md](PROVISIONING.md) says how to make them |
 | `RSTART_RELAY_PORT` | Default `4141` |
 | `RSTART_WIFI_SSID`, `RSTART_WIFI_PASS` | WPA2-Personal. Required for `wifi-dev` |
+| `RSTART_HS_CAN_LISTEN_ONLY` | `1`: the module never sends on the engine bus, for a transceiver that cannot. It then knows the engine speed and gear, but not the speed, fuel, coolant and odometer, and cannot start the engine. Default `0` |
 | `RSTART_MCP2515_CRYSTAL_HZ` | `8000000` (default) or `16000000` |
 | `RSTART_MS_CAN_BITRATE` | Body bus bit rate, default `125000` |
 | `RSTART_NTC_REF_C_X10` | Temperature at which your cabin sensor's thermistor measures 10 kohm, in tenths of a degree C (`150` to `350`). Default `250`, which is 25.0 C. [How to measure it](../../docs/build.md#57-cabin-sensor) |

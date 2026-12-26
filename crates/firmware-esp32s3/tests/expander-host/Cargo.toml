@@ -12,7 +12,6 @@ publish = false
 # build for a real crank. scripts/check.sh also runs those of the heartbeat's dry check.
 [features]
 default = ["bench", "test-kill-1s", "test-hb-starve", "test-crank-cap-3s"]
-active-gps-antenna = []
 bench = []
 prod-secure = []
 test-crank-cap-3s = []

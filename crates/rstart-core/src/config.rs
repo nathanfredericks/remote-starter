@@ -118,8 +118,8 @@ pub struct IgnitionConfig {
     /// Presses of the fob's UNLOCK button per unlock command (the second press unlocks
     /// every door).
     pub unlock_presses: u8,
-    /// Presses of the fob's TRUNK button per trunk command. Owner's manual: twice within
-    /// three seconds. Unproven: the fob test in the car (docs/checks.md).
+    /// Presses of the fob's TRUNK button per trunk command. The owner's manual says twice within
+    /// three seconds, but on the 2009 sedan this was designed for one press opens it.
     pub trunk_presses: u8,
     /// Presses of the fob's PANIC button per panic command.
     pub panic_presses: u8,
@@ -164,7 +164,7 @@ impl IgnitionConfig {
             fob_gap_ms: 500,
             lock_presses: 1,
             unlock_presses: 2,
-            trunk_presses: 2,
+            trunk_presses: 1,
             panic_presses: 1,
             ble_ota_window_ms: 300_000,
         }
@@ -214,6 +214,10 @@ pub struct CanProfileConfig {
     /// 2009 sedan this was designed for, it stops within about 2 s of key off, while the
     /// cluster keeps sending `0x430` and `0x041` (seen in CAN recordings).
     pub hs_id_key_on: u16,
+    /// HS-CAN frame in which the PCM broadcasts the engine speed: quarter rpm, big-endian, in
+    /// bytes `0..2`. On the 2009 sedan this was designed for it comes about every 16 ms with the
+    /// key on, and reads 0 with the engine off.
+    pub hs_id_rpm: Option<u16>,
     /// HS-CAN passive odometer frame ID (24-bit big-endian km in bytes `0..3`).
     pub hs_id_odometer: Option<u16>,
     /// HS-CAN IPC UDS response ID.
@@ -328,15 +332,29 @@ pub struct CanProfileConfig {
     /// saves current only while the regular parked listens are stopped (low battery): otherwise
     /// the next one hears a bus that still talks, and CAN stays on for as long again.
     pub can_parked_on_max_ms: u64,
+    /// How long after a fob press or a session of the module the engine bus may talk because of
+    /// it (ms). On the 2009 sedan this was designed for, a lock, unlock or door movement wakes the
+    /// sleeping bus within seconds, for 12 to 15 s.
+    pub own_wake_window_ms: u64,
     /// Speed threshold (km/h) that marks the current trip as having driven.
     pub drove_speed_threshold_kmh: u16,
 }
 
 impl CanProfileConfig {
+    /// The same car without any request on HS-CAN, for a transceiver that cannot send. Only what
+    /// the car broadcasts is known then: speed, fuel, coolant and odometer are not, so a remote
+    /// start never reaches `START`.
+    pub const fn listen_only(mut self) -> Self {
+        self.hs_id_uds_req = None;
+        self.hs_id_ipc_req = None;
+        self
+    }
+
     /// Returns the default CAN profile configuration.
     pub const fn default_config() -> Self {
         Self {
             hs_id_key_on: 0x201,
+            hs_id_rpm: Some(0x201),
             // No passive odometer frame on the 2009 sedan this was designed for: 0x2C0 is absent.
             hs_id_odometer: None,
             hs_id_ipc_resp: Some(0x728),
@@ -396,6 +414,7 @@ impl CanProfileConfig {
             can_parked_sample_interval_ms: 5_000,
             can_parked_sample_ms: 400,
             can_parked_on_max_ms: 300_000,
+            own_wake_window_ms: 20_000,
             drove_speed_threshold_kmh: 5,
         }
     }

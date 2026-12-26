@@ -331,7 +331,7 @@ public enum Scenarios {
     static let trunkRelease = Scenario(
         number: 14, title: "Trunk release", summary: "The trunk opens only when the car is parked with the engine off.",
         steps: [
-            .annotate("Parked: Face ID, then the fob’s trunk button is pressed twice."),
+            .annotate("Parked: Face ID, then the fob’s trunk button is pressed."),
             .userCommand(.trunkRelease),
             .expect(condition("trunk release confirmed") { $0.feedback?.kind == .confirmed(.trunkRelease) }),
             .external(.doors([.trunk])),

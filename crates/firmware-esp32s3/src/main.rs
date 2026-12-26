@@ -77,7 +77,7 @@ use embassy_time::{Duration, Timer};
 
 // The ESP-IDF second-stage bootloader that espflash writes needs this app descriptor.
 esp_bootloader_esp_idf::esp_app_desc!();
-use esp_hal::gpio::{Level, Output, OutputConfig};
+use esp_hal::gpio::{Input, InputConfig, Level, Output, OutputConfig, Pull};
 use esp_hal::i2c::master::{Config as I2cConfig, I2c};
 use esp_hal::rng::Rng;
 use esp_hal::rtc_cntl::sleep::{LowPower, RtcSleepConfig};
@@ -283,16 +283,26 @@ async fn main(spawner: Spawner) {
         peripherals.GPIO13,
         peripherals.GPIO11,
         BaudRate::B500K,
-        TwaiMode::Normal,
+        if config::HS_CAN_LISTEN_ONLY {
+            TwaiMode::ListenOnly
+        } else {
+            TwaiMode::Normal
+        },
     )
     .into_async();
+    // Pulled down, so that the pin does not float with the MCP2515 off or not fitted. The input
+    // signal of a configured pin is frozen, so the SPI driver leaves the pull-down on.
+    let mcp2515_so = Input::new(
+        peripherals.GPIO18,
+        InputConfig::default().with_pull(Pull::Down),
+    );
     let spi2 = Spi::new(
         peripherals.SPI2,
         SpiConfig::default().with_frequency(Rate::from_mhz(4)),
     )
     .expect("SPI2 init")
     .with_sck(peripherals.GPIO14)
-    .with_miso(peripherals.GPIO18)
+    .with_miso(mcp2515_so.peripheral_input())
     .with_mosi(peripherals.GPIO17)
     .into_async();
     let mcp2515_cs = Output::new(peripherals.GPIO47, Level::High, OutputConfig::default());
@@ -386,7 +396,11 @@ async fn main(spawner: Spawner) {
             client_key: verifying_key(&RSTART_CLIENT_VERIFYING_PUB),
             ble_client_pub: RSTART_BLE_CLIENT_STATIC_PUB,
             ignition: testbuild::ignition_config(),
-            can: CanProfileConfig::default_config(),
+            can: if config::HS_CAN_LISTEN_ONLY {
+                CanProfileConfig::default_config().listen_only()
+            } else {
+                CanProfileConfig::default_config()
+            },
             ntc: config::CABIN_NTC,
             state_range: partitions::SEC_STORE,
             log_ranges: [partitions::LOG_ALERTS, partitions::LOG_RECORDS],

@@ -253,7 +253,7 @@ The gates are driven from 3.3 V, which is marginal for some IRLZ44N parts. That 
 
 ### 5.4 Spare fob
 
-The module presses the fob's buttons, so no lock, trunk or horn wire in the car is used. It presses lock once, unlock twice (all doors), trunk twice and panic once.
+The module presses the fob's buttons, so no lock, trunk or horn wire in the car is used. It presses lock once, unlock twice (all doors), trunk once and panic once.
 
 **Never fit a coin cell while the fob is wired to the module.** Never switch two fob channels on at once: holding two buttons changes the car's unlock setting.
 
@@ -273,7 +273,7 @@ Test at the car, powered from the OBD port, key out:
 | --- | --- |
 | Volts, fob side of the diode to fob minus | 2.6 to 3.1 V. Above 3.1 V: unplug at once and check the diode. 0 V: the diode is reversed |
 | `out lock on`, then `out lock off`. Same for unlock | Doors lock. Unlock opens at least the driver's door |
-| `out trunk on`, `off`, as many times as your keyring fob needs | Trunk opens. If one press is enough on your fob, change `trunk_presses` in `crates/rstart-core/src/config.rs` |
+| `out trunk on`, `off`, as many times as your keyring fob needs | Trunk opens. If your fob needs two presses, change `trunk_presses` in `crates/rstart-core/src/config.rs` |
 | `out horn on`, `off`, then again | Panic sounds, then stops |
 
 Trunk and panic work only with the key out, OFF or in ACC. If the alarm will not stop, press panic on your keyring fob or turn the key to ON.
@@ -409,7 +409,7 @@ Build, configure and flash by following the [firmware README](../crates/firmware
 
 - Use the **bench** build for every test in section 5 and until the checks tell you to change it. No bench, test or Wi-Fi build stays in the car.
 - Before the first flash of a board that held other data, erase the two data partitions as the firmware README shows. **Never erase a module in service:** it wipes the command counter, latched faults, trips and the offline log.
-- If your GPS antenna is active, build with the `active-gps-antenna` feature.
+- The module feeds 3.3 V to the GPS antenna during a search, as the active antenna sold with the LilyGO board needs. Never fit an antenna that reads near 0 ohm from centre to shield.
 - **Do not burn production eFuses** until everything has worked for a long time. It locks the chip for good.
 
 ## 8. Case
@@ -477,7 +477,7 @@ Frames the module only listens to:
 | Bus | ID | Byte | Meaning |
 | --- | --- | --- | --- |
 | Engine | `0x230` | 0 | Gear selector. `DD` is Park; also `A1` R, `EE` N, `15` D, `12` L |
-| Engine | `0x201` | none | Sent only while the key is on |
+| Engine | `0x201` | 0, 1 | Engine speed, (256A + B) / 4 rpm. Sent only while the key is on. Bytes 4 and 5 read `27 10` at a standstill and are probably the road speed, not proven and not used |
 | Body | `0x3B1` | 0 | Open doors, 1 is open: `0x80` driver, `0x40` passenger, `0x20` rear left, `0x10` rear right, `0x08` trunk |
 | Body | `0x385` | 1 | Bit `0x20` clear is locked, set is unlocked |
 
@@ -485,7 +485,7 @@ Requests the module sends on the engine bus. A and B are reply bytes.
 
 | Value | Request ID and data | Reply ID | Scaling |
 | --- | --- | --- | --- |
-| Engine speed | `0x7E0`, `02 01 0C` | `0x7E8` | (256A + B) / 4 rpm |
+| Engine speed, besides `0x201` | `0x7E0`, `02 01 0C` | `0x7E8` | (256A + B) / 4 rpm |
 | Road speed | `0x7E0`, `02 01 0D` | `0x7E8` | A km/h |
 | Fuel level | `0x7E0`, `03 22 F4 2F` | `0x7E8` | A, 0 to 255 |
 | Fuel level, fallback | `0x7E0`, `02 01 2F` | `0x7E8` | A, 0 to 255 |
@@ -512,7 +512,7 @@ No soldering in the car. Use crimped, glue-lined heat-shrink butt connectors: bl
 
 ### Antennas
 
-LTE: beside the case or inside its lid, away from relays and metal. GPS patch: flat, white side up, under the dash top near the windshield. To lengthen a passive patch with at least 4 cm of cable, splice about 70 cm of coax: centre to centre, braid to braid, each joint splinted so it cannot bend. Solder only copper braid. Pass: the outer ring of the small connector beeps to the far braid, and centre to braid does not beep. No GPS fix after 10 minutes: use an active 3 to 5 V antenna.
+LTE: beside the case or inside its lid, away from relays and metal. GPS patch: flat, white side up, under the dash top near the windshield. To lengthen a patch with at least 4 cm of cable, splice about 70 cm of coax: centre to centre, braid to braid, each joint splinted so it cannot bend. Solder only copper braid. Pass: the outer ring of the small connector beeps to the far braid, and centre to braid does not beep. Or use an active 3 to 5 V antenna with a longer lead. It needs an IPEX1 to SMA adapter.
 
 ### Steps
 
@@ -562,4 +562,4 @@ The immobilizer does not stop an engine that is already running. After any remot
 - The module's parked current. The estimate is 15 to 30 mA, high enough to drain a battery over a long park. Unplug it for long parks until you have measured it.
 - Anything about another model year, body, engine, trim or market.
 
-The module gets no direct answer from the car when it presses the fob. It learns the lock state only from the body bus, and cannot tell whether the horn is sounding.
+The module gets no direct answer from the car when it presses the fob. It learns the lock state only from the body bus. Without that board it knows its own last press, and that the engine bus woke since. It cannot tell whether the horn is sounding.

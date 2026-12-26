@@ -2571,13 +2571,13 @@ mod tests {
                     cfg.trunk_presses,
                     cfg.panic_presses
                 ),
-                (1, 2, 2, 1)
+                (1, 2, 1, 1)
             );
             let step = cfg.fob_press_ms + cfg.fob_gap_ms;
             for (cmd, out, n) in [
                 (FobCommand::Lock, OutputMask::LOCK, 1u64),
                 (FobCommand::Unlock, OutputMask::UNLOCK, 2),
-                (FobCommand::Trunk, OutputMask::TRUNK, 2),
+                (FobCommand::Trunk, OutputMask::TRUNK, 1),
                 (FobCommand::Panic, OutputMask::HORN, 1),
             ] {
                 let mut rig = Rig::new();
@@ -3146,12 +3146,7 @@ mod tests {
                 rig.presses_since(idx).iter().map(|(_, o)| *o).collect();
             assert_eq!(
                 outs,
-                [
-                    OutputMask::UNLOCK,
-                    OutputMask::UNLOCK,
-                    OutputMask::TRUNK,
-                    OutputMask::TRUNK
-                ]
+                [OutputMask::UNLOCK, OutputMask::UNLOCK, OutputMask::TRUNK]
             );
 
             // A key drive begins before the trunk's turn: dropped, never pressed.

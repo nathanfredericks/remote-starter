@@ -28,7 +28,7 @@ fn every_button_of_the_app_presses_its_own_of_the_fob() {
     let buttons = [
         (Command::Lock, &[OutputMask::LOCK][..]),
         (Command::Unlock, &[OutputMask::UNLOCK; 2]),
-        (Command::TrunkRelease, &[OutputMask::TRUNK; 2]),
+        (Command::TrunkRelease, &[OutputMask::TRUNK]),
         (Command::PanicPress, &[OutputMask::HORN]),
     ];
     block_on(async {

@@ -114,7 +114,7 @@ After **every** USB flash, read the line `update: running from`. A USB flash wri
 | `out <name> on` for m, run, acc, start, bypass | Each relay or channel switches alone. It times out after 30 s; `start` after 5 s | Replace the part or fix wiring |
 | Interlock: module powered, constant lead connected to nothing, any 3 A fuse in F1 (not your final rating) and the 3 A F_BOX fuse, for this check only. Beep continuity from the constant lead's car end to the RUN, ACC, START and box leads, for every single output and every "M plus one" pair. `out start on` goes off after 5 s, so test one lead per command. Never type `start` alone here: that is a full remote start. Then take both fuses out | No beep with all off, or with RUN, ACC or START alone. M alone beeps only the box lead. M plus one adds only that lead | Relay contacts are miswired. Fix before install |
 | Each fob button by `out lock\|unlock\|trunk\|horn on`, then `off`, one at a time, 1 s apart | The right car function each time. Fob supply 2.6 to 3.1 V | Over 3.1 V: unplug at once |
-| Count trunk presses on the keyring fob | 2 within 3 s, as the firmware does | If 1, change `trunk_presses` |
+| Count trunk presses on the keyring fob | 1, as the firmware does | If 2, change `trunk_presses` |
 | `sense` with 12 V on the START lead, then on the brake lead | START high, brake pressed, battery within 0.3 V of the meter | Fix the divider, or set `VBAT_CAL_*` |
 | `sense` with the cabin sensor | Within 2 C of a thermometer | Check wiring and the sensor supply switch |
 | Fob queue: `out unlock on`, `out unlock off`, then Lock from the app | Presses at least 500 ms apart | |
@@ -329,14 +329,17 @@ Then the live starts:
 | Parked listen | Park, module fitted. Note whether CAN goes off and the buses go quiet. Lock or unlock while asleep | Powering the boards (400 ms every 5 s) does not wake the bus; the change is seen | Set `can_parked_sample_interval_ms` to 0. This also stops the one-off listen a command asks for, so Trunk may be refused while CAN is off |
 | Sleep current | Meter (or mV over 1 Ω) in series with F2, the fuse left fitted, on a range that takes the peak current. 30 min including a modem wake | Added average <= 0.05 x battery Ah / 0.72 mA (45 Ah: about 3.1 mA). **The current estimate is 15 to 30 mA, so expect a fail** | Do not leave it plugged in for long parks until fixed |
 | Buses | `sense` with the car awake | `body bus frames: N (set for a 8000000 Hz crystal, 125000 bit/s)`, N rising; lock and door state update; RPM and speed resume within one tick after a flash erase | Check crystal, bit rate, wiring |
+| Engine speed, listen only | Bench build with `RSTART_HS_CAN_LISTEN_ONLY=1`; the boot text says `engine bus: listen only`. Idle in P on the key, `can on`, `sense` | `rpm: N` near the gauge, `speed: no reply`. Key in RUN with the engine off: `rpm: 0` | Frame `0x201` differs on your car: set `hs_id_rpm` to `None` |
 | CAN harm | Idle 10 min with the module connected; compare fault codes before and after | No new U code, no new warning lamp, no bus-off | Stop; unplug |
 | Trunk | From the app after the car has slept some minutes; repeat with battery tier low (12.0 V over 30 min) | Works first try (low battery: at latest second) | |
 | Start reporting | Remote start | App shows running, countdown and Extend within seconds; snapshot each minute | |
 | Unlocked reminder | Set 3 min; Park, key on 5 min, off, leave unlocked, doors closed | Push within about 6 min of key-off | |
 | Lock state | Key off, get out, lock within 1 min | App shows Locked in seconds (about 1 min if GPS is fixing); no reminder. Left unlocked: one push | |
 | Lock state without a body bus | MCP2515 not fitted. Lock from the app; press the brake; park again and wait for the reminder; walk 100 m away with "Lock it" on | "Locked from the app at" and the time; then "Lock state unknown"; "Check your car is locked"; one press of Lock, and "Locked your car" | The horn sounds: two presses came within 3 s |
+| Lock press heard | MCP2515 not fitted, car asleep. Lock from the app and wait 1 min. Then, 2 min later, unlock with your own fob. Repeat with the door switch, and with a door | "Locked from the app at" and the time stays; after your own fob "Lock state unknown" within seconds | Unknown already after the press: the car takes longer than 20 s, change `own_wake_window_ms` |
 | No coverage drive | Antenna off or SIM out; drive (or simulate) across a reconnect attempt | Right start time, duration, distance quality, fuel from MAF (mass air flow); one Parked alert; safety timing and stack fine | |
 | No GPS | Drive, park without GPS, restart module | Old place marked possibly out of date; new fix tried about 15 s after parking | |
+| GPS antenna power | Meter on DC volts across the GPS socket's centre and shield, no antenna fitted. Restart the board and wait for the first search | About 3.3 V during the search, 0 V before and after | The antenna would drain the battery, or hear nothing |
 | Signal | At the mounting spot and usual parking spots: LTE attach time, GNSS fix time (timeout 30 s) | Both work | Move the antenna |
 | History | After a later storage erase on the bench, make one trip | Shows beside older trips | |
 
@@ -372,7 +375,7 @@ Core names are in `crates/rstart-core/src/config.rs`; "firmware config" is `crat
 | Crank cap 5 s (hard limit 10 s) | `crank_cap_ms`, `CRANK_CAP_LIMIT_MS` | 1.5 x the longest cold crank |
 | Engine running above 13.2 V | `vbat_running_mv` | Meter the battery engine off and running, hot and cold |
 | Charging above 13.2 V (CAN requests, key drive, lockout) | `vbat_charging_mv`, two copies; keep them equal | Same readings |
-| Trunk presses: 2 | `trunk_presses` | Fob test |
+| Trunk presses: 1, seen on one 2009 Focus | `trunk_presses` | Fob test |
 | Unlock presses 2, panic presses 1; unlock mode, panic length, whether unlock or trunk stops panic: unknown | `unlock_presses`, `panic_presses` | Fob test in the car |
 | Parked listen: 400 ms every 5 s | `can_parked_sample_interval_ms`, `can_parked_sample_ms` | Parked listen and sleep current |
 | Thermistor 10 kohm at 25.0 C | `RSTART_NTC_REF_C_X10` | [Measure your sensor](build.md#57-cabin-sensor) |

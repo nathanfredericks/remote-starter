@@ -177,7 +177,8 @@ impl ValidityFlags2 {
     /// bench after the repair.
     pub const FAULT_LATCHED: u8 = 1 << 2;
     /// `lock_state` is what the module last pressed on its fob. The car has not said so, and the
-    /// owner's own fob, the door switch and the key can have changed it unseen.
+    /// owner's own fob, the door switch and the key can have changed it. The module drops it when
+    /// it notices the car wake by itself.
     pub const LOCK_FROM_PRESS: u8 = 1 << 3;
 }
 
