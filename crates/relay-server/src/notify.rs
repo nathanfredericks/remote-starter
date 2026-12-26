@@ -6,6 +6,7 @@ use rstart_proto::{AlertEvent, TelemetrySnapshot};
 
 use crate::config::encode_hex;
 use crate::notification_copy::{self, NotificationLevel};
+use crate::parks::LockReminder;
 use crate::records::RefuelEntry;
 use crate::{glance_push, run_activity};
 
@@ -173,11 +174,21 @@ pub(crate) fn climate_push(
     }
 }
 
-/// "Your car is unlocked", some minutes after the driver left.
-pub(crate) fn unlocked_push(device_id: &[u8; 8]) -> PushNotification {
+/// "Your car is unlocked" or "Check your car is locked", some minutes after the driver left.
+pub(crate) fn lock_push(device_id: &[u8; 8], reminder: LockReminder) -> PushNotification {
+    let (title, body) = match reminder {
+        LockReminder::Unlocked => (
+            notification_copy::WALK_AWAY_TITLE,
+            notification_copy::WALK_AWAY_BODY,
+        ),
+        LockReminder::Unknown => (
+            notification_copy::LOCK_UNKNOWN_TITLE,
+            notification_copy::LOCK_UNKNOWN_BODY,
+        ),
+    };
     PushNotification {
-        title: notification_copy::WALK_AWAY_TITLE.to_string(),
-        body: notification_copy::WALK_AWAY_BODY.to_string(),
+        title: title.to_string(),
+        body: body.to_string(),
         category: Some(CATEGORY_WALK_AWAY_UNLOCKED),
         level: NotificationLevel::Active,
         // The phone's own walk-away reminder uses this identity too, so whichever
@@ -221,7 +232,7 @@ mod tests {
                 let push =
                     run_activity::LiveActivityPush::end(run_activity::RunEndReason::Stopped, 0);
                 recorder.on_alert(CAR, AlertEvent::RemoteStartExpired, Default::default());
-                assert!(recorder.on_push(CAR, unlocked_push(&CAR)));
+                assert!(recorder.on_push(CAR, lock_push(&CAR, LockReminder::Unlocked)));
                 recorder.on_live_activity(CAR, Vec::new(), push);
                 recorder.on_reload(CAR, glance_push::Surface::Widgets);
                 recorder.on_park_refresh(CAR);

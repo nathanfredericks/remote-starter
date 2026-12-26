@@ -4,7 +4,7 @@ import Foundation
 /// One named, static situation for previews, tests and screenshots. Dates are relative to `now`.
 public enum PreviewFixture: Sendable, Hashable, Identifiable {
     // Parked
-    case parkedLocked, parkedUnlocked, parkedLockUnknown
+    case parkedLocked, parkedUnlocked, parkedLockUnknown, parkedLockPressed
     // Engine
     case starting
     case running
@@ -50,6 +50,7 @@ public enum PreviewFixture: Sendable, Hashable, Identifiable {
         case .parkedLocked: "parkedLocked"
         case .parkedUnlocked: "parkedUnlocked"
         case .parkedLockUnknown: "parkedLockUnknown"
+        case .parkedLockPressed: "parkedLockPressed"
         case .starting: "starting"
         case .running: "running"
         case .runningWarm: "runningWarm"
@@ -93,7 +94,7 @@ public enum PreviewFixture: Sendable, Hashable, Identifiable {
     /// Every fixture, including one per refusal and one per fault.
     public static var allCases: [PreviewFixture] {
         let basics: [PreviewFixture] = [
-            .parkedLocked, .parkedUnlocked, .parkedLockUnknown,
+            .parkedLocked, .parkedUnlocked, .parkedLockUnknown, .parkedLockPressed,
             .starting, .running, .runningWarm,
             .towed, .fuelTooLow, .checking, .longAddress, .runAtLimit, .locking, .doneLocked,
             .drivingHidden, .cooldown, .lowBatteryLockout, .needsRepair, .hibernating,
@@ -145,6 +146,7 @@ public enum PreviewFixtures {
         case .locking: s.lockState = .unlocked
         case .parkedUnlocked: s.lockState = .unlocked
         case .parkedLockUnknown: s.lockState = .unknown
+        case .parkedLockPressed: s.lockIsFromPress = true; s.doors = nil
         case .starting: s.vehicleState = .cranking
         case .running:
             s.vehicleState = .remoteRunning(endsAt: now.addingTimeInterval(24 * 60))

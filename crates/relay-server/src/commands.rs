@@ -243,7 +243,7 @@ mod tests {
     use super::*;
     use crate::link::Handshake;
     use crate::{spawn_relay, RelayConfig};
-    use rstart_proto::{initiator_start, x25519_public_from_secret, HandshakeInit};
+    use rstart_proto::{initiator_start, x25519_public_from_secret};
     use std::time::Duration;
 
     const CAR: [u8; 8] = [7; 8];
@@ -255,11 +255,10 @@ mod tests {
     fn connected() -> Cars {
         let relay_pub = x25519_public_from_secret(&RELAY_PRIV);
         let (init, _) = initiator_start([0x22; 32], [0x33; 32], relay_pub).unwrap();
-        let mut wire = [0; HandshakeInit::WIRE_LEN];
-        init.encode(&mut wire).unwrap();
-        let handshake = Handshake::check(RELAY_PRIV, &wire).unwrap();
+        let proven = Handshake::check(&RELAY_PRIV, &relay_pub, &init).unwrap();
+        let handshake = Handshake::answer(&proven).unwrap();
         let mut cars = Cars::default();
-        cars.register(CAR, handshake.static_pub, 1);
+        cars.register(CAR, proven.is_pub(), 1);
         let link = &mut cars.get_mut(&CAR).unwrap().link;
         link.accept(&CAR, handshake, ([127, 0, 0, 1], 9).into(), &EXEC);
         cars

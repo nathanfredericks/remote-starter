@@ -68,6 +68,9 @@ public struct Snapshot: Sendable, Hashable {
     /// False when `lockState` is the last known value rather than a reading from this session, because the body bus
     /// is asleep. Carried, not shown.
     public var lockIsLive: Bool
+    /// True when `lockState` is what the car's module last pressed on its fob. The car can't say if it still holds: another
+    /// fob, the door switch or the key may have changed it since.
+    public var lockIsFromPress: Bool
     public var vehicleState: VehicleState
     public var location: LocationReport
     public var historyGap: Bool
@@ -93,6 +96,7 @@ public struct Snapshot: Sendable, Hashable {
         doors: DoorSet? = nil,
         lockState: LockState = .locked,
         lockIsLive: Bool = true,
+        lockIsFromPress: Bool = false,
         vehicleState: VehicleState = .parked,
         location: LocationReport = .unknown,
         historyGap: Bool = false,
@@ -110,6 +114,7 @@ public struct Snapshot: Sendable, Hashable {
         self.doors = doors
         self.lockState = lockState
         self.lockIsLive = lockIsLive
+        self.lockIsFromPress = lockIsFromPress
         self.vehicleState = vehicleState
         self.location = location
         self.historyGap = historyGap
@@ -122,6 +127,9 @@ public struct Snapshot: Sendable, Hashable {
         self.coolantC = coolantC
         self.cabin = cabin
     }
+
+    /// The lock state as the car itself reported it.
+    public var reportedLockState: LockState { lockIsFromPress ? .unknown : lockState }
 
     public var battery: Measurement<UnitElectricPotentialDifference> {
         Measurement(value: batteryVolts, unit: .volts)

@@ -2241,6 +2241,11 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/TelemetrySnapshotDto/location`.
             internal var location: Components.Schemas.LocationDto
+            /// `true` when `lock_state` is what the module last pressed on its fob. The car has not said
+            /// so, and may have been locked or unlocked some other way since.
+            ///
+            /// - Remark: Generated from `#/components/schemas/TelemetrySnapshotDto/lock_from_press`.
+            internal var lockFromPress: Swift.Bool?
             /// `true` when `lock_state` was read from the bus this session; `false` when it is the
             /// last known value carried over (the bus may be asleep).
             ///
@@ -2287,6 +2292,7 @@ extension Components {
             ///   - fuelAgeMin: Age of the fuel reading in minutes.
             ///   - fuelPctX2: Fuel level in half-percent units (`0..=200`, or `UNKNOWN_FUEL_PCT_X2`).
             ///   - location: Privacy-preserving location.
+            ///   - lockFromPress: `true` when `lock_state` is what the module last pressed on its fob. The car has not said
             ///   - lockLive: `true` when `lock_state` was read from the bus this session; `false` when it is the
             ///   - lockState: Door lock state, a [`LockStateName`]: `"Unknown"`, `"Locked"` or `"Unlocked"`. A string so
             ///   - needsRepair: `true` when a fault has latched and remote start stays off until someone checks the car
@@ -2304,6 +2310,7 @@ extension Components {
                 fuelAgeMin: Swift.Int,
                 fuelPctX2: Swift.Int,
                 location: Components.Schemas.LocationDto,
+                lockFromPress: Swift.Bool? = nil,
                 lockLive: Swift.Bool,
                 lockState: Swift.String,
                 needsRepair: Swift.Bool,
@@ -2321,6 +2328,7 @@ extension Components {
                 self.fuelAgeMin = fuelAgeMin
                 self.fuelPctX2 = fuelPctX2
                 self.location = location
+                self.lockFromPress = lockFromPress
                 self.lockLive = lockLive
                 self.lockState = lockState
                 self.needsRepair = needsRepair
@@ -2339,6 +2347,7 @@ extension Components {
                 case fuelAgeMin = "fuel_age_min"
                 case fuelPctX2 = "fuel_pct_x2"
                 case location
+                case lockFromPress = "lock_from_press"
                 case lockLive = "lock_live"
                 case lockState = "lock_state"
                 case needsRepair = "needs_repair"

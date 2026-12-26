@@ -40,9 +40,9 @@ pub use log::{
 };
 pub use noise::{
     initiator_finish, initiator_finish_paced, initiator_start, initiator_start_paced,
-    responder_accept, responder_accept_paced, x25519_public_from_secret, HandshakeInit,
-    HandshakeResp, InitiatorState, NoiseSession, ReplayWindow, REKEY_INTERVAL_MS, REKEY_MSG_LIMIT,
-    TRANSPORT_OVERHEAD,
+    responder_accept, responder_accept_paced, responder_open, x25519_public_from_secret,
+    HandshakeInit, HandshakeResp, InitiatorState, NoiseSession, ProvenInit, ReplayWindow,
+    REKEY_INTERVAL_MS, REKEY_MSG_LIMIT, TRANSPORT_OVERHEAD,
 };
 pub use ota::{
     OtaChunkReq, OtaChunkResp, OtaManifest, CAR_BUILD_MARKER, OTA_CHUNK_MAX_LEN,

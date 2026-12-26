@@ -194,6 +194,7 @@ fn bbox_url(base: &str, lat: f64, lon: f64, half: f64) -> String {
 }
 
 /// Fetches the forecast for the city nearest `(lat, lon)`, widening the bbox until one is found.
+/// The URL shows where the car or its home is, so no error may hold it.
 pub(crate) async fn fetch_weather(
     client: &reqwest::Client,
     base: &str,
@@ -207,14 +208,14 @@ pub(crate) async fn fetch_weather(
             .get(&url)
             .send()
             .await
-            .map_err(|e| format!("weather request failed: {e}"))?;
+            .map_err(|e| format!("weather request failed: {}", e.without_url()))?;
         if !resp.status().is_success() {
             return Err(format!("weather HTTP {}", resp.status()));
         }
         let v: Value = resp
             .json()
             .await
-            .map_err(|e| format!("weather JSON parse failed: {e}"))?;
+            .map_err(|e| format!("weather JSON parse failed: {}", e.without_url()))?;
         let empty = v
             .get("features")
             .and_then(Value::as_array)
@@ -277,6 +278,29 @@ mod tests {
         assert_eq!(tomorrow_low_high(&f), (Some(-9), Some(3)));
         let f = vec![mk("high", 2), mk("low", -4), mk("high", 12)];
         assert_eq!(tomorrow_low_high(&f), (Some(-4), Some(12)));
+    }
+
+    #[tokio::test]
+    async fn no_error_tells_where_the_car_is() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        // The first request gets a page that is not JSON, the second no answer.
+        tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let _ = socket.read(&mut [0; 2048]).await;
+            let page = b"HTTP/1.1 200 OK\r\ncontent-length: 4\r\nconnection: close\r\n\r\noops";
+            socket.write_all(page).await.unwrap();
+        });
+        for expected in ["weather JSON parse failed", "weather request failed"] {
+            let client = reqwest::Client::new();
+            let result = fetch_weather(&client, &base, 44.6476, -63.5806, 1_000).await;
+            let error = result.unwrap_err();
+            assert!(error.starts_with(expected), "{error}");
+            for part in ["bbox", "44.", "-63."] {
+                assert!(!error.contains(part), "{error}");
+            }
+        }
     }
 
     #[test]

@@ -6,6 +6,7 @@ pub mod program;
 use std::net::SocketAddr;
 use std::os::fd::AsFd;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::time::Duration;
 
 use relay_server::{spawn_relay, RelayConfig, RelayHandle};
@@ -22,8 +23,8 @@ use tokio::time::timeout;
 /// The car that [`start`] connects.
 pub const CAR: [u8; 8] = [1, 2, 3, 4, 5, 6, 7, 8];
 pub const CAR_KEY: [u8; 32] = [0x22; 32];
-/// The ephemeral key of every handshake that [`Car::connect`] sends.
-pub const CAR_EPHEMERAL: [u8; 32] = [0x44; 32];
+/// How many handshakes [`Car::connect`] has sent. Each has its own ephemeral key.
+static CONNECTS: AtomicU8 = AtomicU8::new(0);
 
 /// Starts a relay and connects its one car, [`CAR`].
 pub async fn start(cfg: RelayConfig) -> (RelayHandle, Car) {
@@ -93,7 +94,7 @@ pub fn settle() {
 }
 
 /// The first datagram of a car with the private `key`, and what the car needs for the relay's
-/// reply. The relay takes a second one with the same `ephemeral` key for a copy.
+/// reply. The relay takes a second one with the same `ephemeral` key for a copy, even after a restart.
 pub fn handshake(
     relay_key: [u8; 32],
     key: [u8; 32],
@@ -107,6 +108,8 @@ pub fn handshake(
 
 /// A car with a session, on a real UDP socket.
 pub struct Car {
+    /// The first datagram it sent.
+    pub handshake: Vec<u8>,
     socket: UdpSocket,
     id: [u8; 8],
     noise: NoiseSession,
@@ -114,8 +117,7 @@ pub struct Car {
 
 impl Car {
     /// Opens a session as the registered car `id` with the private `key`. `relay_key` is the
-    /// relay's public one. Works once per car and relay: the ephemeral key is always the same,
-    /// and a relay does not answer the same handshake twice.
+    /// relay's public one.
     pub async fn connect(
         relay_addr: SocketAddr,
         relay_key: [u8; 32],
@@ -125,7 +127,8 @@ impl Car {
         let limit = Duration::from_secs(10);
         let socket = UdpSocket::bind("127.0.0.1:0").await.unwrap();
         socket.connect(relay_addr).await.unwrap();
-        let (init, state) = handshake(relay_key, key, CAR_EPHEMERAL);
+        let ephemeral = [0x44 + CONNECTS.fetch_add(1, Ordering::Relaxed); 32];
+        let (init, state) = handshake(relay_key, key, ephemeral);
         socket.send(&init).await.unwrap();
         let mut wire = [0; 2048];
         let len = timeout(limit, socket.recv(&mut wire))
@@ -135,7 +138,12 @@ impl Car {
         assert_eq!(wire[0], UDP_FRAME_HANDSHAKE_RESP);
         let resp = HandshakeResp::decode(&wire[1..len]).unwrap();
         let noise = initiator_finish(state, &resp, 0).unwrap();
-        let mut car = Self { socket, id, noise };
+        let mut car = Self {
+            handshake: init,
+            socket,
+            id,
+            noise,
+        };
         let greeting = car.recv(limit).await;
         assert!(
             matches!(greeting, Some(Packet::TimeSync { .. })),

@@ -14,6 +14,8 @@ Subcommands:
   discover PORT --bus hs|ms      find every CAN ID, one ID range at a time
   monitor  PORT --bus hs|ms ...  log CAN frames to CSV (silent monitoring only)
   request  PORT --cmd "01 2F"    send one read-only OBD request (HS-CAN)
+  sweep    PORT --states "a,b"   find what the cluster answers to, compare car states
+  asleep   PORT                  ask the cluster for one value while the car sleeps
   summary  LOG.csv               statistics, values and changes at each marker
 
 Every run also writes a full audit log to car-logs/audit/: the command line,
@@ -97,6 +99,11 @@ ODO_CANDIDATES = [
     ("720", "22 DD 01", 1), ("726", "22 DD 01", 1), ("7E0", "22 DD 01", 1),
     ("7E0", "22 F4 A6", 0.1), ("7E0", "22 F8 17", None), ("7DF", "01 A6", 0.1),
 ]
+
+# Where `sweep` looks for lock and door values. First the ones a 2012 Focus body module uses
+# (C259 lock, C150 doors, C154 hood: read from its firmware), then part numbers (not F190, the
+# VIN), the cluster's known block (61xx) and the blocks later Ford modules use. About 3 minutes.
+SWEEP_RANGES = "C259,C150,C154,F110-F113,F124,F188,6100-61FF,4000-41FF,C100-C2FF,DD00-DDFF"
 
 STATUS_WORDS = ("BUFFER FULL", "STOPPED", "CAN ERROR", "NO DATA", "DATA ERROR",
                 "BUS ERROR", "BUS BUSY", "RX ERROR", "FB ERROR", "LV RESET", "ERR")
@@ -1174,6 +1181,155 @@ def do_odometer(args):
     print("Compare each decoded figure with the odometer on the dash.")
 
 
+# --- sweep ------------------------------------------------------------------
+
+def parse_ranges(text):
+    """'6100-61FF,DD01' -> the DIDs in order, without repeats."""
+    dids = []
+    for part in text.upper().split(","):
+        lo, _, hi = part.strip().partition("-")
+        hi = hi or lo
+        if not all(len(x) == 4 and set(x) <= HEX for x in (lo, hi)) or int(lo, 16) > int(hi, 16):
+            raise SystemExit(f"--ranges {part.strip()}: give 4-digit hex values, e.g. 6100-61FF,DD01")
+        dids += range(int(lo, 16), int(hi, 16) + 1)
+    return [f"{d:04X}" for d in dict.fromkeys(dids)]
+
+
+def read_did(elm, did, reply_id):
+    """One read (service 22). Returns ("data", hex text), ("refused", code) or ("silent", text)."""
+    lines, _ = elm.cmd("22" + did, timeout=3.0)
+    frames = [ln.upper().split() for ln in lines]
+    frames = [f[1:] for f in frames if len(f) > 1 and f[0] == reply_id and all(set(b) <= HEX for b in f)]
+    for f in frames:
+        if f[1:4] == ["62", did[:2], did[2:]]:
+            return "data", " ".join(f[4:])
+        if f[0].startswith("1") and f[2:5] == ["62", did[:2], did[2:]]:  # first frame of a long reply
+            rest = [b for g in frames if g[0].startswith("2") for b in g[1:]]
+            return "data", " ".join(f[5:] + rest)
+    for f in frames:
+        if f[1:3] == ["7F", "22"] and len(f) > 3 and f[3] != "78":  # 78 = still working on it
+            return "refused", f[3]
+    return "silent", " / ".join(lines)
+
+
+def changed_dids(readings):
+    """DIDs that kept one value within each car state but not the same value in every state."""
+    found = {}
+    for did in next(iter(readings.values()), {}):
+        per_state = {state: values[did] for state, values in readings.items()}
+        steady = all(len(set(v)) == 1 and v[0] is not None for v in per_state.values())
+        if steady and len({v[0] for v in per_state.values()}) > 1:
+            found[did] = {state: v[0] for state, v in per_state.items()}
+    return found
+
+
+def do_sweep(args):
+    """Find every value one module answers to, then compare them between car states."""
+    dids = parse_ranges(args.ranges)
+    states = [s.strip() for s in args.states.split(",") if s.strip()]
+    reply_id = HEADERS[args.header]
+    path = os.path.join(logs_dir(), f"sweep-{args.header}-{now_stamp()}.csv")
+    answered, readings = [], {}
+
+    def body(elm):
+        version, _ = base_setup(elm, spaces=True)
+        confirm_hs(elm)
+        set_request_header(elm, args.header)
+        t0 = time.monotonic()
+        with open_new(path) as f:
+            w = csv.writer(f)
+            w.writerow(["t_s", "state", "did", "result", "data"])
+            print(f"Adapter: {version}. Asking {args.header} for {len(dids)} values, read-only. Ctrl-C stops.")
+            silent = 0
+            for n, did in enumerate(dids, 1):
+                if time.monotonic() - t0 > args.max_seconds:
+                    print(f"  time limit reached before {did}: the rest was NOT asked")
+                    w.writerow([f"{time.monotonic() - t0:.3f}", "sweep", did, "time limit", ""])
+                    break
+                result, data = read_did(elm, did, reply_id)
+                w.writerow([f"{time.monotonic() - t0:.3f}", "sweep", did, result, data])
+                silent = silent + 1 if result == "silent" else 0
+                if result == "data":
+                    answered.append(did)
+                    print(f"  {did}: {data}")
+                if silent == args.give_up:
+                    print(f"  {silent} requests in a row without any reply: stopping")
+                    break
+                if n % 100 == 0:
+                    print(f"  ...{n} of {len(dids)}, {time.monotonic() - t0:.0f} s")
+            print(f"{len(answered)} values answered.")
+            if not answered:
+                return
+            for state in states:
+                input(f"\nPut the car in this state, then press Enter: {state} ")
+                values = readings.setdefault(state, {did: [] for did in answered})  # a repeat adds to it
+                for _ in range(3):
+                    for did in answered:
+                        result, data = read_did(elm, did, reply_id)
+                        w.writerow([f"{time.monotonic() - t0:.3f}", state, did, result, data])
+                        values[did].append(data if result == "data" else None)
+
+    session(args, body)
+    print(f"Saved {path}")
+    if len(readings) > 1:
+        found = changed_dids(readings)
+        print("\nSteady in each state, different between states:" if found else
+              "\nNo value followed the car's state.")
+        for did, per_state in found.items():
+            print(f"  {did}: " + ", ".join(f"{s} = {v}" for s, v in per_state.items()))
+
+
+# --- asleep -----------------------------------------------------------------
+
+def do_asleep(args):
+    """Wait until the engine bus is asleep, then see whether the cluster wakes to a request."""
+    path = os.path.join(logs_dir(), f"asleep-{now_stamp()}.txt")
+
+    def body(elm):
+        base_setup(elm, spaces=True)
+        for c in ("ATSP6", "ATCAF0", "ATD1", "ATCSM1"):
+            lines, _ = elm.cmd(c)
+            if not ok(lines):
+                raise SystemExit(f"{c} failed during the bus check: {lines}")
+        apply_filter(elm)
+        print("Take the key out. Waiting for 10 quiet seconds on the engine bus...")
+        deadline = time.monotonic() + 120
+        while True:
+            ids, bad = listen(elm, 10)
+            if not ids and not bad:
+                break
+            if time.monotonic() > deadline:
+                raise SystemExit("The bus didn't go quiet in 2 minutes. Nothing was sent.")
+        with open_new(path) as f:
+            def say(text):
+                print(text)
+                f.write(text + "\n")
+            say(f"{time.strftime('%Y-%m-%d %H:%M:%S')} bus quiet, asking 720 for 22 61 80")
+            set_request_header(elm, "720")
+            t0 = time.monotonic()
+            for n in range(1, args.tries + 1):
+                result, data = read_did(elm, "6180", "728")
+                say(f"  try {n} at {time.monotonic() - t0:.2f} s: {result} {data}")
+                if result == "data":
+                    break
+                time.sleep(0.2)
+            for c in ("ATCAF0", "ATD1", "ATCSM1"):
+                lines, _ = elm.cmd(c)
+                if not ok(lines):
+                    raise SystemExit(f"{c} failed: {lines}")
+            apply_filter(elm)
+            t1 = time.monotonic()
+            say("Listening only, to see the car go back to sleep:")
+            while time.monotonic() - t1 < args.watch:
+                ids, bad = listen(elm, 5)
+                say(f"  {time.monotonic() - t1:5.0f} s: {sum(ids.values())} frames, {bad} damaged, "
+                    f"IDs {' '.join(sorted(ids)) or 'none'}")
+
+    session(args, body)
+    if os.path.exists(path):
+        print(f"Saved {path}")
+
+
 # --- summary ----------------------------------------------------------------
 
 def most_common(rows):
@@ -1355,6 +1511,22 @@ def main():
     common(sp)
     sp.add_argument("--timeout", type=float, default=2.0, help="seconds to wait per request")
     sp.set_defaults(func=do_odometer)
+
+    sp = sub.add_parser("sweep", help="find every value the cluster or body module answers to (key in RUN)")
+    common(sp)
+    sp.add_argument("--header", choices=["720", "726"], default="720",
+                    help="720 instrument cluster (default), 726 body module")
+    sp.add_argument("--ranges", default=SWEEP_RANGES, help=f"values to ask for (default {SWEEP_RANGES})")
+    sp.add_argument("--states", default="", help='car states to compare; repeat one to weed out drifting values, e.g. "locked,unlocked,locked"')
+    sp.add_argument("--max-seconds", type=float, default=480, help="limit for the first pass (default 480)")
+    sp.add_argument("--give-up", type=int, default=20, help="stop after this many silent requests in a row")
+    sp.set_defaults(func=do_sweep)
+
+    sp = sub.add_parser("asleep", help="does the cluster answer while the car sleeps? (key out)")
+    common(sp)
+    sp.add_argument("--tries", type=int, default=10)
+    sp.add_argument("--watch", type=float, default=120, help="seconds to listen afterwards (default 120)")
+    sp.set_defaults(func=do_asleep)
 
     sp = sub.add_parser("summary", help="summarise a monitor or discover CSV")
     sp.add_argument("log", nargs="+", help="log file; if several match, the newest is used")

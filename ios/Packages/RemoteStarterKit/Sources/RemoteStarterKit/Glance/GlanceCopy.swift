@@ -12,6 +12,9 @@ public enum GlanceCopy {
     static var unavailable: String { tr("Not available right now") }
     static var wasLocked: String { tr("Was locked") }
     static var wasUnlocked: String { tr("Was unlocked") }
+    /// What the app last did, for a car that can't say how its locks are.
+    static var lockedByApp: String { tr("Locked by app") }
+    static var unlockedByApp: String { tr("Unlocked by app") }
     static var sending: String { tr("Sending…") }
     static var done: String { tr("Sent") }
     static var failed: String { tr("Didn’t work") }
@@ -30,7 +33,7 @@ public enum GlanceCopy {
     static var sampleStrings: [String] {
         let date = Date(timeIntervalSinceReferenceDate: 0)
         return [
-            noStatus, starting, running, driving, doorOpen, trunkOpen, noReading, unavailable, wasLocked, wasUnlocked, sending, done, failed, unconfirmed, kilometresUnit,
+            noStatus, starting, running, driving, doorOpen, trunkOpen, noReading, unavailable, wasLocked, wasUnlocked, lockedByApp, unlockedByApp, sending, done, failed, unconfirmed, kilometresUnit,
             oldReading(date, now: date.addingTimeInterval(3 * 3600)), oldValue("62%"),
         ] + CarSpot.allCases.map(\.title)
     }

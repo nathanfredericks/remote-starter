@@ -54,7 +54,7 @@ struct ReminderNotificationContentTests {
 
     @Test func everyNewNotificationIsShortAndHasNoSeparators() {
         let all: [AppNotification] = [
-            .walkAwayUnlocked, .autoLocked, .autoLockOpen(.driverFront), .autoLockOpen(.trunk), .autoLockFailed(reason: nil),
+            .walkAwayUnlocked, .walkAwayLockUnknown, .autoLocked, .autoLockOpen(.driverFront), .autoLockOpen(.trunk), .autoLockFailed(reason: nil),
             .climateReminder(need: .heat, outsideC: -9),
             .climateReminder(need: .cool, outsideC: 30), .climateReminder(need: .none, outsideC: 12), .refuelDetected(refuel),
             .commandNotConfirmed(.lock),
@@ -79,11 +79,11 @@ struct WalkAwayDecisionTests {
     private let now = Date(timeIntervalSinceReferenceDate: 800_000_000)
 
     private func status(
-        lock: LockState = .unlocked, doors: DoorSet? = [], state: VehicleState = .parked, seen: TimeInterval = -60, online: Bool = true
+        lock: LockState = .unlocked, fromPress: Bool = false, doors: DoorSet? = [], state: VehicleState = .parked, seen: TimeInterval = -60, online: Bool = true
     ) -> DeviceStatus {
         DeviceStatus(
             online: online, lastSeen: now.addingTimeInterval(seen),
-            latestSnapshot: Snapshot(doors: doors, lockState: lock, vehicleState: state)
+            latestSnapshot: Snapshot(doors: doors, lockState: lock, lockIsFromPress: fromPress, vehicleState: state)
         )
     }
 
@@ -95,7 +95,6 @@ struct WalkAwayDecisionTests {
     @Test func staysQuietOtherwise() {
         #expect(WalkAwayDecision.make(.remind, status: nil, isReachable: true, now: now) == .nothing)
         #expect(WalkAwayDecision.make(.remind, status: status(lock: .locked), isReachable: true, now: now) == .nothing)
-        #expect(WalkAwayDecision.make(.remind, status: status(lock: .unknown), isReachable: true, now: now) == .nothing)
         #expect(WalkAwayDecision.make(.remind, status: status(doors: [.driverFront]), isReachable: true, now: now) == .nothing, "a door is open, so they are still loading")
         #expect(WalkAwayDecision.make(.remind, status: status(seen: -3600), isReachable: true, now: now) == .nothing, "stale state")
         #expect(WalkAwayDecision.make(.remind, status: status(online: false), isReachable: true, now: now) == .nothing)
@@ -116,8 +115,26 @@ struct WalkAwayDecisionTests {
         #expect(decide(status(), isReachable: false) == .tellUnreachable)
         #expect(decide(status(lock: .locked)) == .nothing)
         #expect(decide(status(lock: .locked), isReachable: false) == .nothing, "it was locked when last seen")
-        #expect(decide(status(lock: .unknown)) == .nothing)
         #expect(decide(nil) == .nothing)
+    }
+
+    /// Nobody knows if the car is locked, and a press of Lock can only help.
+    @Test func aCarThatCannotSayIsLockedAnyway() {
+        func decide(_ action: WalkAwayAction, _ status: DeviceStatus) -> WalkAwayDecision {
+            WalkAwayDecision.make(action, status: status, isReachable: true, now: now)
+        }
+        let unknown = status(lock: .unknown, doors: nil)
+        #expect(decide(.lock, unknown) == .lock)
+        #expect(decide(.remind, unknown) == .remindToCheck)
+        #expect(decide(.lock, status(lock: .unknown, seen: -3600)) == .tellUnreachable)
+        #expect(decide(.remind, status(lock: .unknown, seen: -3600)) == .nothing)
+        #expect(decide(.lock, status(lock: .unknown, state: .drivingHidden)) == .nothing)
+
+        // Locked by the app before: it is pressed again, but the user isn't bothered about it.
+        #expect(decide(.lock, status(lock: .locked, fromPress: true)) == .lock)
+        #expect(decide(.remind, status(lock: .locked, fromPress: true)) == .nothing)
+        #expect(decide(.lock, status(lock: .locked, fromPress: true, seen: -3600)) == .nothing)
+        #expect(decide(.remind, status(lock: .unlocked, fromPress: true)) == .remind)
     }
 
     @Test("Auto-lock never runs with the engine on or the car moving", arguments: [
@@ -204,6 +221,21 @@ struct WalkAwayStoreTests {
         await store.handleWalkedAway()
         #expect(await service.commandLog() == [.lock])
         #expect(await poster.notifications == [.autoLocked])
+    }
+
+    @Test func aCarThatCannotSayIsLockedOrAskedAbout() async {
+        let (locking, service, told) = launched(.lock)
+        await service.setStatus(.success(status(.unknown)))
+        await locking.handleWalkedAway()
+        #expect(await service.sent == [.lock])
+        #expect(await told.notifications.count == 1)
+
+        let (reminding, other, asked) = launched(.remind)
+        await other.setStatus(.success(status(.unknown)))
+        await reminding.handleWalkedAway()
+        #expect(await other.sent.isEmpty)
+        #expect(await asked.notifications == [.walkAwayLockUnknown])
+        #expect(reminding.activity.first { $0.kind == .walkAwayReminder }?.detail == "You walked away, and the car can’t tell if it’s locked.")
     }
 
     @Test func autoLockLeavesAnOpenCarAlone() async {
@@ -365,6 +397,7 @@ struct WalkAwayStoreTests {
     @Test func autoLockSaysWhenItCouldNotCheckAnUnlockedCar() async {
         let notChecked = AppNotification.autoLockFailed(reason: RelayError.unreachable.message.title)
         #expect(await toldWithoutAStatus(.lock, saved: status(.unlocked)) == [notChecked])
+        #expect(await toldWithoutAStatus(.lock, saved: status(.unknown)) == [notChecked])
         // Its remote run is over by now.
         #expect(await toldWithoutAStatus(.lock, saved: status(.unlocked, .remoteRunning(endsAt: .now.addingTimeInterval(-60)))) == [notChecked])
     }

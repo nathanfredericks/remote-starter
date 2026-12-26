@@ -33,6 +33,8 @@ public struct GlancePress: Sendable, Hashable, Codable {
 /// It carries no location, because the Lock Screen is visible to anyone.
 public struct GlanceState: Sendable, Hashable, Codable {
     public var lockState: LockState
+    /// `Snapshot.lockIsFromPress`. nil in a state saved before it existed.
+    public var lockIsFromPress: Bool?
     public var vehicleState: VehicleState
     /// A whole percent, so everything that shows or judges it agrees. The car reports halves.
     public var fuelPercent: Double?
@@ -58,11 +60,12 @@ public struct GlanceState: Sendable, Hashable, Codable {
     public static let crankingWindow: TimeInterval = 2 * 60
 
     public init(
-        lockState: LockState = .unknown, vehicleState: VehicleState = .parked, fuelPercent: Double? = nil, rangeKm: Int? = nil,
+        lockState: LockState = .unknown, lockIsFromPress: Bool = false, vehicleState: VehicleState = .parked, fuelPercent: Double? = nil, rangeKm: Int? = nil,
         batteryVolts: Double? = nil, batteryIsLow: Bool = false, cabinC: Double? = nil, doors: DoorSet? = nil,
         startIsBlocked: Bool = false, isMovingWithoutKey: Bool? = nil, seenAt: Date? = nil, isOnline: Bool = false
     ) {
         self.lockState = lockState
+        self.lockIsFromPress = lockIsFromPress
         self.vehicleState = vehicleState
         self.fuelPercent = fuelPercent
         self.rangeKm = rangeKm
@@ -87,7 +90,7 @@ public struct GlanceState: Sendable, Hashable, Codable {
             return
         }
         self.init(
-            lockState: snapshot.lockState, vehicleState: snapshot.vehicleState, fuelPercent: snapshot.fuel?.percent.rounded(),
+            lockState: snapshot.lockState, lockIsFromPress: snapshot.lockIsFromPress, vehicleState: snapshot.vehicleState, fuelPercent: snapshot.fuel?.percent.rounded(),
             rangeKm: snapshot.rangeKm, batteryVolts: snapshot.batteryVolts, batteryIsLow: snapshot.batteryStatus != .good,
             cabinC: snapshot.cabin?.temperatureC, doors: snapshot.doors,
             startIsBlocked: VehicleAvailability.startBlock(in: snapshot, lastFault: nil) != nil,
@@ -109,6 +112,9 @@ public struct GlanceState: Sendable, Hashable, Codable {
     }
 
     public var isLoaded: Bool { seenAt != nil }
+
+    /// The lock state as the car itself reported it.
+    public var reportedLockState: LockState { lockIsFromPress == true ? .unknown : lockState }
 
     public func isFresh(at now: Date = .now) -> Bool {
         guard isOnline, let seenAt else { return false }
@@ -180,6 +186,10 @@ extension GlanceState {
 
     /// The lock state, in the past tense once the reading is old.
     public func lockLabel(at now: Date = .now) -> SymbolLabel {
+        if lockIsFromPress == true {
+            let isLocked = lockState == .locked
+            return SymbolLabel(isLocked ? GlanceCopy.lockedByApp : GlanceCopy.unlockedByApp, symbolName: isLocked ? "lock" : "lock.open")
+        }
         let label = lockState.label
         guard !isFresh(at: now) else { return label }
         return switch lockState {

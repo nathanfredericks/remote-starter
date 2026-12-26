@@ -13,7 +13,7 @@ enum RelayJSON {
     /// A telemetry snapshot. Optional numbers are JSON text, so a test can pass `"null"`.
     static func snapshot(
         vbatMv: Int = 12_600, fuelPctX2: Int = 160, fuelAgeMin: Int = 3, doorsMask: Int = 17, flags: Int = 3,
-        lockState: String = "Locked", lockLive: Bool = true, vehicleState: String = #"{"type":"Parked"}"#,
+        lockState: String = "Locked", lockLive: Bool = true, lockFromPress: Bool? = nil, vehicleState: String = #"{"type":"Parked"}"#,
         location: String = parkedFix, coolantC: String = "88", cabinCX10: String = "215",
         needsRepair: Bool = false, rangeKm: String = "420", rangeEstimated: Bool = false,
         odometerKm: String = "123456"
@@ -21,7 +21,7 @@ enum RelayJSON {
         """
         {"vbat_mv":\(vbatMv),"fuel_pct_x2":\(fuelPctX2),"fuel_age_min":\(fuelAgeMin),"doors_ajar_mask":\(doorsMask),\
         "doors":{"driver":true,"passenger":false,"rear_left":false,"rear_right":false,"trunk_ajar":true},\
-        "lock_state":"\(lockState)","lock_live":\(lockLive),"vehicle_state":\(vehicleState),"location":\(location),\
+        "lock_state":"\(lockState)","lock_live":\(lockLive),\(lockFromPress.map { #""lock_from_press":\#($0),"# } ?? "")"vehicle_state":\(vehicleState),"location":\(location),\
         "flags":\(flags),"range_km":\(rangeKm),"range_estimated":\(rangeEstimated),"odometer_km":\(odometerKm),\
         "coolant_c":\(coolantC),"cabin_c_x10":\(cabinCX10),\
         "needs_repair":\(needsRepair)}

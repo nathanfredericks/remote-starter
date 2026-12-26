@@ -4,7 +4,9 @@
 
 use core::mem::discriminant;
 
-use rstart_proto::{LockState, Packet, TelemetryBatch, TelemetrySnapshot, VehicleState};
+use rstart_proto::{
+    LockState, Packet, TelemetryBatch, TelemetrySnapshot, ValidityFlags2, VehicleState,
+};
 
 /// During a remote run a snapshot goes at least this often (ms). It makes up for a lost one,
 /// also for the answer to an `ExtendRun`.
@@ -16,6 +18,7 @@ pub struct LiveStatus {
     /// State, locks and doors in the last snapshot sent.
     state: VehicleState,
     lock_state: LockState,
+    lock_from_press: bool,
     doors_ajar_mask: u8,
     sent_ms: u64,
 }
@@ -27,6 +30,7 @@ impl LiveStatus {
             batch_seq: (boot_id as u32) << 16,
             state: VehicleState::Parked,
             lock_state: LockState::Unknown,
+            lock_from_press: false,
             doors_ajar_mask: 0,
             sent_ms: 0,
         }
@@ -37,8 +41,10 @@ impl LiveStatus {
     /// only while the link is up and the data budget allows telemetry.
     pub fn next(&mut self, now_ms: u64, snapshot: TelemetrySnapshot) -> Option<Packet> {
         let state = snapshot.vehicle_state;
+        let lock_from_press = snapshot.flags2 & ValidityFlags2::LOCK_FROM_PRESS != 0;
         let changed = discriminant(&state) != discriminant(&self.state)
             || snapshot.lock_state != self.lock_state
+            || lock_from_press != self.lock_from_press
             || snapshot.doors_ajar_mask != self.doors_ajar_mask;
         let running = matches!(state, VehicleState::RemoteRunning { .. });
         if !changed && !(running && now_ms.saturating_sub(self.sent_ms) >= RUN_STATUS_INTERVAL_MS) {
@@ -46,6 +52,7 @@ impl LiveStatus {
         }
         self.state = state;
         self.lock_state = snapshot.lock_state;
+        self.lock_from_press = lock_from_press;
         self.doors_ajar_mask = snapshot.doors_ajar_mask;
         self.sent_ms = now_ms;
         self.batch_seq = self.batch_seq.wrapping_add(1);
@@ -123,5 +130,11 @@ mod tests {
             assert!(goes(lock_state, doors), "{lock_state:?} {doors}");
             assert!(!goes(lock_state, doors), "{lock_state:?} {doors} again");
         }
+        let pressed = TelemetrySnapshot {
+            lock_state: LockState::Locked,
+            flags2: ValidityFlags2::LOCK_FROM_PRESS,
+            ..Default::default()
+        };
+        assert!(l.next(1, pressed).is_some() && l.next(1, pressed).is_none());
     }
 }

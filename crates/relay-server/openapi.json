@@ -1729,6 +1729,10 @@
             "$ref": "#/components/schemas/LocationDto",
             "description": "Privacy-preserving location."
           },
+          "lock_from_press": {
+            "description": "`true` when `lock_state` is what the module last pressed on its fob. The car has not said\nso, and may have been locked or unlocked some other way since.",
+            "type": "boolean"
+          },
           "lock_live": {
             "description": "`true` when `lock_state` was read from the bus this session; `false` when it is the\nlast known value carried over (the bus may be asleep).",
             "type": "boolean"

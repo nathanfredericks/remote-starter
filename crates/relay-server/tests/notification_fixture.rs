@@ -16,8 +16,8 @@ use relay_server::climate::{climate_decision, ClimateDecision, ParkPosition};
 use relay_server::config::ApnsConfig;
 use relay_server::local_time::LocalTime;
 use relay_server::notification_copy::{
-    alert_copy, notification_id, refuel_body, thread_id, NotificationLevel, REFUEL_TITLE,
-    WALK_AWAY_BODY, WALK_AWAY_TITLE,
+    alert_copy, notification_id, refuel_body, thread_id, NotificationLevel, LOCK_UNKNOWN_BODY,
+    LOCK_UNKNOWN_TITLE, REFUEL_TITLE, WALK_AWAY_BODY, WALK_AWAY_TITLE,
 };
 use relay_server::prices::cost_millicents;
 use relay_server::settings::{Home, Settings};
@@ -216,6 +216,9 @@ fn relay_composed_copy_matches_the_fixture() {
     let walk = &n["walk_away_unlocked"];
     assert_eq!(WALK_AWAY_TITLE, walk["title"].as_str().unwrap());
     assert_eq!(WALK_AWAY_BODY, walk["relay_body"].as_str().unwrap());
+    let unknown = &n["lock_unknown"];
+    assert_eq!(LOCK_UNKNOWN_TITLE, unknown["title"].as_str().unwrap());
+    assert_eq!(LOCK_UNKNOWN_BODY, unknown["relay_body"].as_str().unwrap());
 
     let mut settings = Settings::default();
     settings.climate.enabled = true;

@@ -111,7 +111,7 @@ async fn a_change_to_a_fill_up_that_cannot_be_written_is_logged() {
 
 #[tokio::test]
 async fn the_relay_does_not_start_with_a_data_file_it_cannot_read() {
-    for file in ["refuels", "idle", "log_alerts", "push_tokens"] {
+    for file in ["refuels", "idle", "log_alerts", "push_tokens", "handshakes"] {
         let dir = data_dir(&format!("unreadable-{file}"));
         std::fs::create_dir(dir.join(format!("{file}.jsonl"))).unwrap();
         let cfg = RelayConfig::new([0x11; 32]).with_data_dir(&dir);

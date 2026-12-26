@@ -31,7 +31,7 @@ A do-it-yourself remote starter that you run from your iPhone. A module in the c
 - Shows doors, locks, fuel, battery voltage, coolant and cabin temperature, and where the car is parked.
 - Sends alerts, such as low battery, a failed start or the engine warmed up.
 - Keeps a log of trips, fill-ups, fuel cost, remote runs and oil changes.
-- Reminds you about heat or air conditioning when you park at home, and can remind you or lock the car when you walk away unlocked.
+- Reminds you about heat or air conditioning when you park at home, and can remind you or lock the car when you walk away. It locks also when the car can’t tell if it is locked.
 - Offers widgets, Lock Screen buttons, a Live Activity during a run, and Siri.
 - Takes signed firmware updates over the relay. A Mac tool can also send one over Bluetooth, but only with a command key you hold as a file; the app does not export its own.
 

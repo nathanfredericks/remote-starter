@@ -27,6 +27,8 @@ public enum SiriCopy {
     static var lockUnknown: String { tr("The car hasn’t said if it’s locked.") }
     static var wasLocked: String { tr("The car was locked.") }
     static var wasUnlocked: String { tr("The car was unlocked.") }
+    static var lockedByApp: String { tr("It was last locked from the app. The car can’t say if it still is.") }
+    static var unlockedByApp: String { tr("It was last unlocked from the app. The car can’t say if it still is.") }
     static var doorIsOpen: String { tr("A door is open.") }
     static var trunkIsOpen: String { tr("The trunk is open.") }
     static var noFuelReading: String { tr("The car hasn’t reported its fuel level.") }
@@ -38,7 +40,7 @@ public enum SiriCopy {
     static var sampleStrings: [String] {
         [VehicleCommand.Kind.lock, .unlock, .start, .stop, .extendRun, .panicPress].map(done) + [
             startQuestion, startQuestionSpoken(minutes: 15), startDetail(minutes: 15), unlockQuestion, unlockDetail,
-            timeAdded("17 minutes"), lockUnknown, wasLocked, wasUnlocked, doorIsOpen, trunkIsOpen, noFuelReading, fuel("62%"), oldFuel("62%"), range("310 km"),
+            timeAdded("17 minutes"), lockUnknown, wasLocked, wasUnlocked, lockedByApp, unlockedByApp, doorIsOpen, trunkIsOpen, noFuelReading, fuel("62%"), oldFuel("62%"), range("310 km"),
         ]
     }
     #endif
@@ -47,6 +49,7 @@ public enum SiriCopy {
 extension GlanceState {
     /// "Is my car locked?" An old answer is in the past tense and says how old it is.
     public func spokenLock(at now: Date = .now) -> String {
+        if lockIsFromPress == true { return lockState == .locked ? SiriCopy.lockedByApp : SiriCopy.unlockedByApp }
         let isFresh = isFresh(at: now)
         let answer = switch lockState {
         case .locked: isFresh ? SiriCopy.done(.lock) : SiriCopy.wasLocked

@@ -298,7 +298,7 @@ public enum ReminderCopy {
         case .lock: tr("Lock it")
         }
     }
-    public static var autoLockFootnote: String { tr("With Lock it, the car locks once you’re about 100 m away, if the engine is off and the doors and trunk are closed. If notifications are on, you’re told when it locks, when something is open, or when the car doesn’t answer.") }
+    public static var autoLockFootnote: String { tr("With Lock it, the car locks once you’re about 100 m away, if the engine is off and the doors and trunk aren’t known to be open. It does that too when the car can’t tell if it’s locked. If notifications are on, you’re told when it locks, when something is open, or when the car doesn’t answer.") }
     public static var walkAwayFootnote: String { tr("Needs location access set to Always, so the app can tell when you leave the car.") }
     public static var stillUnlocked: String { tr("Still unlocked after parking") }
     public static var off: String { tr("Off") }

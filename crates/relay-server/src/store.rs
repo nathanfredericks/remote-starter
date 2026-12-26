@@ -51,6 +51,8 @@ pub(crate) enum Kind {
     LogCursors,
     /// Per-device, per-boot UTC anchors (last write wins).
     LogAnchors,
+    /// Handshakes already accepted, so that a copy is never accepted again.
+    Handshakes,
 }
 
 impl Kind {
@@ -73,6 +75,7 @@ impl Kind {
             Kind::LogAlerts => "log_alerts.jsonl",
             Kind::LogCursors => "log_cursors.jsonl",
             Kind::LogAnchors => "log_anchors.jsonl",
+            Kind::Handshakes => "handshakes.jsonl",
         }
     }
 }

@@ -20,9 +20,10 @@ use crate::device_log::DeviceLog;
 use crate::effect::{Answer, Effect};
 use crate::fuel::{self, Fuel};
 use crate::inventory::{EntryKind, Ledger};
+use crate::link::UsedHandshakes;
 use crate::local_time::LocalTime;
 use crate::lock_screen::LockScreens;
-use crate::notify::{climate_push, refuel_push, unlocked_push};
+use crate::notify::{climate_push, lock_push, refuel_push};
 use crate::ota::UpdateImages;
 use crate::parks::{parked_by, parked_fix, Parks, FRESH_FIX_S};
 use crate::prices::Prices;
@@ -39,6 +40,7 @@ use crate::RelayEvent;
 
 pub(crate) struct RelayState {
     pub(crate) cars: Cars,
+    pub(crate) used_handshakes: UsedHandshakes,
     pub(crate) images: UpdateImages,
     pub(crate) prices: Prices,
     pub(crate) trips: Trips,
@@ -75,6 +77,7 @@ impl RelayState {
             runs: Runs::load(store.clone())?,
             fuel: Fuel::load(store.clone(), tank_ml)?,
             alerts: Alerts::load(store.clone())?,
+            used_handshakes: UsedHandshakes::load(store.clone())?,
             device_log: DeviceLog::load(store)?,
             parks: Parks::default(),
             cars: Cars::default(),
@@ -101,14 +104,14 @@ impl RelayState {
         out
     }
 
-    /// Returns what has become due since the last time, without a packet: reminders of cars left
-    /// unlocked, and reloads held back.
+    /// Returns what has become due since the last time, without a packet: reminders to lock a car,
+    /// and reloads held back.
     pub(crate) fn due(&mut self, now: Now) -> Vec<([u8; 8], Effect)> {
         let mut out = Vec::new();
         for (&device_id, car) in self.cars.iter() {
             let snapshot = car.live.shadow.latest_snapshot.as_ref();
-            if self.parks.left_unlocked(&device_id, snapshot, now) {
-                out.push((device_id, Effect::Push(unlocked_push(&device_id))));
+            if let Some(reminder) = self.parks.lock_reminder(&device_id, snapshot, now) {
+                out.push((device_id, Effect::Push(lock_push(&device_id, reminder))));
             }
             let reloads = self.lock_screens.due(&device_id, now);
             out.extend(reloads.into_iter().map(|reload| (device_id, reload)));

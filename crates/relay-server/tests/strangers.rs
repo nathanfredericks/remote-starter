@@ -5,7 +5,7 @@ mod common;
 use std::io::ErrorKind;
 use std::time::Duration;
 
-use common::{handshake, start, telemetry, Car, CAR, CAR_EPHEMERAL, CAR_KEY};
+use common::{handshake, start, telemetry, Car, CAR};
 use relay_server::RelayConfig;
 use rstart_proto::{Packet, TelemetrySnapshot, UDP_FRAME_HANDSHAKE_INIT};
 
@@ -39,7 +39,7 @@ async fn a_strangers_datagrams_get_no_answer_and_do_not_count_as_the_car() {
     }
     let before = relay.shadow_state(CAR).await.unwrap();
 
-    let (captured, _) = handshake(relay_key, CAR_KEY, CAR_EPHEMERAL);
+    let captured = car.handshake.clone();
     // Its own ephemeral key: with the car's, it would be dropped as a copy whoever sent it.
     let (unregistered, _) = handshake(relay_key, [0x66; 32], [0x67; 32]);
     let mut forged_handshake = unregistered.clone();

@@ -120,7 +120,7 @@ struct IsCarLockedIntent: AppIntent {
     func perform() async throws -> some IntentResult & ReturnsValue<Bool?> & ProvidesDialog & ShowsSnippetView {
         let state = await CarRemote.car?.currentState() ?? .unknown
         // A shortcut takes this as true now, so an old answer gives it nothing.
-        let isLocked: Bool? = state.isFresh() && state.lockState != .unknown ? state.lockState == .locked : nil
+        let isLocked: Bool? = state.isFresh() && state.reportedLockState != .unknown ? state.reportedLockState == .locked : nil
         return .result(value: isLocked, dialog: IntentDialog(stringLiteral: state.spokenLock()), view: SiriStatusCard(state: state))
     }
 }

@@ -123,6 +123,10 @@ public enum NotificationContentBuilder {
         case .walkAwayUnlocked:
             let body = NotificationCopy.unlockedBody
             return NotificationContent(title: NotificationCopy.unlockedTitle, body: body, level: .active, threadIdentifier: thread, category: .walkAwayUnlocked, identifier: "rstart.\(vehicleID).walkAwayUnlocked")
+        case .walkAwayLockUnknown:
+            let body = NotificationCopy.unlockedBody
+            // The same identity: whichever of the two comes second replaces the first.
+            return NotificationContent(title: NotificationCopy.lockUnknownTitle, body: body, level: .active, threadIdentifier: thread, category: .walkAwayUnlocked, identifier: "rstart.\(vehicleID).walkAwayUnlocked")
         case .autoLocked:
             return NotificationContent(title: NotificationCopy.autoLockedTitle, body: NotificationCopy.unlockedBody, level: .passive, threadIdentifier: thread, category: .activity, identifier: "rstart.\(vehicleID).autoLock")
         case .autoLockOpen(let doors):
@@ -305,6 +309,7 @@ public enum NotificationCopy {
     static var hiddenFillUp: String { tr("Fill-up") }
 
     static var unlockedTitle: String { tr("Your car is unlocked") }
+    static var lockUnknownTitle: String { tr("Check your car is locked") }
     static var unlockedBody: String { tr("You walked away from it.") }
     static var autoLockedTitle: String { tr("Locked your car") }
     static var autoLockOpenTitle: String { tr("Your car is still unlocked") }
@@ -372,7 +377,7 @@ public enum NotificationCopy {
         var out: [String] = [
             lock, edit, notConfirmed(.lock), HomeText.panicNotConfirmed.title, HomeText.panicNotConfirmedDetail.title,
             hiddenStatus, hiddenReminder, hiddenFillUp,
-            unlockedTitle, unlockedBody, autoLockedTitle, autoLockOpenTitle, autoLockDoorOpenBody, autoLockTrunkOpenBody, autoLockFailedTitle, autoLockFailedBody, parkedTitle, parkedBody, refuelAlertBody, unknownTitle, unknownBody, climateHeatTitle, climateCoolTitle, climateMildTitle, climateBody("-8 °C"),
+            unlockedTitle, lockUnknownTitle, unlockedBody, autoLockedTitle, autoLockOpenTitle, autoLockDoorOpenBody, autoLockTrunkOpenBody, autoLockFailedTitle, autoLockFailedBody, parkedTitle, parkedBody, refuelAlertBody, unknownTitle, unknownBody, climateHeatTitle, climateCoolTitle, climateMildTitle, climateBody("-8 °C"),
             refuelTitle, refuelBody(litres: "38.2 L", cost: "$59.10"),
             refuelBodyNoPrice(litres: "38.2 L"),
             brakeAbortBody, stallBody, crankFailedBody, lowFuelBody, verifyFailedBody, rolledBackBody,
@@ -391,6 +396,8 @@ public enum NotificationCopy {
 public enum AppNotification: Sendable, Hashable {
     /// The user walked away from the car and it is unlocked.
     case walkAwayUnlocked
+    /// The user walked away from the car and it can't say if it is locked.
+    case walkAwayLockUnknown
     /// The user walked away and the app locked the car for them.
     case autoLocked
     /// The user walked away, but a door or the trunk is open.
@@ -408,26 +415,39 @@ public enum AppNotification: Sendable, Hashable {
 /// What to do when the user walks away from the car.
 public enum WalkAwayDecision: Sendable, Hashable {
     case nothing, remind, lock
+    /// The car can't say if it is locked.
+    case remindToCheck
     /// The car can't be locked usefully: this is open.
     case tellOpen(DoorSet)
-    /// The car was unlocked when it last reported, and doesn't answer now.
+    /// The car wasn't known to be locked when it last reported, and doesn't answer now.
     case tellUnreachable
 
     /// The car's state counts as fresh for this long.
     public static let freshWindow: TimeInterval = 15 * 60
 
-    /// Only a parked, unlocked car with its engine off needs anything. Doors the car can't check count as closed.
+    /// Only a parked car with its engine off needs anything. Doors the car can't check count as closed.
+    ///
+    /// Lock is pressed unless the car itself says it is locked: a press too many only flashes the lamps. A press from
+    /// before still counts where the alternative is to bother the user.
     public static func make(_ action: WalkAwayAction, status: DeviceStatus?, isReachable: Bool, now: Date) -> WalkAwayDecision {
         guard action != .off, let status, let snapshot = status.latestSnapshot, let seen = status.lastSeen,
-              snapshot.lockState == .unlocked, !snapshot.vehicleState.isEngineActive, !snapshot.vehicleState.isDriving
+              snapshot.reportedLockState != .locked, !snapshot.vehicleState.isEngineActive, !snapshot.vehicleState.isDriving
         else { return .nothing }
         let isCurrent = isReachable && status.online && now.timeIntervalSince(seen) <= freshWindow
         let open = snapshot.doors ?? []
-        return switch action {
-        case .off: .nothing
-        // An open door means they are still loading, so a reminder would be a nuisance.
-        case .remind: isCurrent && open.isEmpty ? .remind : .nothing
-        case .lock: !isCurrent ? .tellUnreachable : open.isEmpty ? .lock : .tellOpen(open)
+        switch action {
+        case .off: return .nothing
+        case .remind:
+            // An open door means they are still loading, so a reminder would be a nuisance.
+            guard isCurrent, open.isEmpty else { return .nothing }
+            return switch snapshot.lockState {
+            case .locked: .nothing
+            case .unlocked: .remind
+            case .unknown: .remindToCheck
+            }
+        case .lock:
+            guard isCurrent else { return snapshot.lockState == .locked ? .nothing : .tellUnreachable }
+            return open.isEmpty ? .lock : .tellOpen(open)
         }
     }
 }

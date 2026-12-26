@@ -159,6 +159,10 @@ pub struct TelemetrySnapshotDto {
     /// `true` when `lock_state` was read from the bus this session; `false` when it is the
     /// last known value carried over (the bus may be asleep).
     pub lock_live: bool,
+    /// `true` when `lock_state` is what the module last pressed on its fob. The car has not said
+    /// so, and may have been locked or unlocked some other way since.
+    #[serde(default)]
+    pub lock_from_press: bool,
     /// Controller state.
     pub vehicle_state: VehicleStateDto,
     /// Privacy-preserving location.
@@ -200,6 +204,7 @@ impl From<TelemetrySnapshot> for TelemetrySnapshotDto {
             },
             lock_state,
             lock_live: (s.flags2 & ValidityFlags2::LOCK_LIVE) != 0,
+            lock_from_press: (s.flags2 & ValidityFlags2::LOCK_FROM_PRESS) != 0,
             vehicle_state,
             location,
             flags: s.flags,

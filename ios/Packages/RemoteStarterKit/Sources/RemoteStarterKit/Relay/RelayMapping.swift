@@ -47,6 +47,7 @@ enum RelayMapping {
             doors: flags & Flag.doorsValid != 0 ? DoorSet(rawValue: UInt8(truncatingIfNeeded: dto.doorsAjarMask)) : nil,
             lockState: LockState(rawValue: dto.lockState) ?? .unknown,
             lockIsLive: dto.lockLive,
+            lockIsFromPress: dto.lockFromPress ?? false,
             vehicleState: state,
             location: location(dto.location, now: madeAt),
             historyGap: flags & Flag.historyGap != 0,

@@ -38,11 +38,11 @@ extension GlanceState {
         )
         switch kind {
         case .lock, .unlock:
-            let isCurrent = lockState == (kind == .lock ? .locked : .unlocked)
+            let isCurrent = reportedLockState == (kind == .lock ? .locked : .unlocked)
             // An old lock state is not claimed as current: the button stays plain and VoiceOver says how old it is.
             look.symbolName = kind.fobSymbolName(isCurrent: isCurrent && fresh)
             look.isOn = kind == .lock && isCurrent && fresh
-            look.spokenValue = fresh ? lockState.label.title : GlanceCopy.oldReading(seenAt, now: now)
+            look.spokenValue = fresh ? lockLabel(at: now).title : GlanceCopy.oldReading(seenAt, now: now)
         case .stop:
             look.symbolName = "stop.fill"
             look.isOn = true

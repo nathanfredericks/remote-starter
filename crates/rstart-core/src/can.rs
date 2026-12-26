@@ -122,6 +122,8 @@ pub struct VehicleCanState {
     /// `true` while `lock_state` was observed during the current CAN power session (the
     /// state is then current: any later lock/unlock would produce a new frame).
     lock_live: bool,
+    /// `true` while `lock_state` is only what the module last pressed on its fob.
+    lock_from_press: bool,
 
     /// `true` when the CAN transceiver power rail is currently enabled.
     pub can_powered: bool,
@@ -191,6 +193,7 @@ impl VehicleCanState {
             doors_valid: false,
             lock_updated_ms: None,
             lock_live: false,
+            lock_from_press: false,
             can_powered: false,
             last_activity_ms: 0,
             powered_ms: 0,
@@ -308,6 +311,27 @@ impl VehicleCanState {
         self.lock_live
     }
 
+    /// Takes a press of the module's fob as the lock state until the car says otherwise. A
+    /// state the car is reporting now is left alone: it reports the change itself.
+    pub fn note_lock_press(&mut self, state: LockState) {
+        if !self.lock_live {
+            self.lock_state = state;
+            self.lock_from_press = true;
+        }
+    }
+
+    /// Forgets the press, because someone may have locked or unlocked the car since.
+    pub fn forget_lock_press(&mut self) {
+        if core::mem::take(&mut self.lock_from_press) {
+            self.lock_state = LockState::Unknown;
+        }
+    }
+
+    /// `true` while `lock_state` is only what the module last pressed on its fob.
+    pub const fn lock_is_from_press(&self) -> bool {
+        self.lock_from_press
+    }
+
     /// Processes a received CAN frame from either HS-CAN or MS-CAN.
     pub fn on_frame(&mut self, bus: CanBusId, frame: CanFrame, now_ms: u64) {
         self.last_activity_ms = now_ms;
@@ -401,6 +425,7 @@ impl VehicleCanState {
                     };
                     self.lock_updated_ms = Some(now_ms);
                     self.lock_live = self.lock_state != LockState::Unknown;
+                    self.lock_from_press = false;
                     self.doors_valid = true;
                 }
             }
@@ -1347,6 +1372,37 @@ mod tests {
             assert!(!bus.powered);
             assert!(!can_state.lock_is_live());
             assert_eq!(can_state.lock_age_s(120_300 + quiet), 60);
+        });
+    }
+
+    #[test]
+    fn a_lock_press_counts_until_the_car_reports_or_it_is_forgotten() {
+        block_on(async {
+            let reported = |state: u8| CanFrame {
+                id: 0x385,
+                dlc: 8,
+                data: [0x7E, state, 0, 0, 0, 0, 0, 0],
+            };
+            let mut can = VehicleCanState::new();
+            can.forget_lock_press();
+            can.note_lock_press(LockState::Locked);
+            assert_eq!(can.lock_state, LockState::Locked);
+            assert!(can.lock_is_from_press() && !can.lock_is_live());
+            can.forget_lock_press();
+            assert_eq!(can.lock_state, LockState::Unknown);
+            assert!(!can.lock_is_from_press());
+
+            // What the car reports replaces a press, and no press replaces it while it is current.
+            can.note_lock_press(LockState::Locked);
+            can.update_power(0, true, &mut MockCan::new())
+                .await
+                .unwrap();
+            can.on_frame(CanBusId::Ms, reported(0x38), 1_000);
+            assert_eq!(can.lock_state, LockState::Unlocked);
+            can.note_lock_press(LockState::Locked);
+            can.forget_lock_press();
+            assert_eq!(can.lock_state, LockState::Unlocked);
+            assert!(can.lock_is_live() && !can.lock_is_from_press());
         });
     }
 

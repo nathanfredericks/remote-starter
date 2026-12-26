@@ -176,6 +176,9 @@ impl ValidityFlags2 {
     /// A hardware fault is latched: every start is refused until it is cleared at the
     /// bench after the repair.
     pub const FAULT_LATCHED: u8 = 1 << 2;
+    /// `lock_state` is what the module last pressed on its fob. The car has not said so, and the
+    /// owner's own fob, the door switch and the key can have changed it unseen.
+    pub const LOCK_FROM_PRESS: u8 = 1 << 3;
 }
 
 /// Point-in-time vehicle telemetry snapshot.

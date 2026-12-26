@@ -40,9 +40,19 @@ extension HomePresentation {
     /// The line under the title.
     public enum Detail: Equatable, Sendable {
         case lock(LockState)
+        /// What the app last did to the locks, for a car that can't say how they are.
+        case lockPressed(LockState, at: Date?)
         /// Rendered "24:12 left" by the view with a timer.
         case countdown(endsAt: Date)
         case text(Message)
+
+        public var symbolName: String? {
+            switch self {
+            case .lock(let state): state.label.symbolName
+            case .lockPressed(let state, _): state == .locked ? "lock" : "lock.open"
+            case .countdown, .text: nil
+            }
+        }
 
         /// For VoiceOver. A countdown reads at minute granularity, so it isn't announced every second.
         public func spokenText(now: Date) -> String {
@@ -54,6 +64,7 @@ extension HomePresentation {
         public func text(now: Date) -> String {
             switch self {
             case .lock(let state): state.label.title
+            case .lockPressed(let state, let date): HomeText.lockPressed(state, at: date, now: now)
             case .countdown(let endsAt): HomeText.timeLeft(endsAt.timeIntervalSince(now))
             case .text(let message): message.title
             }
@@ -226,6 +237,8 @@ extension HomePresentation {
         public var addressLookupFailed: Bool
         public var completed: CompletedCommand?
         public var departure: Departure?
+        /// When the app last locked or unlocked the car, whichever its present lock state came from.
+        public var lockPressedAt: Date?
         /// `WarmupReady` was received this run.
         public var cabinWarm: Bool
         public var walkingMinutes: Int?
@@ -244,7 +257,7 @@ extension HomePresentation {
         public init(
             status: DeviceStatus?, connection: ConnectionState, phase: CommandPhase = .idle,
             lastResult: CommandFeedback? = nil, lastFault: FaultCode? = nil, address: String? = nil, addressLookupFailed: Bool = false,
-            completed: CompletedCommand? = nil, departure: Departure? = nil,
+            completed: CompletedCommand? = nil, departure: Departure? = nil, lockPressedAt: Date? = nil,
             cabinWarm: Bool = false, walkingMinutes: Int? = nil, runTotalMinutes: Double? = nil,
             knowsRunLength: Bool = true, hint: DisabledHint? = nil, lastAttemptedKind: VehicleCommand.Kind? = nil, isRefreshing: Bool = false, now: Date
         ) {
@@ -257,6 +270,7 @@ extension HomePresentation {
             self.addressLookupFailed = addressLookupFailed
             self.completed = completed
             self.departure = departure
+            self.lockPressedAt = lockPressedAt
             self.cabinWarm = cabinWarm
             self.walkingMinutes = walkingMinutes
             self.runTotalMinutes = runTotalMinutes
@@ -309,15 +323,19 @@ extension HomePresentation {
             (title, detail) = (HomeText.moving, .text(HomeText.withoutTheKey))
         } else {
             switch snapshot.vehicleState {
-            case .parked, .lowBatteryLockout: (title, detail) = (HomeText.off, .lock(snapshot.lockState))
+            case .parked, .lowBatteryLockout: (title, detail) = (HomeText.off, lockDetail(input, snapshot))
             case .cranking: (title, detail) = (HomeText.starting, nil)
             case .remoteRunning(let endsAt): (title, detail, isRunning) = (HomeText.running, .countdown(endsAt: endsAt), true)
             case .drivingHidden: (title, detail) = (HomeText.driving, .text(HomeText.withTheKey))
             // The card always shows the car. The block row says why Start is blocked.
-            case .faultCooldown, .hibernating: (title, detail) = (HomeText.off, .lock(snapshot.lockState))
+            case .faultCooldown, .hibernating: (title, detail) = (HomeText.off, lockDetail(input, snapshot))
             }
         }
         return Card(title: title, detail: detail, lastHeard: lastHeard, isRunning: isRunning, facts: facts(input, snapshot))
+    }
+
+    private static func lockDetail(_ input: Input, _ snapshot: Snapshot) -> Detail {
+        snapshot.lockIsFromPress ? .lockPressed(snapshot.lockState, at: input.lockPressedAt) : .lock(snapshot.lockState)
     }
 
     private static func facts(_ input: Input, _ snapshot: Snapshot?) -> [Fact] {
@@ -357,8 +375,8 @@ extension HomePresentation {
             let phaseKind = input.phase.kind
             let inFlight = phaseKind == kind
             let isCurrent: Bool = switch control {
-            case .lock: snapshot?.lockState == .locked
-            case .unlock: snapshot?.lockState == .unlocked
+            case .lock: snapshot?.reportedLockState == .locked
+            case .unlock: snapshot?.reportedLockState == .unlocked
             case .horn, .trunk: false
             }
             return FobButton(

@@ -16,7 +16,7 @@ use embassy_futures::block_on;
 use embassy_futures::select::{select, Either};
 use embassy_futures::yield_now;
 use embedded_storage_async::nor_flash::{ErrorType, MultiwriteNorFlash, NorFlash, ReadNorFlash};
-use rstart_proto::{AlertEvent, CommandOutcome, FaultCode, IdleOutcome, RefusalReason};
+use rstart_proto::{AlertEvent, CommandOutcome, FaultCode, IdleOutcome, LockState, RefusalReason};
 
 use super::*;
 use crate::clock::uptime_ms;
@@ -750,6 +750,48 @@ fn a_stop_and_a_press_wait_for_the_bench_outputs() {
         assert!(!world.bench_output.get());
         assert_eq!(world.now_ms() - began_ms, BENCH_WAIT_MS);
         assert_eq!(*world.presses.borrow(), [OutputMask::LOCK]);
+    });
+}
+
+#[test]
+fn a_lock_press_is_remembered_until_someone_is_in_the_car() {
+    block_on(async {
+        let locks = |car: &Car<TestBoard>| {
+            let can = &car.state.can;
+            (can.lock_state, can.lock_is_from_press())
+        };
+        let (world, mut car) = parked_car().await;
+        assert_eq!(locks(&car), (LockState::Unknown, false));
+        for (button, state) in [
+            (FobCommand::Unlock, LockState::Unlocked),
+            (FobCommand::Lock, LockState::Locked),
+            (FobCommand::Panic, LockState::Locked),
+        ] {
+            car.press(button).await;
+            run_for(&mut car, &world, 5_000).await;
+            assert_eq!(locks(&car), (state, true), "{button:?}");
+        }
+
+        // Remote running does not unlock the car.
+        start(&mut car, &world, 1).await;
+        run_until_remote_running(&mut car, &world).await;
+        assert_eq!(locks(&car), (LockState::Locked, true));
+
+        world.press_brake(100, 500);
+        run_for(&mut car, &world, 1_000).await;
+        assert_eq!(locks(&car), (LockState::Unknown, false));
+
+        let (world, mut car) = parked_car().await;
+        drive_on_key(&mut car, &world, 50, 10_000).await;
+        car.press(FobCommand::Lock).await;
+        run_for(&mut car, &world, 1_000).await;
+        assert_eq!(locks(&car), (LockState::Unknown, false));
+
+        let (world, mut car) = parked_car().await;
+        car.press(FobCommand::Lock).await;
+        world.expander_was_reset.set(true);
+        run_for(&mut car, &world, 1_000).await;
+        assert_eq!(locks(&car), (LockState::Unknown, false));
     });
 }
 

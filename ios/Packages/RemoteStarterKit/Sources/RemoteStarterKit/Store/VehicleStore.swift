@@ -310,10 +310,16 @@ public final class VehicleStore {
         HomePresentation.make(HomePresentation.Input(
             status: status, connection: connection, phase: phase, lastResult: lastResult, lastFault: lastFault,
             address: address, addressLookupFailed: addressLookupFailed,
-            completed: completed, departure: departure,
+            completed: completed, departure: departure, lockPressedAt: lockPressedAt,
             cabinWarm: cabinWarm, walkingMinutes: walkingMinutes, runTotalMinutes: runTotalMinutes,
             knowsRunLength: knowsRunLength, hint: disabledHint, lastAttemptedKind: lastAttempted?.kind, isRefreshing: isRefreshing, now: now()
         ))
+    }
+
+    /// When the app did what the lock state came from, by its own log.
+    private var lockPressedAt: Date? {
+        let kind: ActivityKind = snapshot?.lockState == .locked ? .locked : .unlocked
+        return activity.filter { $0.kind == kind }.map(\.date).max()
     }
 
     /// Whether, and why not, a control can be used right now.
@@ -1390,7 +1396,7 @@ extension VehicleStore {
         let unreachable = connection.isRelayBlocked ? DisabledReason.relay(connection).title : nil
         guard let snapshot else {
             // iOS just launched the app, and the status couldn't be loaded.
-            if action == .lock, wasLeftUnlocked { await notifications.post(notification: .autoLockFailed(reason: unreachable)) }
+            if action == .lock, wasNotLocked { await notifications.post(notification: .autoLockFailed(reason: unreachable)) }
             return
         }
         if let spot {
@@ -1400,8 +1406,11 @@ extension VehicleStore {
         case .nothing:
             break
         case .remind:
-            log(ActivityEntries.walkAwayReminder(at: now()))
+            log(ActivityEntries.walkAwayReminder(isUnlocked: true, at: now()))
             await notifications.post(notification: .walkAwayUnlocked)
+        case .remindToCheck:
+            log(ActivityEntries.walkAwayReminder(isUnlocked: false, at: now()))
+            await notifications.post(notification: .walkAwayLockUnknown)
         case .lock:
             await lockAfterWalkingAway()
         case .tellOpen(let doors):
@@ -1413,9 +1422,9 @@ extension VehicleStore {
 
     /// By the last state saved. Not while the car was driving or running: the circle also reports leaving when the user
     /// drives off.
-    private var wasLeftUnlocked: Bool {
-        guard let last = savedState?.load()?.state else { return false }
-        return last.lockState == .unlocked && !last.vehicleState.isDriving && !last.isEngineActive(at: now())
+    private var wasNotLocked: Bool {
+        guard let last = savedState?.load()?.state, last.isLoaded else { return false }
+        return last.lockState != .locked && !last.vehicleState.isDriving && !last.isEngineActive(at: now())
     }
 
     private func lockAfterWalkingAway() async {

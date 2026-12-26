@@ -542,6 +542,22 @@ struct HomePresentationTests {
         #expect(spoken() == ["", "Unlocked"])
         snapshot.lockState = .unknown
         #expect(spoken() == ["", ""])
+        snapshot.lockState = .locked
+        snapshot.lockIsFromPress = true
+        #expect(spoken() == ["", ""], "the car didn't say so")
+    }
+
+    @Test func aCarThatCannotSayShowsWhatTheAppDidAndWhen() {
+        func card(_ state: LockState, pressedAt: Date?) -> String? {
+            let snapshot = Snapshot(lockState: state, lockIsFromPress: true)
+            let status = DeviceStatus(online: true, latestSnapshot: snapshot)
+            return HomePresentation.make(.init(status: status, connection: .connected, lockPressedAt: pressedAt, now: t0)).card.detail?.text(now: t0)
+        }
+        let time = t0.formatted(date: .omitted, time: .shortened)
+        #expect(card(.locked, pressedAt: t0) == "Locked from the app at \(time)")
+        #expect(card(.unlocked, pressedAt: t0) == "Unlocked from the app at \(time)")
+        #expect(card(.locked, pressedAt: t0.addingTimeInterval(-3 * 86_400)) == "Locked from the app 3 days ago")
+        #expect(card(.locked, pressedAt: nil) == "Locked from the app")
     }
 
     @Test func aFobButtonSaysWhatItDoesOrWhyItCant() {

@@ -95,8 +95,8 @@ struct StatusCard: View {
         let text = detail.text(now: now)
         let countsDown = if case .countdown = detail { true } else { false }
         return Group {
-            if case .lock(let state) = detail {
-                Label(text, systemImage: state.label.symbolName)
+            if let symbolName = detail.symbolName {
+                Label(text, systemImage: symbolName)
             } else {
                 Text(text)
             }

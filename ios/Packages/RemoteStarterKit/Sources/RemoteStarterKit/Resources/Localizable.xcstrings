@@ -419,6 +419,83 @@
         }
       }
     },
+    "Check your car is locked" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check your car is locked"
+          }
+        }
+      }
+    },
+    "It was last locked from the app. The car can’t say if it still is." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It was last locked from the app. The car can’t say if it still is."
+          }
+        }
+      }
+    },
+    "It was last unlocked from the app. The car can’t say if it still is." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It was last unlocked from the app. The car can’t say if it still is."
+          }
+        }
+      }
+    },
+    "Locked by app" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Locked by app"
+          }
+        }
+      }
+    },
+    "Locked from the app" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Locked from the app"
+          }
+        }
+      }
+    },
+    "Locked from the app %@ ago" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Locked from the app %@ ago"
+          }
+        }
+      }
+    },
+    "Locked from the app at %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Locked from the app at %@"
+          }
+        }
+      }
+    },
     "Pressed Panic once. If the alarm is on, ask again to stop it." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4995,6 +5072,50 @@
         }
       }
     },
+    "Unlocked by app" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unlocked by app"
+          }
+        }
+      }
+    },
+    "Unlocked from the app" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unlocked from the app"
+          }
+        }
+      }
+    },
+    "Unlocked from the app %@ ago" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unlocked from the app %@ ago"
+          }
+        }
+      }
+    },
+    "Unlocked from the app at %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unlocked from the app at %@"
+          }
+        }
+      }
+    },
     "Unlocking" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5215,6 +5336,17 @@
         }
       }
     },
+    "With Lock it, the car locks once you’re about 100 m away, if the engine is off and the doors and trunk aren’t known to be open. It does that too when the car can’t tell if it’s locked. If notifications are on, you’re told when it locks, when something is open, or when the car doesn’t answer." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "With Lock it, the car locks once you’re about 100 m away, if the engine is off and the doors and trunk aren’t known to be open. It does that too when the car can’t tell if it’s locked. If notifications are on, you’re told when it locks, when something is open, or when the car doesn’t answer."
+          }
+        }
+      }
+    },
     "With the key" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5288,6 +5420,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "You walked away with the car unlocked."
+          }
+        }
+      }
+    },
+    "You walked away, and the car can’t tell if it’s locked." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You walked away, and the car can’t tell if it’s locked."
           }
         }
       }
@@ -6069,17 +6212,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lock it"
-          }
-        }
-      }
-    },
-    "With Lock it, the car locks once you’re about 100 m away, if the engine is off and the doors and trunk are closed. If notifications are on, you’re told when it locks, when something is open, or when the car doesn’t answer." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "With Lock it, the car locks once you’re about 100 m away, if the engine is off and the doors and trunk are closed. If notifications are on, you’re told when it locks, when something is open, or when the car doesn’t answer."
           }
         }
       }

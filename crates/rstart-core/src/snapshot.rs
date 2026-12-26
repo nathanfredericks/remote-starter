@@ -43,6 +43,9 @@ pub fn build_snapshot(
     if can_state.lock_is_live() {
         flags2 |= ValidityFlags2::LOCK_LIVE;
     }
+    if can_state.lock_is_from_press() {
+        flags2 |= ValidityFlags2::LOCK_FROM_PRESS;
+    }
     if cabin.reading().is_some() {
         flags2 |= ValidityFlags2::CABIN_VALID;
     }

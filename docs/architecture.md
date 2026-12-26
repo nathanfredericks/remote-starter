@@ -43,7 +43,9 @@ The scheme is modelled on Noise IK (X25519, BLAKE2s, XChaCha20-Poly1305). It is 
 |---|---|
 | Protocol | Magic `0xF1`, version 3. Do not change the version 3 bytes |
 | Replay and rekey | 64-packet sliding window. New keys after 24 h |
-| Relay sessions | Up to 4 per car. A handshake alone replaces nothing, so a replayed one takes nothing away |
+| Relay sessions | Up to 4 per car. A handshake alone replaces nothing: the car's next frame decides |
+| Replayed handshake | The relay saves the ephemeral key of every handshake it accepts and never accepts one twice, also after a restart |
+| Handshake flood | Handshakes are checked one at a time, apart from the frames of connected cars. At most 64 wait; the rest are dropped, and the car tries again |
 | Keepalive | 180 s parked, at most 60 s when active, 600 s with a weak battery, at least 600 s over the data cap, at most 20 s while a new image is unconfirmed |
 | Dead session | 2 keepalives unanswered for 15 s, an overdue acknowledgement, or 8 failed receives |
 | Reconnect waits | 30 s, 2 min, 10 min, then 2 and 30 min in turns |
@@ -226,6 +228,7 @@ While parked, the CAN boards are powered for 400 ms every 5 s. A frame keeps the
 | `Confirmed` | Accepted, not necessarily pressed yet |
 | KILL or output fault | Drops the press and the queue |
 | Lock, unlock, panic | Accepted in every state except reduced mode |
+| Lock state without a body bus | What the module last pressed (`LOCK_FROM_PRESS`), shown as "Locked from the app". Back to unknown on a brake press, a key drive, an expander fault or a restart. The owner's remote, the door switch and the key are not seen |
 | Trunk | Parked or cooldown, standing still, gear not known to be out of Park, else `NotParked`. Checked again before the first press |
 
 Standing still means nothing seen moving, and either a fresh speed of 0, or a quiet engine bus with a resting battery. The module cannot tell whether the horn sounds. A second panic press stops it.

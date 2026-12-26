@@ -2,7 +2,7 @@ use core::future::Future;
 use core::marker::PhantomData;
 use core::pin::{pin, Pin};
 
-use rstart_proto::{AlertEvent, CommandOutcome, IdleRecord, TripRecord};
+use rstart_proto::{AlertEvent, CommandOutcome, IdleRecord, LockState, TripRecord};
 
 use super::board::{Board, Drivers, TickHooks};
 use super::saves::Counter;
@@ -343,6 +343,10 @@ impl<B: Board> Car<B> {
         state.can.expire_stale(now_ms);
         state.can.update_charging(now_ms, snap.vbat_mv);
         state.engine = state.can.engine_view(now_ms);
+        // Someone is in the car, or the outputs that press the fob can no longer be trusted.
+        if snap.brake || !snap.expander_ok || state.supervisor.state().is_driving_key() {
+            state.can.forget_lock_press();
+        }
     }
 
     /// Polls the supervisor. No tick runs during the seconds of its session self-test, so the
@@ -529,7 +533,7 @@ impl<B: Board> Car<B> {
         self.end_bench_outputs().await;
         let now_ms = self.now_ms();
         let (supervisor, outputs) = (&mut self.state.supervisor, &mut self.drivers.outputs);
-        match button {
+        let outcome = match button {
             FobCommand::Trunk => {
                 let engine = self.state.engine;
                 supervisor
@@ -537,7 +541,15 @@ impl<B: Board> Car<B> {
                     .await
             }
             _ => supervisor.request_fob(now_ms, button, outputs).await,
+        };
+        if outcome == CommandOutcome::Confirmed {
+            match button {
+                FobCommand::Lock => self.state.can.note_lock_press(LockState::Locked),
+                FobCommand::Unlock => self.state.can.note_lock_press(LockState::Unlocked),
+                FobCommand::Trunk | FobCommand::Panic => {}
+            }
         }
+        outcome
     }
 
     /// Reads the cabin sensor's pin (mV). `None` while its supply is off.

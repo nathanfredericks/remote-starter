@@ -174,6 +174,10 @@ pub fn alert_copy(alert: AlertEvent, snapshot: &TelemetrySnapshot) -> Option<Ale
 pub const WALK_AWAY_TITLE: &str = "Your car is unlocked";
 /// Body of the relay's walk-away push (relay-only wording, see [`WALK_AWAY_TITLE`]).
 pub const WALK_AWAY_BODY: &str = "The car is parked and unlocked. Lock it from here.";
+/// Title of the same reminder when the car can't tell if it is locked, as the app words it.
+pub const LOCK_UNKNOWN_TITLE: &str = "Check your car is locked";
+/// Its body in the relay's push (relay-only wording, see [`WALK_AWAY_TITLE`]).
+pub const LOCK_UNKNOWN_BODY: &str = "The car is parked and can’t tell. Lock it from here.";
 /// Title of the fill-up push, as the app words it.
 pub const REFUEL_TITLE: &str = "Fill-up detected";
 

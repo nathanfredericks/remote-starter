@@ -38,7 +38,8 @@ import Foundation
 ///                                real Live Activity
 ///   -DebugPostNotification <k>   posts one local notification 5 seconds after launch (battery, locked,
 ///                                hibernating, expired, stall, crankFailed, brakeAbort, warm, updated, autoLocked,
-///                                autoLockDoorOpen, autoLockTrunkOpen, autoLockFailed, walkAway)
+///                                autoLockDoorOpen, autoLockTrunkOpen, autoLockFailed, walkAway,
+///                                lockUnknown)
 ///   -DebugWalkAway <a>           remind or lock, with -DebugOpenSheet settingsReminders: shows that choice
 ///   -DebugNotifications <s>      authorized, denied or notDetermined: a mock permission with that status
 final class DebugSetup {
@@ -313,6 +314,7 @@ private extension DebugSetup {
         case "autoLockTrunkOpen": .autoLockOpen(.trunk)
         case "autoLockFailed": .autoLockFailed(reason: nil)
         case "walkAway": .walkAwayUnlocked
+        case "lockUnknown": .walkAwayLockUnknown
         default: nil
         }
     }

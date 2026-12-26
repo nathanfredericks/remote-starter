@@ -43,10 +43,12 @@ public enum ActivityEntries {
         return ActivityEntry(date: date, kind: alert.activityKind, symbolName: alert.symbolName, title: message.title, detail: message.detail)
     }
 
-    public static func walkAwayReminder(at date: Date) -> ActivityEntry {
+    /// `isUnlocked` is false when the car couldn't say if it was locked.
+    public static func walkAwayReminder(isUnlocked: Bool, at date: Date) -> ActivityEntry {
         ActivityEntry(
-            date: date, kind: .walkAwayReminder, symbolName: "lock.open.fill",
-            title: tr("Reminded you to lock"), detail: tr("You walked away with the car unlocked.")
+            date: date, kind: .walkAwayReminder, symbolName: isUnlocked ? "lock.open.fill" : "lock.slash",
+            title: tr("Reminded you to lock"),
+            detail: isUnlocked ? tr("You walked away with the car unlocked.") : tr("You walked away, and the car can’t tell if it’s locked.")
         )
     }
 
@@ -60,7 +62,7 @@ public enum ActivityEntries {
         }
         for entry in [
             engineStarted(at: date), refused(.brakePressed, command: .start, at: date),
-            refused(.brakePressed, command: .lock, at: date), unconfirmed(at: date), walkAwayReminder(at: date),
+            refused(.brakePressed, command: .lock, at: date), unconfirmed(at: date), walkAwayReminder(isUnlocked: true, at: date), walkAwayReminder(isUnlocked: false, at: date),
         ] {
             out.append(entry.title)
             if let detail = entry.detail { out.append(detail) }

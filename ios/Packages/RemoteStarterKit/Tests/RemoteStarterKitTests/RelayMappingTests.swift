@@ -98,6 +98,10 @@ struct RelayMappingTests {
         #expect(mapped.rangeKm == nil && mapped.odometerKm == nil)
         #expect(try snapshot(RelayJSON.snapshot(lockState: "Unlocked")).lockState == .unlocked)
         #expect(try snapshot(RelayJSON.snapshot(lockState: "Unknown")).lockState == .unknown)
+        // An older relay leaves the flag out.
+        #expect(try !snapshot(RelayJSON.snapshot()).lockIsFromPress)
+        let pressed = try snapshot(RelayJSON.snapshot(lockLive: false, lockFromPress: true))
+        #expect(pressed.lockIsFromPress && pressed.lockState == .locked && pressed.reportedLockState == .unknown)
     }
 
     // MARK: Status and commands

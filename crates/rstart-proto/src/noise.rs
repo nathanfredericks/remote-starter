@@ -459,12 +459,45 @@ pub async fn responder_accept_paced(
 ) -> Result<(HandshakeResp, [u8; 32], NoiseSession), ProtoError> {
     let rs_pub = x25519_public_from_secret(&rs_priv);
     pause().await;
-    let es = dh(&rs_priv, &init.e_pub)?;
-    let k1 = hash_k1(&es, &init.e_pub, &rs_pub);
+    let proven = responder_open_paced(&rs_priv, &rs_pub, init, &pause).await?;
+    pause().await;
+    let (resp, session) = proven.answer_paced(re_priv, now_ms, &pause).await?;
+    Ok((resp, proven.is_pub, session))
+}
+
+/// A [`HandshakeInit`] whose sender has proved to hold the private key of [`Self::is_pub`].
+/// It can still be a copy of an earlier one.
+pub struct ProvenInit {
+    ie_pub: [u8; 32],
+    is_pub: [u8; 32],
+    rs_pub: [u8; 32],
+    es: [u8; 32],
+    ss: [u8; 32],
+}
+
+/// First half of [`responder_accept`], which decides whether the message is genuine. `rs_pub` is
+/// the public key of `rs_priv`. A forged message costs one curve operation, or two from a sender
+/// who knows `rs_pub`.
+pub fn responder_open(
+    rs_priv: &[u8; 32],
+    rs_pub: &[u8; 32],
+    init: &HandshakeInit,
+) -> Result<ProvenInit, ProtoError> {
+    run(responder_open_paced(rs_priv, rs_pub, init, &async || {}))
+}
+
+async fn responder_open_paced(
+    rs_priv: &[u8; 32],
+    rs_pub: &[u8; 32],
+    init: &HandshakeInit,
+    pause: &impl AsyncFn(),
+) -> Result<ProvenInit, ProtoError> {
+    let es = dh(rs_priv, &init.e_pub)?;
+    let k1 = hash_k1(&es, &init.e_pub, rs_pub);
     let cipher = XChaCha20Poly1305::new(Key::from_slice(&k1));
     // Matches initiator's single-use `[0u8; 24]` nonce for `k1`.
     let nonce = XNonce::from([0u8; 24]);
-    let ad = build_init_ad(&init.e_pub, &rs_pub);
+    let ad = build_init_ad(&init.e_pub, rs_pub);
 
     let mut is_pub = init.encrypted_s_pub;
     cipher
@@ -472,11 +505,11 @@ pub async fn responder_accept_paced(
         .map_err(|_| ProtoError::CryptoError)?;
 
     pause().await;
-    let ss = dh(&rs_priv, &is_pub)?;
+    let ss = dh(rs_priv, &is_pub)?;
 
     // Verify `ss_tag` before deriving session keys or returning a session, rejecting
     // forged `HandshakeInit` frames from attackers who only know `is_pub` and `rs_pub`.
-    let k_init_auth = hash_init_auth(&es, &ss, &init.e_pub, &rs_pub);
+    let k_init_auth = hash_init_auth(&es, &ss, &init.e_pub, rs_pub);
     let auth_cipher = XChaCha20Poly1305::new(Key::from_slice(&k_init_auth));
     // Matches initiator's single-use `[2u8; 24]` nonce for `k_init_auth`.
     let auth_nonce = XNonce::from([2u8; 24]);
@@ -491,57 +524,86 @@ pub async fn responder_accept_paced(
         )
         .map_err(|_| ProtoError::CryptoError)?;
 
-    pause().await;
-    // Only now, so that a forged message costs as little as possible.
-    let re_pub = x25519_public_from_secret(&re_priv);
-    pause().await;
-    let ee = dh(&re_priv, &init.e_pub)?;
-    pause().await;
-    let se = dh(&re_priv, &is_pub)?;
+    Ok(ProvenInit {
+        ie_pub: init.e_pub,
+        is_pub,
+        rs_pub: *rs_pub,
+        es,
+        ss,
+    })
+}
 
-    let DerivedSessionKeys {
-        transcript,
-        k_i2r,
-        k_r2i,
-        np_i2r,
-        np_r2i,
-        k_confirm,
-    } = derive_session_keys(HandshakeMaterial {
-        rs_pub: &rs_pub,
-        ie_pub: &init.e_pub,
-        is_pub: &is_pub,
-        re_pub: &re_pub,
-        es: &es,
-        ss: &ss,
-        ee: &ee,
-        se: &se,
-    });
+impl ProvenInit {
+    /// The static public key that the sender proved.
+    pub fn is_pub(&self) -> [u8; 32] {
+        self.is_pub
+    }
 
-    let confirm_cipher = XChaCha20Poly1305::new(Key::from_slice(&k_confirm));
-    // Fixed nonce `[1u8; 24]` is safe because `k_confirm` is a single-use key derived
-    // from all four DH outputs (`es, ss, ee, se`) and the full transcript hash.
-    let confirm_nonce = XNonce::from([1u8; 24]);
-    let mut empty = [];
-    let confirm_tag = confirm_cipher
-        .encrypt_in_place_detached(&confirm_nonce, &transcript, &mut empty)
-        .map_err(|_| ProtoError::CryptoError)?;
-    let mut tag_bytes = [0u8; 16];
-    tag_bytes.copy_from_slice(confirm_tag.as_slice());
+    /// Second half of [`responder_accept`]. `re_priv` must be new and random each time.
+    pub fn answer(
+        &self,
+        re_priv: [u8; 32],
+        now_ms: u64,
+    ) -> Result<(HandshakeResp, NoiseSession), ProtoError> {
+        run(self.answer_paced(re_priv, now_ms, &async || {}))
+    }
 
-    let resp = HandshakeResp {
-        e_pub: re_pub,
-        tag: tag_bytes,
-    };
-    let session = NoiseSession {
-        send_key: k_r2i,
-        recv_key: k_i2r,
-        send_nonce_prefix: np_r2i,
-        recv_nonce_prefix: np_i2r,
-        send_counter: 0,
-        replay_window: ReplayWindow::new(),
-        created_at_ms: now_ms,
-    };
-    Ok((resp, is_pub, session))
+    async fn answer_paced(
+        &self,
+        re_priv: [u8; 32],
+        now_ms: u64,
+        pause: &impl AsyncFn(),
+    ) -> Result<(HandshakeResp, NoiseSession), ProtoError> {
+        let re_pub = x25519_public_from_secret(&re_priv);
+        pause().await;
+        let ee = dh(&re_priv, &self.ie_pub)?;
+        pause().await;
+        let se = dh(&re_priv, &self.is_pub)?;
+
+        let DerivedSessionKeys {
+            transcript,
+            k_i2r,
+            k_r2i,
+            np_i2r,
+            np_r2i,
+            k_confirm,
+        } = derive_session_keys(HandshakeMaterial {
+            rs_pub: &self.rs_pub,
+            ie_pub: &self.ie_pub,
+            is_pub: &self.is_pub,
+            re_pub: &re_pub,
+            es: &self.es,
+            ss: &self.ss,
+            ee: &ee,
+            se: &se,
+        });
+
+        let confirm_cipher = XChaCha20Poly1305::new(Key::from_slice(&k_confirm));
+        // Fixed nonce `[1u8; 24]` is safe because `k_confirm` is a single-use key derived
+        // from all four DH outputs (`es, ss, ee, se`) and the full transcript hash.
+        let confirm_nonce = XNonce::from([1u8; 24]);
+        let mut empty = [];
+        let confirm_tag = confirm_cipher
+            .encrypt_in_place_detached(&confirm_nonce, &transcript, &mut empty)
+            .map_err(|_| ProtoError::CryptoError)?;
+        let mut tag_bytes = [0u8; 16];
+        tag_bytes.copy_from_slice(confirm_tag.as_slice());
+
+        let resp = HandshakeResp {
+            e_pub: re_pub,
+            tag: tag_bytes,
+        };
+        let session = NoiseSession {
+            send_key: k_r2i,
+            recv_key: k_i2r,
+            send_nonce_prefix: np_r2i,
+            recv_nonce_prefix: np_i2r,
+            send_counter: 0,
+            replay_window: ReplayWindow::new(),
+            created_at_ms: now_ms,
+        };
+        Ok((resp, session))
+    }
 }
 
 /// Initiator step 2: verifies [`HandshakeResp`] and completes the [`NoiseSession`].

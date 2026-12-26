@@ -116,6 +116,17 @@ public enum HomeText {
     public static func left(_ place: String) -> Message { Message(tr("Left \(place)")) }
     public static var leftItsSpot: Message { Message(tr("Left its parking spot")) }
     public static func parked(_ date: Date, now: Date) -> String { LocationCopy.parked(date, now: now) }
+    /// The car can't say if it is locked, so this says what the app did, and when if that is known.
+    public static func lockPressed(_ state: LockState, at date: Date?, now: Date) -> String {
+        let isLocked = state == .locked
+        guard let date else { return isLocked ? tr("Locked from the app") : tr("Unlocked from the app") }
+        guard Calendar.autoupdatingCurrent.isDate(date, inSameDayAs: now) else {
+            let elapsed = Formatting.shortElapsed(since: date, now: now)
+            return isLocked ? tr("Locked from the app \(elapsed) ago") : tr("Unlocked from the app \(elapsed) ago")
+        }
+        let time = date.formatted(date: .omitted, time: .shortened)
+        return isLocked ? tr("Locked from the app at \(time)") : tr("Unlocked from the app at \(time)")
+    }
     public static func lastFix(_ date: Date, now: Date) -> String { LocationCopy.lastFix(date, now: now) }
 
     #if DEBUG
@@ -143,6 +154,9 @@ public enum HomeText {
         }
         out.append(contentsOf: [Formatting.shortElapsed(since: date, now: date.addingTimeInterval(3 * 3600)), Formatting.shortElapsed(since: date, now: date.addingTimeInterval(86_400)), Formatting.shortElapsed(since: date, now: date.addingTimeInterval(3 * 86_400))])
         out.append(contentsOf: [timeLeft(1452), startAvailableIn, parked(date, now: date), lastFix(date, now: date)])
+        for state in [LockState.locked, .unlocked] {
+            out.append(contentsOf: [lockPressed(state, at: nil, now: date), lockPressed(state, at: date, now: date), lockPressed(state, at: date, now: date.addingTimeInterval(2 * 86_400))])
+        }
         return out
     }
     #endif

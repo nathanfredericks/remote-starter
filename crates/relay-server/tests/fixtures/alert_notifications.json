@@ -380,6 +380,14 @@
       "app_body": "You walked away from it.",
       "relay_body": "The car is parked and unlocked. Lock it from here."
     },
+    "lock_unknown": {
+      "identifier": "rstart.a1b2c3d4e5f60718.walkAwayUnlocked",
+      "category": "rstart.category.walkAwayUnlocked",
+      "level": "active",
+      "title": "Check your car is locked",
+      "app_body": "You walked away from it.",
+      "relay_body": "The car is parked and can’t tell. Lock it from here."
+    },
     "climate_reminder": {
       "identifier": "rstart.a1b2c3d4e5f60718.climate",
       "category": "rstart.category.climateReminder",

@@ -146,6 +146,10 @@ struct AlertNotificationFixtureTests {
         #expect(walkContent.title == walk["title"] as? String)
         #expect(walkContent.body == walk["app_body"] as? String)
         #expect(walk["relay_body"] as? String != walkContent.body)
+        let unknown = try #require(n["lock_unknown"])
+        let unknownContent = NotificationContentBuilder.content(for: .walkAwayLockUnknown, vehicleID: vehicleID)
+        #expect(unknownContent.title == unknown["title"] as? String)
+        #expect(unknownContent.body == unknown["app_body"] as? String)
 
         let climate = try #require(n["climate_reminder"]?["cases"] as? [[String: Any]])
         #expect(climate.count == 3)
@@ -180,6 +184,7 @@ struct AlertNotificationFixtureTests {
         let refuel = Refuel(date: Date(), pctBefore: 20, pctAfter: 95, estimatedLitres: 35, priceZone: .zone(2), centsPerLitre: 154.6)
         let built: [String: NotificationContent] = [
             "walk_away_unlocked": NotificationContentBuilder.content(for: .walkAwayUnlocked, vehicleID: vehicleID),
+            "lock_unknown": NotificationContentBuilder.content(for: .walkAwayLockUnknown, vehicleID: vehicleID),
             "climate_reminder": NotificationContentBuilder.content(for: .climateReminder(need: .heat, outsideC: -8), vehicleID: vehicleID),
             "refuel_detected": NotificationContentBuilder.content(for: .refuelDetected(refuel), vehicleID: vehicleID),
         ]

@@ -166,7 +166,7 @@ Relay-composed pushes (collapse id `rstart.<device id>.climate`, `.walkAwayUnloc
 | type | category | when |
 |---|---|---|
 | `ClimateReminder` | `rstart.category.climateReminder` | parked at home, forecast beyond the thresholds; title "It's cold out", "It's hot out" or "It's mild out"; `data` adds `need` (`heat`, `cool` or `none`) and `forecast_c` (tomorrow's low for heat, high for cool, else null) |
-| `WalkAwayUnlocked` | `rstart.category.walkAwayUnlocked` | parked, unlocked, doors closed after `unlocked_reminder_min` (app offers Lock); "Your car is unlocked", "The car is parked and unlocked. Lock it from here." |
+| `WalkAwayUnlocked` | `rstart.category.walkAwayUnlocked` | parked, unlocked, doors closed after `unlocked_reminder_min` (app offers Lock); "Your car is unlocked", "The car is parked and unlocked. Lock it from here." When the lock state is `Unknown`: "Check your car is locked", "The car is parked and can’t tell. Lock it from here." |
 | `RefuelDetected` | `rstart.category.refuelDetected` | fill-up detected; "Fill-up detected", body like "About 31.4 L for $48.54." (no price: "About 31.4 L.") |
 
 ### Lock Screen and background pushes
@@ -195,6 +195,7 @@ Append-only JSON-lines files (`.jsonl`) in `data_dir` (default `./relay-data`). 
 - Remote runs: `idle` (ended runs) and `idle_anchors` (start times of runs in progress).
 - The fuel balance: `fuel_openings` (the first gauge reading of each car).
 - `prices`, `settings`, `maintenance`, `weather` and `push_tokens`.
+- `handshakes`: the car's handshakes accepted so far, which are never accepted again. Without this file, someone who recorded them could cut the car off from the relay.
 - The device log (see the last section): `log_records`, `log_alerts`, `log_cursors` and `log_anchors`.
 
 Each append is fsynced. The directory and files are created for the relay's user only (0700 and 0600); ones that already exist keep their permissions, so run `chmod -R go= <data_dir>` once on an older one. Settings, maintenance and weather are last-write-wins; `push_tokens` is replayed in order (add and remove records, each with the token's kind; a line without one is an `alert` token). Optional config keys: `challenge_hold_secs` (default 90), `data_dir`, `zones_path`, `nserb_url`, `weather_url`, `fetch_interval_secs` (60 or more, default 3600), `external_fetch_enabled` (default true), `allow_dev_secrets` (default false). An empty `nserb_url` or `weather_url` switches off that download only; fuel prices are Nova Scotia only, forecasts Canada only, and dates on the price page are Halifax time. `utc_offset_minutes` (standard time, default -240, -720 to 840) and `daylight_saving` (default true, North American rules) set the local day and hour of the climate reminder.

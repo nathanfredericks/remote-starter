@@ -32,6 +32,14 @@ pub(crate) fn parked_fix(snapshot: &TelemetrySnapshot) -> Option<Fix> {
     })
 }
 
+/// Why the driver is reminded to lock the car.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum LockReminder {
+    Unlocked,
+    /// The car can't tell.
+    Unknown,
+}
+
 /// When to look whether the car was left unlocked.
 #[derive(Clone, Copy)]
 enum Look {
@@ -171,25 +179,27 @@ impl Parks {
         }
     }
 
-    /// Looks at the locks once per park, when it is time. Returns whether the car stands there
-    /// unlocked with all doors closed.
-    pub(crate) fn left_unlocked(
+    /// Looks at the locks once per park, when it is time. Returns a reminder if the car stands there
+    /// with all doors closed and is not known to be locked.
+    pub(crate) fn lock_reminder(
         &mut self,
         device_id: &[u8; 8],
         car: Option<&TelemetrySnapshot>,
         now: Now,
-    ) -> bool {
+    ) -> Option<LockReminder> {
         match self.cars.get_mut(device_id) {
             Some(park) if matches!(park.look, Look::At(time) if now.mono >= time) => {
                 park.look = Look::Never;
             }
-            _ => return false,
+            _ => return None,
         }
-        car.is_some_and(|s| {
-            s.lock_state == LockState::Unlocked
-                && s.doors_ajar_mask == 0
-                && s.vehicle_state == VehicleState::Parked
-        })
+        let car =
+            car.filter(|s| s.doors_ajar_mask == 0 && s.vehicle_state == VehicleState::Parked)?;
+        match car.lock_state {
+            LockState::Unlocked => Some(LockReminder::Unlocked),
+            LockState::Unknown => Some(LockReminder::Unknown),
+            LockState::Locked => None,
+        }
     }
 }
 
@@ -229,8 +239,8 @@ mod tests {
         parks.note_key(&CAR, Some(&parked), after(start, 200));
         for (seconds, is_found) in [(299, false), (300, true), (301, false), (900, false)] {
             parks.note_key(&CAR, Some(&parked), after(start, seconds));
-            let found = parks.left_unlocked(&CAR, Some(&parked), after(start, seconds));
-            assert_eq!(found, is_found, "after {seconds} s");
+            let found = parks.lock_reminder(&CAR, Some(&parked), after(start, seconds));
+            assert_eq!(found.is_some(), is_found, "after {seconds} s");
         }
     }
 
@@ -247,26 +257,42 @@ mod tests {
         for (car, seconds) in [(key_on, 0), (key_on, 900), (parked, 1000), (key_on, 1000)] {
             parks.note_key(&CAR, Some(&car), after(start, seconds));
         }
-        assert!(!parks.left_unlocked(&CAR, Some(&parked), after(start, 1299)));
-        assert!(parks.left_unlocked(&CAR, Some(&parked), after(start, 1300)));
+        assert!(parks
+            .lock_reminder(&CAR, Some(&parked), after(start, 1299))
+            .is_none());
+        assert!(parks
+            .lock_reminder(&CAR, Some(&parked), after(start, 1300))
+            .is_some());
     }
 
     #[test]
-    fn a_car_that_is_locked_open_in_use_or_unknown_is_not_left_unlocked() {
+    fn a_car_that_can_not_tell_has_its_own_reminder() {
+        let (start, mut car) = (Instant::now(), unlocked(VehicleState::Parked));
+        car.lock_state = LockState::Unknown;
+        let mut parks = Parks::default();
+        parks.begin(CAR, 0, None, Some(DELAY));
+        parks.note_key(&CAR, None, after(start, 0));
+        let reminder = parks.lock_reminder(&CAR, Some(&car), after(start, 300));
+        assert_eq!(reminder, Some(LockReminder::Unknown));
+    }
+
+    #[test]
+    fn a_car_that_is_locked_open_or_in_use_has_no_reminder() {
         let (start, parked) = (Instant::now(), unlocked(VehicleState::Parked));
-        let [mut locked, mut unknown, mut open] = [parked; 3];
+        let [mut locked, mut open] = [parked; 2];
         locked.lock_state = LockState::Locked;
-        unknown.lock_state = LockState::Unknown;
         open.doors_ajar_mask = DoorMask::DRIVER;
         let in_use = unlocked(VehicleState::DrivingHidden);
-        for car in [Some(locked), Some(unknown), Some(open), Some(in_use), None] {
+        for car in [Some(locked), Some(open), Some(in_use), None] {
             let mut parks = Parks::default();
             parks.begin(CAR, 0, None, Some(DELAY));
             parks.note_key(&CAR, None, after(start, 0));
-            assert!(!parks.left_unlocked(&CAR, car.as_ref(), after(start, 300)));
+            assert!(parks
+                .lock_reminder(&CAR, car.as_ref(), after(start, 300))
+                .is_none());
             // The locks are looked at once, when the driver has had the time to lock them.
-            let later = parks.left_unlocked(&CAR, Some(&parked), after(start, 301));
-            assert!(!later, "{car:?}");
+            let later = parks.lock_reminder(&CAR, Some(&parked), after(start, 301));
+            assert!(later.is_none(), "{car:?}");
         }
     }
 
@@ -279,9 +305,11 @@ mod tests {
             parks.note_key(&CAR, Some(&parked), after(start, 0));
             parks.begin(CAR, 200, None, reminder);
             parks.note_key(&CAR, Some(&parked), after(start, 200));
-            assert!(!parks.left_unlocked(&CAR, Some(&parked), after(start, 499)));
-            let found = parks.left_unlocked(&CAR, Some(&parked), after(start, 500));
-            assert_eq!(found, is_found, "{reminder:?}");
+            assert!(parks
+                .lock_reminder(&CAR, Some(&parked), after(start, 499))
+                .is_none());
+            let found = parks.lock_reminder(&CAR, Some(&parked), after(start, 500));
+            assert_eq!(found.is_some(), is_found, "{reminder:?}");
         }
     }
 

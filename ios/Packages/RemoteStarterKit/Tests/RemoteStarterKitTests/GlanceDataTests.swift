@@ -173,6 +173,10 @@ struct GlanceDataTests {
         let old = state.spokenLock(at: t0.addingTimeInterval(3 * 3600))
         #expect(old.hasPrefix("The car was locked. Updated "))
         #expect(GlanceState.unknown.spokenLock(at: t0) == "The car hasn’t said if it’s locked.")
+        let pressed = GlanceState(status: status { $0.lockState = .locked; $0.lockIsFromPress = true })
+        #expect(pressed.spokenLock(at: t0) == "It was last locked from the app. The car can’t say if it still is.")
+        #expect(pressed.reportedLockState == .unknown)
+        #expect(pressed.line(.lockState, at: t0).title == "Locked by app")
     }
 
     @Test func siriDoesNotSayWhetherTheAlarmIsOn() {

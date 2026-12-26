@@ -5,8 +5,9 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
-use rstart_proto::{Packet, UDP_FRAME_HANDSHAKE_INIT, UDP_FRAME_TRANSPORT};
+use rstart_proto::{HandshakeInit, Packet, UDP_FRAME_HANDSHAKE_INIT, UDP_FRAME_TRANSPORT};
 use tokio::net::UdpSocket;
+use tokio::sync::mpsc::error::TrySendError;
 use tokio::sync::{broadcast, mpsc, RwLock};
 use tokio::time::Instant;
 
@@ -26,6 +27,8 @@ use crate::zones::ZoneMap;
 pub struct RelayHandle {
     local_addr: SocketAddr,
     socket: Arc<UdpSocket>,
+    /// The public key of the relay, which every handshake needs.
+    static_pub: [u8; 32],
     pub(crate) config: Arc<RelayConfig>,
     pub(crate) state: Arc<RwLock<RelayState>>,
     shutdown_tx: mpsc::Sender<()>,
@@ -212,6 +215,7 @@ pub async fn spawn_relay(
     let handle = RelayHandle {
         local_addr,
         socket: Arc::clone(&socket),
+        static_pub: config.server_static_pub(),
         config: Arc::new(config),
         state: Arc::new(RwLock::new(relay_state)),
         shutdown_tx,
@@ -223,10 +227,10 @@ pub async fn spawn_relay(
             .unwrap_or_default(),
     };
 
+    let handshakes = spawn_handshakes(handle.clone());
     let task_handle = handle.clone();
     tokio::spawn(async move {
         let mut buf = [0u8; MAX_UDP_DATAGRAM];
-        let mut refusals = RefusalLog::default();
         let mut second = tasks::ticks(Duration::from_secs(1));
         loop {
             tokio::select! {
@@ -238,14 +242,20 @@ pub async fn spawn_relay(
                     let Ok((len, src_addr)) = recv else {
                         continue;
                     };
-                    if len == 0 {
-                        continue;
-                    }
-                    let handled = handle_datagram(&task_handle, &buf[..len], src_addr).await;
-                    if let Err(reason) = handled {
-                        if let Some(line) = refusals.line(Instant::now(), src_addr, reason) {
-                            eprintln!("{line}");
+                    let data = &buf[..len];
+                    match data.first() {
+                        Some(&UDP_FRAME_HANDSHAKE_INIT) => {
+                            // A full queue drops it, and the car tries again. Without the task
+                            // no car could connect, so the relay must end.
+                            let sent = handshakes.try_send((src_addr, data[1..].to_vec()));
+                            if matches!(sent, Err(TrySendError::Closed(_))) {
+                                break;
+                            }
                         }
+                        Some(&UDP_FRAME_TRANSPORT) => {
+                            handle_frame(&task_handle, data, src_addr).await;
+                        }
+                        _ => {}
                     }
                 }
             }
@@ -282,47 +292,64 @@ impl RefusalLog {
     }
 }
 
-/// Dispatches an incoming raw UDP datagram as either a Noise-IK handshake or an encrypted
-/// transport frame. Returns why a handshake was refused.
-async fn handle_datagram(
-    handle: &RelayHandle,
-    data: &[u8],
-    src_addr: SocketAddr,
-) -> Result<(), &'static str> {
-    match data[0] {
-        UDP_FRAME_HANDSHAKE_INIT => accept_handshake(handle, &data[1..], src_addr).await,
-        UDP_FRAME_TRANSPORT => {
-            handle_frame(handle, data, src_addr).await;
-            Ok(())
+/// Handshakes that wait for their check. Few, so that a flood of forged ones is dropped cheaply and
+/// the car's own waits only a moment.
+const HANDSHAKE_QUEUE: usize = 64;
+
+/// Checks handshakes one at a time, apart from the loop that listens to the cars. Anyone can send
+/// one and the check is slow, so a flood takes at most one processor and holds up no frame of a car
+/// that has a session. The task ends with the sender.
+fn spawn_handshakes(handle: RelayHandle) -> mpsc::Sender<Datagram> {
+    let (tx, mut rx) = mpsc::channel::<Datagram>(HANDSHAKE_QUEUE);
+    tokio::spawn(async move {
+        let mut refusals = RefusalLog::default();
+        while let Some((from, init)) = rx.recv().await {
+            if let Err(reason) = accept_handshake(&handle, &init, from).await {
+                if let Some(line) = refusals.line(Instant::now(), from, reason) {
+                    eprintln!("{line}");
+                }
+            }
         }
-        _ => Ok(()),
-    }
+    });
+    tx
 }
 
+/// Lets a car in. Returns why a handshake was refused. The cheapest checks come first.
 async fn accept_handshake(
     handle: &RelayHandle,
     init: &[u8],
     src_addr: SocketAddr,
 ) -> Result<(), &'static str> {
-    let handshake = Handshake::check(handle.config.server_static_priv, init)?;
-    let (device_id, replies) = {
-        let mut st = handle.state.write().await;
-        let car = st
-            .cars
-            .with_key(&handshake.static_pub)
-            .ok_or("no car is registered with its public key")?;
-        let device_id = car.live.shadow.device_id;
-        let time_sync = Answer::time_sync(handle.now());
-        let replies = car
-            .link
-            .accept(&device_id, handshake, src_addr, time_sync.packet());
-        (device_id, replies)
-    };
+    let init = HandshakeInit::decode(init).map_err(|_| "it has the wrong length")?;
     // A copy of one already answered gets nothing, and says nothing about the car.
-    if !replies.is_empty() {
-        handle.send_datagrams(replies).await;
-        handle.note_activity(device_id).await;
+    if handle
+        .state
+        .read()
+        .await
+        .used_handshakes
+        .contains(&init.e_pub)
+    {
+        return Ok(());
     }
+    let relay_priv = &handle.config.server_static_priv;
+    let proven = Handshake::check(relay_priv, &handle.static_pub, &init)?;
+    let car = handle.state.read().await.cars.with_key(&proven.is_pub());
+    let device_id = car.ok_or("no car is registered with its public key")?;
+    let handshake = Handshake::answer(&proven)?;
+    let replies = {
+        let mut st = handle.state.write().await;
+        if !st.used_handshakes.insert(init.e_pub) {
+            return Ok(());
+        }
+        let Some(car) = st.cars.get_mut(&device_id) else {
+            return Ok(());
+        };
+        let time_sync = Answer::time_sync(handle.now());
+        car.link
+            .accept(&device_id, handshake, src_addr, time_sync.packet())
+    };
+    handle.send_datagrams(replies).await;
+    handle.note_activity(device_id).await;
     Ok(())
 }
 
@@ -571,7 +598,81 @@ mod tests {
         false
     }
 
-    /// A captured `HandshakeInit` passes every handshake check.
+    /// Three recordings are enough to push out the session of a car that has just connected again,
+    /// and four when the relay has restarted.
+    #[tokio::test]
+    async fn recorded_handshakes_never_push_out_the_car_even_after_a_restart() {
+        let dir = crate::test_support::temp_dir("replay");
+        let recorded = [0x41, 0x42, 0x43, 0x44].map(|e| [e; 32]);
+        for (restarts, reconnect) in [[0x51; 32], [0x52; 32]].into_iter().enumerate() {
+            let cfg = RelayConfig::new(SERVER_PRIV).with_data_dir(&dir);
+            let (relay, server_pub) = start_relay(cfg).await;
+            if restarts == 0 {
+                for ephemeral in recorded {
+                    let (mut car, _) = TestCar::connect_with(&relay, server_pub, ephemeral).await;
+                    assert!(is_served(&mut car, ephemeral[0].into()).await);
+                }
+            }
+            let (mut car, _) = TestCar::connect_with(&relay, server_pub, reconnect).await;
+            for ephemeral in recorded {
+                let (init, _) = initiator_start(DEVICE_PRIV, ephemeral, server_pub).unwrap();
+                let mut wire = [0u8; HandshakeInit::WIRE_LEN];
+                init.encode(&mut wire).unwrap();
+                let from = "127.0.0.1:9".parse().unwrap();
+                assert_eq!(accept_handshake(&relay, &wire, from).await, Ok(()));
+            }
+            assert!(is_served(&mut car, 1).await, "after {restarts} restarts");
+            relay.shutdown().await;
+        }
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// The curve operations would refuse the altered copy.
+    #[tokio::test]
+    async fn a_used_handshake_is_dropped_before_the_slow_checks() {
+        let (relay, server_pub) = start_relay(RelayConfig::new(SERVER_PRIV)).await;
+        TestCar::connect_with(&relay, server_pub, [0x33; 32]).await;
+        let from = "127.0.0.1:9".parse().unwrap();
+        for (ephemeral, answer) in [
+            ([0x33; 32], Ok(())),
+            (
+                [0x34; 32],
+                Err("it is forged or made for another relay key"),
+            ),
+        ] {
+            let (init, _) = initiator_start(DEVICE_PRIV, ephemeral, server_pub).unwrap();
+            let mut wire = [0u8; HandshakeInit::WIRE_LEN];
+            init.encode(&mut wire).unwrap();
+            wire[40] ^= 1;
+            assert_eq!(accept_handshake(&relay, &wire, from).await, answer);
+        }
+        relay.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn a_flood_of_handshakes_is_dropped_once_the_queue_is_full() {
+        let (relay, _) = start_relay(RelayConfig::new(SERVER_PRIV)).await;
+        // The task that checks them does not run before this test waits for something.
+        let queue = spawn_handshakes(relay.clone());
+        let forged = || {
+            (
+                "127.0.0.1:9".parse().unwrap(),
+                vec![7; HandshakeInit::WIRE_LEN],
+            )
+        };
+        for _ in 0..HANDSHAKE_QUEUE {
+            queue.try_send(forged()).unwrap();
+        }
+        assert!(matches!(
+            queue.try_send(forged()),
+            Err(TrySendError::Full(_))
+        ));
+        let room = timeout(Duration::from_secs(5), queue.reserve()).await;
+        assert!(room.unwrap().is_ok(), "it takes more once some are checked");
+        relay.shutdown().await;
+    }
+
+    /// A `HandshakeInit` that the relay has not seen passes every check, whoever sends it.
     #[tokio::test]
     async fn a_repeated_handshake_init_does_not_strand_the_car() {
         let (relay, server_pub) = start_relay(RelayConfig::new(SERVER_PRIV)).await;
@@ -606,8 +707,10 @@ mod tests {
         let heard = last_heard().await;
         assert!(heard.is_some());
 
-        let sender = replay_init(&relay, server_pub, [0x32; 32]).await;
-        sender.recv_from(&mut wire).await.unwrap();
+        // Another one that never arrived when the car sent it, so the relay answers it.
+        let sender = replay_init(&relay, server_pub, [0x31; 32]).await;
+        let answer = timeout(Duration::from_secs(5), sender.recv_from(&mut wire)).await;
+        answer.expect("no answer").unwrap();
         assert_eq!(last_heard().await, heard);
 
         // The car pays for its data, so it gets nothing for the replay. A command still finds it.
@@ -656,15 +759,14 @@ mod tests {
     #[tokio::test]
     async fn a_forged_handshake_init_holds_nobody_up() {
         let (relay, _) = start_relay(RelayConfig::new(SERVER_PRIV)).await;
-        let mut forged = [7u8; 1 + HandshakeInit::WIRE_LEN];
-        forged[0] = UDP_FRAME_HANDSHAKE_INIT;
+        let forged = [7u8; HandshakeInit::WIRE_LEN];
 
         // It is refused although nobody can change the state now.
         let reader = relay.state.read().await;
         let from = "127.0.0.1:9".parse().unwrap();
         let refused = timeout(
             Duration::from_secs(2),
-            handle_datagram(&relay, &forged, from),
+            accept_handshake(&relay, &forged, from),
         );
         assert!(refused.await.expect("it waits for the state").is_err());
         drop(reader);
@@ -675,27 +777,24 @@ mod tests {
     async fn a_refused_handshake_says_why() {
         let (relay, server_pub) = start_relay(RelayConfig::new(SERVER_PRIV)).await;
         let from = "127.0.0.1:9".parse().unwrap();
-        let init = |car_key, relay_pub| {
-            let (init, _) = initiator_start(car_key, [0x33; 32], relay_pub).unwrap();
-            let mut wire = [0u8; 1 + HandshakeInit::WIRE_LEN];
-            encode_udp_handshake_init(&init, &mut wire).unwrap();
+        let init = |car_key, ephemeral, relay_pub| {
+            let (init, _) = initiator_start(car_key, [ephemeral; 32], relay_pub).unwrap();
+            let mut wire = [0u8; HandshakeInit::WIRE_LEN];
+            init.encode(&mut wire).unwrap();
             wire
         };
-        let refusal = async |wire: &[u8]| handle_datagram(&relay, wire, from).await.err();
+        let refusal = async |wire: &[u8]| accept_handshake(&relay, wire, from).await.err();
 
-        assert_eq!(refusal(&init(DEVICE_PRIV, server_pub)).await, None);
+        assert_eq!(refusal(&init(DEVICE_PRIV, 1, server_pub)).await, None);
         assert_eq!(
-            refusal(&init([0x55; 32], server_pub)).await,
+            refusal(&init([0x55; 32], 2, server_pub)).await,
             Some("no car is registered with its public key")
         );
         assert_eq!(
-            refusal(&init(DEVICE_PRIV, [0x66; 32])).await,
+            refusal(&init(DEVICE_PRIV, 3, [0x66; 32])).await,
             Some("it is forged or made for another relay key")
         );
-        assert_eq!(
-            refusal(&[UDP_FRAME_HANDSHAKE_INIT; 20]).await,
-            Some("it has the wrong length")
-        );
+        assert_eq!(refusal(&[7; 20]).await, Some("it has the wrong length"));
         relay.shutdown().await;
     }
 

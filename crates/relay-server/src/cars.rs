@@ -225,8 +225,9 @@ impl Cars {
     }
 
     /// The car that proves this public key in a handshake.
-    pub(crate) fn with_key(&mut self, key: &[u8; 32]) -> Option<&mut Car> {
-        self.cars.values_mut().find(|car| car.key == *key)
+    pub(crate) fn with_key(&self, key: &[u8; 32]) -> Option<[u8; 8]> {
+        let mut cars = self.cars.iter();
+        cars.find(|(_, car)| car.key == *key).map(|(&id, _)| id)
     }
 
     pub(crate) fn iter(&self) -> impl Iterator<Item = (&[u8; 8], &Car)> {
