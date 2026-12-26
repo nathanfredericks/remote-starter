@@ -35,6 +35,8 @@ Run from the repository root.
 | Swift package code | `swift test --package-path ios/Packages/RemoteStarterKit` |
 | App, widgets or `ios/project.yml` | `(cd ios && xcodegen generate)`, then `xcodebuild -project ios/RemoteStarter.xcodeproj -scheme RemoteStarter -destination 'generic/platform=iOS Simulator' build` |
 
+If `macq` is installed, `cargo`, `swift` and `xcodebuild` wait in one build queue shared by every project on the machine. Call them by their plain names, treat waiting as normal, and don't start a second copy. For a simulator, use `macq sim use iphone`, which prints the UDID of the shared one. Run the narrowest check in the table while you work, and `scripts/check.sh` once at the end.
+
 `scripts/check.sh` with no argument runs `host`, `firmware`, `image` and `audit`. Its images trust a published test key. Never flash one.
 
 ## Safety rules
