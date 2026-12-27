@@ -27,7 +27,7 @@ struct SigningKeyPage: View {
                 Section {
                     PublicKeyBlock(hex: hex)
                 } header: {
-                    Text(SettingsCopy.publicKey)
+                    Text(SettingsCopy.publicKeyTitle)
                 } footer: {
                     Text(OnboardingCopy.keyNextStep)
                 }

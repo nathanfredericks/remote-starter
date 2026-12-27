@@ -77,7 +77,7 @@ struct DistanceScreen: View {
                     // Each period has sections of its own, which fade. In shared ones, December's row would become December 1's.
                     ForEach([period.interval], id: \.self) { _ in
                         statistics(period)
-                        Section(yearly ? "Monthly distance" : "Daily distance") {
+                        Section(yearly ? "Monthly Distance" : "Daily Distance") {
                             ForEach(period.buckets.reversed().filter { $0.selectable }) { bucket in
                                 breakdown(bucket, scroll: scroll)
                             }
@@ -239,13 +239,11 @@ extension DistanceQuality {
     }
 
     /// For one trip, on its own screen, and for several, in the accuracy sheet.
-    var measurementExplanation: String {
+    var note: String? {
         switch self {
-        case .odometer: "Measured using the vehicle’s odometer."
-        case .estimated: "Estimated from speed and driving time."
-        case .incomplete: "Some readings were missing. Only the recorded distance is included."
-        case .unavailable: "No usable readings. Excluded from totals."
-        case .legacy: "There’s no record of how the distance was measured."
+        case .odometer, .estimated, .legacy: nil
+        case .incomplete: "Some distance is missing."
+        case .unavailable: "Not included in totals."
         }
     }
 }
@@ -261,11 +259,13 @@ private struct DistanceAccuracy: View {
                     if count > 0 {
                         Section {
                             LabeledContent(quality.title, value: count == 1 ? "1 trip" : "\(count) trips")
-                        } footer: { Text(quality.measurementExplanation) }
+                        } footer: {
+                            if let note = quality.note { Text(note) }
+                        }
                     }
                 }
             }
-            .navigationTitle("Distance accuracy")
+            .navigationTitle("Distance Accuracy")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { SheetCloseButton { dismiss() } }
         }

@@ -177,7 +177,7 @@ pub const WALK_AWAY_BODY: &str = "The car is parked and unlocked. Lock it from h
 /// Title of the same reminder when the car can't tell if it is locked, as the app words it.
 pub const LOCK_UNKNOWN_TITLE: &str = "Check your car is locked";
 /// Its body in the relay's push (relay-only wording, see [`WALK_AWAY_TITLE`]).
-pub const LOCK_UNKNOWN_BODY: &str = "The car is parked and can’t tell. Lock it from here.";
+pub const LOCK_UNKNOWN_BODY: &str = "The car is parked. Lock it from here.";
 /// Title of the fill-up push, as the app words it.
 pub const REFUEL_TITLE: &str = "Fill-up detected";
 
@@ -232,7 +232,7 @@ fn fault(code: FaultCode) -> (&'static str, &'static str, NotificationLevel, &'s
         ExpanderBusFault => ("Controller reset", RESET_BODY, Passive, ACTIVITY),
         CanBusFault => (
             "Engine computer silent",
-            "The engine computer didn’t answer after the module woke it.",
+            "The engine computer didn’t respond.",
             Passive,
             ACTIVITY,
         ),
@@ -259,7 +259,7 @@ fn fault(code: FaultCode) -> (&'static str, &'static str, NotificationLevel, &'s
         ),
         StartAbandonedCarAwake => (
             "Start cancelled",
-            "The car was awake, so the start was cancelled. Try again in a minute.",
+            "The car wasn’t ready, so the start was cancelled. Try again in a minute.",
             Active,
             RESTARTABLE,
         ),

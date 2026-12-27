@@ -127,7 +127,7 @@ extension AppDependencies {
         return poster
     }
 
-    /// A tap on a notification's button. For Edit fill-up iOS opens the app, and Home then opens the form.
+    /// A tap on a notification's button. For Edit Fill-Up iOS opens the app, and Home then opens the form.
     private static func handle(_ action: NotificationActionKind, refuelID: UInt64?, appState: AppStateController) async {
         switch action {
         case .lock: await CarRemote.send(.lock, from: .button)

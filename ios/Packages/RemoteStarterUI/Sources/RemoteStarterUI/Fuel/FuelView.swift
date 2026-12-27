@@ -63,7 +63,7 @@ struct FuelView: View {
                 SheetCloseButton { dismiss() }
                 if tab != .zones {
                     ToolbarItem(placement: .topBarLeading) {
-                        Button("Add fill-up", systemImage: "plus") { adding = true }
+                        Button("Add Fill-Up", systemImage: "plus") { adding = true }
                     }
                 }
             }

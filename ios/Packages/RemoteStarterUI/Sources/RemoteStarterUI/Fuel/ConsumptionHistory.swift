@@ -43,8 +43,8 @@ struct ConsumptionHistory: View {
                         LabeledContent("Remote start") { DurationText(seconds: run.duration) }
                     }
                 }
-            } header: { Text("Unknown date") } footer: {
-                Text("These runs have no reliable start time and are excluded from period totals.")
+            } header: { Text("Unknown Date") } footer: {
+                Text("Not included in the totals.")
             }
         }
         if series == .idling && !events.isEmpty {
@@ -59,7 +59,7 @@ struct ConsumptionHistory: View {
                 LabeledContent("Average per start", value: Formatting.currency(totals.average))
             } footer: {
                 if totals.measured < totals.count { Text("\(totals.measured) of \(totals.count) measured") }
-                if totals.priced < totals.count { Text("The average includes only starts with a known cost.") }
+                if totals.priced < totals.count { Text("\(totals.priced) of \(totals.count) priced") }
             }
         }
         Section {
@@ -79,7 +79,7 @@ struct ConsumptionHistory: View {
                 }
             }
         } header: {
-            if series == .idling { Text("Remote starts") } else { Text("Activity") }
+            if series == .idling { Text("Remote Starts") } else { Text("Activity") }
         }
     }
 }

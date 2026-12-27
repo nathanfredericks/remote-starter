@@ -67,7 +67,7 @@ public struct HomeView: View {
         .task { locationAccess?.requestIfNeeded() }
         // DEBUG launch arguments open a sheet straight away, for screenshots.
         .task { if sheet == nil { sheet = HomeSheet(debug: debugLaunch.sheet) } }
-        // Edit fill-up on a notification. It replaces whatever sheet is open.
+        // Edit Fill-Up on a notification. It replaces whatever sheet is open.
         .task(id: appState.fillUpToEdit) {
             guard let refuel = appState.fillUpToEdit else { return }
             appState.fillUpToEdit = nil

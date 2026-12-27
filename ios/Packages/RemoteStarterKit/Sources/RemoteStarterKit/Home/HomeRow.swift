@@ -354,7 +354,7 @@ extension HomePresentation {
             }
             return HomeRow(
                 id: .place, kind: .locationHidden, icon: "location.slash", tint: .neutral,
-                title: HomeText.locationHidden, subtitle: .text(HomeText.shownAgainOnceParked)
+                title: HomeText.locationHidden
             )
         case .unknown:
             let message = LocationCopy.unavailable

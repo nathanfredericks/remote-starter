@@ -14,15 +14,15 @@ extension ActivityCopy {
 
 public enum ServiceCopy {
     public static var title: String { tr("Service") }
-    public static var oilChange: String { tr("Oil change") }
+    public static var oilChange: String { tr("Oil Change") }
     public static var odometer: String { tr("Odometer") }
     public static var lastOilChange: String { tr("Last oil change") }
     public static var interval: String { tr("Interval") }
     public static var untilNextChange: String { tr("Until next change") }
     public static var drivenSinceChange: String { tr("Driven since the last change") }
     public static var unknown: String { tr("Unknown") }
-    public static var logOilChange: String { tr("Log oil change") }
-    public static var neverLogged: Message { Message(tr("No oil change logged"), detail: tr("Log your next oil change and the app counts down to the one after it.")) }
+    public static var logOilChange: String { tr("Log Oil Change") }
+    public static var neverLogged: Message { Message(tr("No oil change logged"), detail: tr("Log an oil change to see when the next one is due.")) }
     public static var odometerUnknownFootnote: String { tr("The car reports its odometer after its next drive.") }
     public static var loading: String { tr("Loading") }
 
@@ -45,7 +45,7 @@ public enum ServiceCopy {
     }
 
     // The form
-    public static var formTitle: String { tr("Log oil change") }
+    public static var formTitle: String { tr("Log Oil Change") }
     public static var cancel: String { tr("Cancel") }
     public static var newInterval: String { tr("New interval") }
     public static func intervalFootnote(current km: Int) -> String {
@@ -69,24 +69,25 @@ public enum SettingsCopy {
     public static var tokenPrompt: String { tr("Required") }
     public static var deviceID: String { tr("Device ID") }
     public static var deviceIDPrompt: String { tr("\(DeviceID.length) hex digits") }
-    public static var testConnection: String { tr("Test connection") }
+    public static var testConnection: String { tr("Test Connection") }
     public static var testing: String { tr("Testing") }
     public static var testNeedsFields: String { tr("Enter the relay address, the token and a full device ID first.") }
 
-    public static var signingKey: String { tr("Signing key") }
+    public static var signingKey: String { tr("Signing Key") }
     public static var publicKey: String { tr("Public key") }
+    public static var publicKeyTitle: String { tr("Public key title") }
     public static var noKeyYet: String { tr("No key yet") }
     public static var copy: String { tr("Copy") }
     public static var copied: String { tr("Copied") }
     public static var share: String { tr("Share") }
-    public static var createKey: String { tr("Create signing key") }
+    public static var createKey: String { tr("Create Signing Key") }
     public static var keyNotSaved: String { tr("Couldn’t save. Try again.") }
-    public static var regenerateKey: String { tr("Regenerate key") }
+    public static var regenerateKey: String { tr("Regenerate Key") }
     public static var regenerateFootnote: String { tr("The car must be updated with the new key.") }
-    public static var signingKeyFootnote: String { tr("The car only obeys commands signed with this key. Its public half is compiled into the firmware.") }
+    public static var signingKeyFootnote: String { tr("Your car only accepts commands signed with this iPhone’s key.") }
     public static var regenerateTitle: String { tr("Regenerate the signing key?") }
     public static var regenerateMessage: String {
-        tr("The firmware has the old public key compiled in. Rebuild and install the firmware with the new key, or the car will refuse every command.")
+        tr("Your car will refuse every command until you rebuild and install its firmware with the new key.")
     }
 
     public static var notifications: String { tr("Notifications") }
@@ -99,19 +100,18 @@ public enum SettingsCopy {
         }
     }
     public static var notificationsDeniedFootnote: String { tr("Turn notifications on in Settings to hear when the engine stops on its own or the battery runs low.") }
-    public static var allowNotifications: String { tr("Allow notifications") }
+    public static var allowNotifications: String { tr("Allow Notifications") }
     public static var openSettings: String { tr("Open Settings") }
 
     public static var firmware: String { tr("Firmware") }
     public static var about: String { tr("About") }
     public static var version: String { tr("Version") }
     public static var build: String { tr("Build") }
-    public static var aboutFootnote: String { tr("Remote Starter talks to your own relay and your own car. Nothing goes through anyone else’s servers.") }
 
-    public static var resetApp: String { tr("Reset app") }
+    public static var resetApp: String { tr("Reset App") }
     public static var resetTitle: String { tr("Reset the app?") }
     public static var resetMessage: String {
-        tr("This removes the relay address, token, device ID, trips, fill-ups and activity log from this iPhone. The signing key stays, so your car still accepts this iPhone. Your car and your relay aren’t changed. You’ll go back to setup.")
+        tr("This removes your settings, trips, fill-ups and activity from this iPhone. Your signing key is kept, and your car and relay aren’t changed. You’ll go back to setup.")
     }
 }
 
@@ -141,16 +141,16 @@ extension ConnectionTestState {
 extension FirmwareCopy {
     public static var title: String { tr("Firmware") }
     public static var currentVersion: String { tr("Current version") }
-    public static var installFromFile: String { tr("Install from file") }
-    public static var chooseFile: String { tr("Choose firmware file") }
-    public static var chooseAnotherFile: String { tr("Choose another file") }
+    public static var installFromFile: String { tr("Install from File") }
+    public static var chooseFile: String { tr("Choose Firmware File") }
+    public static var chooseAnotherFile: String { tr("Choose Another File") }
     public static var chooseAFile: String { tr("Choose a signed firmware file to install.") }
     public static var fileFootnote: String { tr("Choose a signed .bin file and its manifest together.") }
     public static var version: String { tr("Version") }
     public static var size: String { tr("Size") }
     public static var sha256: String { tr("SHA-256") }
     public static var install: String { tr("Install") }
-    public static var cancelUpdate: String { tr("Cancel update") }
+    public static var cancelUpdate: String { tr("Cancel Update") }
     public static var installCancelled: String { tr("The update was cancelled.") }
     public static var fileTooLarge: String { tr("This file is too large to be a firmware image.") }
     public static var notAFirmwareFile: String { tr("This doesn’t look like a firmware file.") }
@@ -165,7 +165,7 @@ extension FirmwareCopy {
     /// How long the car keeps the Bluetooth window open, for the footnote.
     private static var bleMinutes: Int { Int(BleUpdateWindow.duration / 60) }
     public static var bleFootnote: String {
-        tr("The car listens for \(Formatting.minutes(bleMinutes)). Open the update on a Mac while it listens. This iPhone can’t install over Bluetooth.")
+        tr("You have \(Formatting.minutes(bleMinutes)) to start the update on your Mac.")
     }
     public static var bleWindowOpen: String { tr("Bluetooth window open") }
     /// For example "Bluetooth window open for 4 min 4 s". Spoken when the window opens.
@@ -191,7 +191,7 @@ public enum OnboardingCopy {
     public static var featureLock: SymbolLabel { SymbolLabel(tr("Lock, unlock and open the trunk"), symbolName: "lock") }
     public static var featureFind: SymbolLabel { SymbolLabel(tr("See where it’s parked and press Panic"), symbolName: "mappin.and.ellipse") }
     public static var welcomeFootnote: String { tr("You’ll need your relay address, its token and your car’s device ID.") }
-    public static var getStarted: String { tr("Get started") }
+    public static var getStarted: String { tr("Get Started") }
     public static var `continue`: String { tr("Continue") }
 
     public static var relayIntro: String { tr("Enter the address and token of the relay you set up for your car.") }
@@ -202,23 +202,21 @@ public enum OnboardingCopy {
     public static var lookingForCar: String { tr("Looking for your car") }
     public static var foundCar: String { tr("Found your car") }
 
-    public static var keyIntro: String {
-        tr("Commands are signed with a key made on this iPhone. The car only obeys the matching public key, so it has to be compiled into the firmware.")
-    }
+    public static var keyIntro: String { SettingsCopy.signingKeyFootnote }
     public static var keyNextStep: String { tr("Add this key to your firmware build, then rebuild and install it. You can show it again in Settings.") }
     public static var qrLabel: String { tr("QR code of your public key") }
 
     public static var notificationsIntro: String {
         tr("Remote Starter can tell you when the engine stops on its own or the battery runs low.")
     }
-    public static var notNow: String { tr("Not now") }
+    public static var notNow: String { tr("Not Now") }
     public static var notificationsOn: Message { Message(tr("Notifications are on")) }
     public static var notificationsOff: Message { Message(tr("Notifications are off"), detail: tr("You can turn them on later in Settings.")) }
 
     // The car refuses commands until its firmware has this phone's key, so the last page never says the app is ready.
     public static var doneTitle: String { tr("This iPhone is set up") }
     public static var doneSubtitle: String { tr("Your car will accept commands once its firmware has your key. You can show the key again in Settings.") }
-    public static var finishSetup: String { tr("Finish setup") }
+    public static var finishSetup: String { tr("Finish Setup") }
     public static func stepPosition(_ title: String, step: OnboardingStep) -> String {
         tr("\(title), step \(step.rawValue) of \(OnboardingStep.allCases.count)")
     }
@@ -226,9 +224,9 @@ public enum OnboardingCopy {
     public static func title(for step: OnboardingStep) -> String {
         switch step {
         case .welcome: tr("Welcome")
-        case .relay: tr("Your relay")
-        case .device: tr("Your car")
-        case .signingKey: tr("Signing key")
+        case .relay: tr("Your Relay")
+        case .device: tr("Your car title")
+        case .signingKey: tr("Signing Key")
         case .notifications: tr("Notifications")
         case .done: tr("Done")
         }
@@ -249,18 +247,18 @@ public enum SheetsCopy {
             ServiceCopy.neverLogged.title, ServiceCopy.neverLogged.detail ?? "",
             SettingsCopy.connection, SettingsCopy.relayAddress, SettingsCopy.relayAddressPrompt, SettingsCopy.token, SettingsCopy.tokenPrompt,
             SettingsCopy.deviceID, SettingsCopy.deviceIDPrompt, SettingsCopy.testConnection, SettingsCopy.testing, SettingsCopy.signingKey,
-            SettingsCopy.publicKey, SettingsCopy.noKeyYet, SettingsCopy.copy, SettingsCopy.copied, SettingsCopy.share, SettingsCopy.createKey, SettingsCopy.keyNotSaved,
+            SettingsCopy.publicKey, SettingsCopy.publicKeyTitle, SettingsCopy.noKeyYet, SettingsCopy.copy, SettingsCopy.copied, SettingsCopy.share, SettingsCopy.createKey, SettingsCopy.keyNotSaved,
             SettingsCopy.regenerateKey, SettingsCopy.regenerateFootnote, SettingsCopy.testNeedsFields, SettingsCopy.signingKeyFootnote, SettingsCopy.regenerateTitle, SettingsCopy.regenerateMessage,
             SettingsCopy.notifications, SettingsCopy.notificationsStatus, SettingsCopy.notificationsDeniedFootnote,
             SettingsCopy.allowNotifications, SettingsCopy.openSettings, SettingsCopy.firmware, SettingsCopy.about, SettingsCopy.version,
-            SettingsCopy.fuelPriceUnit, SettingsCopy.fuelPriceFieldLabel("Price"), SettingsCopy.fuelPriceSpokenUnit, SettingsCopy.build, SettingsCopy.aboutFootnote, SettingsCopy.resetApp, SettingsCopy.resetTitle, SettingsCopy.resetMessage,
+            SettingsCopy.fuelPriceUnit, SettingsCopy.fuelPriceFieldLabel("Price"), SettingsCopy.fuelPriceSpokenUnit, SettingsCopy.build, SettingsCopy.resetApp, SettingsCopy.resetTitle, SettingsCopy.resetMessage,
             OnboardingCopy.appName, OnboardingCopy.welcomeSubtitle, OnboardingCopy.featureStart.title, OnboardingCopy.featureLock.title,
             OnboardingCopy.featureFind.title, OnboardingCopy.welcomeFootnote, OnboardingCopy.getStarted, OnboardingCopy.continue,
             OnboardingCopy.relayIntro, OnboardingCopy.checkingRelay, OnboardingCopy.deviceIntro, OnboardingCopy.digitsEntered(7),
             OnboardingCopy.notHex, OnboardingCopy.lookingForCar, OnboardingCopy.foundCar, OnboardingCopy.keyIntro,
             OnboardingCopy.keyNextStep, OnboardingCopy.qrLabel, OnboardingCopy.notificationsIntro, OnboardingCopy.notNow,
             OnboardingCopy.notificationsOn.title, OnboardingCopy.notificationsOff.title, OnboardingCopy.notificationsOff.detail ?? "",
-            OnboardingCopy.doneTitle, OnboardingCopy.doneSubtitle, OnboardingCopy.finishSetup, OnboardingCopy.stepPosition("Your relay", step: .relay),
+            OnboardingCopy.doneTitle, OnboardingCopy.doneSubtitle, OnboardingCopy.finishSetup, OnboardingCopy.stepPosition("Your Relay", step: .relay),
         ]
         out += NotificationAuthorization.allCases.map(SettingsCopy.notificationStatus)
         out += OnboardingStep.allCases.map(OnboardingCopy.title(for:))

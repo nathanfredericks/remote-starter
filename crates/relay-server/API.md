@@ -166,7 +166,7 @@ Relay-composed pushes (collapse id `rstart.<device id>.climate`, `.walkAwayUnloc
 | type | category | when |
 |---|---|---|
 | `ClimateReminder` | `rstart.category.climateReminder` | parked at home, forecast beyond the thresholds; title "It's cold out", "It's hot out" or "It's mild out"; `data` adds `need` (`heat`, `cool` or `none`) and `forecast_c` (tomorrow's low for heat, high for cool, else null) |
-| `WalkAwayUnlocked` | `rstart.category.walkAwayUnlocked` | parked, unlocked, doors closed after `unlocked_reminder_min` (app offers Lock); "Your car is unlocked", "The car is parked and unlocked. Lock it from here." When the lock state is `Unknown`: "Check your car is locked", "The car is parked and can’t tell. Lock it from here." |
+| `WalkAwayUnlocked` | `rstart.category.walkAwayUnlocked` | parked, unlocked, doors closed after `unlocked_reminder_min` (app offers Lock); "Your car is unlocked", "The car is parked and unlocked. Lock it from here." When the lock state is `Unknown`: "Check your car is locked", "The car is parked. Lock it from here." |
 | `RefuelDetected` | `rstart.category.refuelDetected` | fill-up detected; "Fill-up detected", body like "About 31.4 L for $48.54." (no price: "About 31.4 L.") |
 
 ### Lock Screen and background pushes

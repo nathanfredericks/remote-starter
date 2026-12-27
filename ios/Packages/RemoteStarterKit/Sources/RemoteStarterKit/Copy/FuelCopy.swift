@@ -111,16 +111,6 @@ extension FuelMethod {
         case .unknown: tr("Unknown")
         }
     }
-
-    /// What the method means, shown under the facts when the fuel wasn't measured.
-    public var explanation: String? {
-        switch self {
-        case .maf: nil
-        case .levelDelta: tr("Estimated from the change in the fuel gauge, which is only roughly accurate on a short trip.")
-        case .estimate: tr("Estimated from the distance and a typical fuel use, because the car couldn’t measure it.")
-        case .unknown: tr("The car couldn’t tell how much fuel this trip used.")
-        }
-    }
 }
 
 public enum TripsCopy {
@@ -154,10 +144,7 @@ public enum TripsCopy {
     static var sampleStrings: [String] {
         var out = [title, emptyTitle, emptyDetail, unknownPlace, distance, duration, fuelUsed, fuelEconomy, priceZone, price, cost, fuelMethod, maxSpeed, startLabel, endLabel, loadFailed, retry, openInMapsUnavailable,
                    rowLabel(from: "A", to: "B", time: "8:15 AM", distance: "12.4 km", cost: "$3.20"), routeLabel(from: "A", to: "B", distance: "12.4 km"), Formatting.centsPerLitreSpoken(154.6), Formatting.currencyCompact(40)]
-        for method in FuelMethod.allCases {
-            out.append(method.title)
-            if let explanation = method.explanation { out.append(explanation) }
-        }
+        out += FuelMethod.allCases.map(\.title)
         for zone in PriceZone.allCases { out.append(zone.displayName) }
         out.append(contentsOf: [Formatting.centsPerLitre(154.6), Formatting.litres(38.2), Formatting.litresPer100Km(7.2), Formatting.distanceKm(12.4), Formatting.distance(km: 12.4, quality: .incomplete), Formatting.distance(km: 12.4, quality: .estimated), Formatting.distance(km: 0, quality: .unavailable), Formatting.duration(4320), Formatting.duration(3600), Formatting.duration(45), Formatting.minutes(15), Formatting.metres(150)])
         out.append(contentsOf: [TripGrouping.dayTitle(Date(timeIntervalSinceReferenceDate: 0), now: Date(timeIntervalSinceReferenceDate: 0))])
@@ -170,16 +157,16 @@ public enum FuelCopy {
     public static var title: String { tr("Fuel") }
     /// A week on the Fuel chart, for example "Week of Nov 8".
     public static func week(of start: String) -> String { tr("Week of \(start)") }
-    public static var fillUps: String { tr("Fill-ups") }
+    public static var fillUps: String { tr("Fill-ups title") }
     public static var estimated: String { tr("Estimated") }
     public static var noFillUps: String { tr("No fill-ups yet") }
-    public static var noFillUpsDetail: String { tr("The app notices when you fill the tank and lists it here.") }
+    public static var noFillUpsDetail: String { tr("Fill-ups show up here after you fill the tank.") }
     public static var edit: String { tr("Edit") }
     public static var litres: String { tr("Litres") }
     public static var amountPaid: String { tr("Total paid") }
     public static var save: String { tr("Save") }
     public static var cancel: String { tr("Cancel") }
-    public static var useEstimate: String { tr("Go back to the estimate") }
+    public static var useEstimate: String { tr("Go Back to the Estimate") }
     public static var litresInvalid: String { tr("Enter litres above 0, up to \(Formatting.litres(RefuelEditDraft.maxLitres)).") }
     public static var amountInvalid: String { tr("Enter a total above $0, up to \(Formatting.currency(Decimal(RefuelEditDraft.maxTotal))).") }
     /// The relay refuses a new fill-up every time when it matches one that was already corrected.
@@ -190,7 +177,7 @@ public enum FuelCopy {
     }
     /// A new fill-up can't be changed until it is confirmed, so this also says when it can.
     public static var saveUnconfirmed: String { tr("Couldn’t confirm the save. Save again to make sure. It won’t be saved twice, and you can correct it afterwards.") }
-    /// For an existing fill-up. It follows both Save and Go back to the estimate, so it names neither.
+    /// For an existing fill-up. It follows both Save and Go Back to the Estimate, so it names neither.
     public static var changeUnconfirmed: String { tr("Couldn’t confirm the change. Try again.") }
     public static var deleteFailed: String { tr("Couldn’t delete the fill-up") }
     public static var deleteUnconfirmed: String { tr("Couldn’t confirm the delete") }
@@ -230,9 +217,7 @@ public enum FuelCopy {
 public enum RunCopy {
     public static var section: String { tr("Run") }
     public static var runTime: String { tr("Run time") }
-    public static var footnote: String {
-        tr("Applies to your next start. Even with +5 min, a run never lasts more than \(Formatting.minutes(RunSettings.minutesRange.upperBound)).")
-    }
+    public static var footnote: String { tr("Applies to your next start.") }
 
     #if DEBUG
     static var sampleStrings: [String] { [section, runTime, footnote] }
@@ -240,7 +225,7 @@ public enum RunCopy {
 }
 
 public enum ClimateCopy {
-    public static var section: String { tr("Climate reminder") }
+    public static var section: String { tr("Climate Reminder") }
     public static var toggle: String { tr("Remind me to heat or cool the car") }
     public static var heatBelow: String { tr("Heat below") }
     public static var acAbove: String { tr("A/C above") }
@@ -249,7 +234,7 @@ public enum ClimateCopy {
     public static var homeNotSet: String { tr("Not set") }
     public static var homeSet: String { tr("Set") }
     public static var radius: String { tr("Radius") }
-    public static var useCarSpot: String { tr("Use the car’s current spot") }
+    public static var useCarSpot: String { tr("Use the Car’s Current Spot") }
     public static var done: String { tr("Done") }
     public static var homeFootnote: String { tr("The reminder is sent when you are inside this circle.") }
     public static var setHomeFootnote: String { tr("Tap the map to set your home.") }
@@ -266,12 +251,8 @@ public enum ClimateCopy {
 }
 
 public enum FuelPriceCopy {
-    public static var section: String { tr("Fuel price") }
+    public static var section: String { tr("Fuel Price") }
     public static var manual: String { tr("Price outside Nova Scotia") }
-    public static var manualFootnote: String {
-        let range = ManualFuelPrice.range
-        return tr("In cents per litre, from \(Int(range.lowerBound)) to \(Int(range.upperBound)). Used for trips outside Nova Scotia, where the regulator doesn’t publish a price. Without one, those trips show no cost.")
-    }
     public static var notSet: String { tr("None") }
     /// The date keeps together when the line breaks.
     public static func effective(_ date: Date) -> String {
@@ -283,7 +264,7 @@ public enum FuelPriceCopy {
 
     #if DEBUG
     static var sampleStrings: [String] {
-        [section, manual, manualFootnote, notSet, effective(Date(timeIntervalSinceReferenceDate: 0)), noPrices, relayHasNoPrices]
+        [section, manual, notSet, effective(Date(timeIntervalSinceReferenceDate: 0)), noPrices, relayHasNoPrices]
     }
     #endif
 }
@@ -298,11 +279,11 @@ public enum ReminderCopy {
         case .lock: tr("Lock it")
         }
     }
-    public static var autoLockFootnote: String { tr("With Lock it, the car locks once you’re about 100 m away, if the engine is off and the doors and trunk aren’t known to be open. It does that too when the car can’t tell if it’s locked. If notifications are on, you’re told when it locks, when something is open, or when the car doesn’t answer.") }
-    public static var walkAwayFootnote: String { tr("Needs location access set to Always, so the app can tell when you leave the car.") }
+    public static var autoLockFootnote: String { tr("Lock it locks the car when you’re about 100 m away, unless the engine is on or a door or the trunk is open.") }
+    public static var walkAwayFootnote: String { tr("Requires location access set to Always.") }
     public static var stillUnlocked: String { tr("Still unlocked after parking") }
     public static var off: String { tr("Off") }
-    public static var alwaysLocationNeeded: String { tr("Set location to Always in Settings") }
+    public static var alwaysLocationNeeded: String { tr("Set Location to Always in Settings") }
 
     #if DEBUG
     static var sampleStrings: [String] {
@@ -376,6 +357,7 @@ public enum ZonesCopy {
     public static var mapLabel: String { tr("Price zone map") }
     public static var fillUpsMapLabel: String { tr("Fill-up map") }
     public static var fillUpDetails: String { tr("Fill-up") }
+    public static var fillUpTitle: String { tr("Fill-up title") }
     public static var priceNotLoaded: String { tr("No price for this zone yet.") }
     public static var lowestPrice: String { tr("Lowest price") }
     public static func zoneLine(_ zone: Int) -> String { tr("Zone \(zone)") }
@@ -389,7 +371,7 @@ public enum ZonesCopy {
     #if DEBUG
     static var sampleStrings: [String] {
         [costs, zones, list, map, station, date, litresLabel, perLitre, openInMaps, selectZone, mapLabel,
-         fillUpsMapLabel, fillUpDetails, priceNotLoaded, lowestPrice, zoneLine(1), zoneButton(1, cents: 150), zoneButton(1, cents: nil), fillUpMapStation("Irving")]
+         fillUpsMapLabel, fillUpDetails, fillUpTitle, priceNotLoaded, lowestPrice, zoneLine(1), zoneButton(1, cents: 150), zoneButton(1, cents: nil), fillUpMapStation("Irving")]
     }
     #endif
 }

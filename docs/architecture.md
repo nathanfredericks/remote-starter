@@ -374,7 +374,7 @@ Record both buses and meter every wire first. Assume no ID, byte, colour or volt
 
 **What you see**
 
-- Every takeover reports "The brake was pressed", and an aborted run reads "Handoff failed".
+- Every takeover reports "The brake was pressed", and an aborted run reads "Interrupted".
 - Reduced mode and an unreadable store both show as a repair-needed refusal. BLE refusal reasons are coarse.
 - The unlocked reminder is checked once per park. The low battery flag is set only in the warning tier, not in lockout.
 - `FIRMWARE_VERSION` is typed by hand. There is no update progress, the upload ignores the device ID, and the app counts the BLE window itself.

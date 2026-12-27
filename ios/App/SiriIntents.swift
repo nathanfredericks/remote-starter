@@ -34,7 +34,7 @@ struct LockCarIntent: AppIntent {
 
 struct UnlockCarIntent: AppIntent {
     static let title: LocalizedStringResource = "Unlock car"
-    static let description = IntentDescription("Unlocks all the car’s doors, after asking if you’re sure.")
+    static let description = IntentDescription("Unlocks all the car’s doors.")
     static let supportedModes: IntentModes = .background
     static let authenticationPolicy = IntentAuthenticationPolicy.requiresAuthentication
 
@@ -52,7 +52,7 @@ struct UnlockCarIntent: AppIntent {
 /// A `LiveActivityIntent`, so the run can go on the Lock Screen while the app is closed.
 struct StartCarIntent: LiveActivityIntent {
     static let title: LocalizedStringResource = "Start car"
-    static let description = IntentDescription("Starts the engine for a number of minutes, after asking if you’re sure.")
+    static let description = IntentDescription("Starts the engine for a set time.")
     static let supportedModes: IntentModes = .background
     static let authenticationPolicy = IntentAuthenticationPolicy.requiresAuthentication
 
@@ -88,7 +88,7 @@ struct StopCarIntent: AppIntent {
 
 struct AddTimeIntent: AppIntent {
     static let title: LocalizedStringResource = "Add time"
-    static let description = IntentDescription("Adds 5 minutes to a remote start, up to 30 minutes in all.")
+    static let description = IntentDescription("Adds 5 minutes to a remote start.")
     static let supportedModes: IntentModes = .background
     static let authenticationPolicy = IntentAuthenticationPolicy.alwaysAllowed
 

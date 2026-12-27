@@ -138,10 +138,7 @@ struct AppSettingsSections: View {
         } header: {
             Text(FuelPriceCopy.section).id("fuel")
         } footer: {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(FuelPriceCopy.manualFootnote)
-                if let date = store.fuel.prices.first?.effectiveDate { Text(FuelPriceCopy.effective(date)) }
-            }
+            if let date = store.fuel.prices.first?.effectiveDate { Text(FuelPriceCopy.effective(date)) }
         }
         .task { if store.fuel.prices.isEmpty { await store.fuel.load() } }
     }

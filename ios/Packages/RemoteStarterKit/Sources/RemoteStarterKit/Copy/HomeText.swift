@@ -91,7 +91,6 @@ public enum HomeText {
     public static func runSetFor(minutes: Int) -> Message { Message(tr("Run set for \(Formatting.duration(minutes: minutes, width: .wide))")) }
     public static var atTheRunLimit: Message { Message(tr("At the \(RunSettings.minutesRange.upperBound) minute limit")) }
     public static var locationHidden: Message { Message(tr("Location hidden")) }
-    public static var shownAgainOnceParked: Message { Message(tr("Shown again once parked")) }
 
     public static func lastHeard(_ date: Date, now: Date) -> Message { Message(tr("Last heard \(Formatting.shortElapsed(since: date, now: now)) ago")) }
     public static func showingDataFrom(_ date: Date) -> Message {
@@ -146,7 +145,7 @@ public enum HomeText {
          mayNotHaveReceivedIt, panicNotConfirmed, panicNotConfirmedDetail, couldntConfirmItsYou, tryAgain, dismiss, refresh, retry, checkingTheConnection, openSettings,
          runTime, runSetFor(minutes: 15), atTheRunLimit, locationHidden,
          batteryTooLowToStartTitle, needsRepairTitle, needsRepairDetail, voltsNeeded(12.4), fuelTooLowToStartTitle, carIsAsleep, sleepingToSaveBattery, engineDidntStart,
-         shownAgainOnceParked, lastHeard(date, now: date.addingTimeInterval(360)), showingDataFrom(date), notCheckedInYet,
+         lastHeard(date, now: date.addingTimeInterval(360)), showingDataFrom(date), notCheckedInYet,
          parkedTitle, left("128 Maple Avenue"), leftItsSpot].forEach(add)
         for kind in [VehicleCommand.Kind.lock, .unlock, .panicPress, .trunkRelease, .extendRun] {
             add(inFlightTitle(kind))

@@ -117,7 +117,7 @@ public enum HomeCopy {
         switch kind {
         case .start: [kind.title, tr("Start engine")]
         case .stop: [kind.title, tr("Stop engine")]
-        case .lock: [kind.title, tr("Lock car")]
+        case .lock: [kind.title, tr("Lock Car")]
         case .unlock: [kind.title, tr("Unlock car")]
         case .trunkRelease: [kind.title, tr("Open trunk")]
         case .panicPress: [kind.title, tr("Find my car")]

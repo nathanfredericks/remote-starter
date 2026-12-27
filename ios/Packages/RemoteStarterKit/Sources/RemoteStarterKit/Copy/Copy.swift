@@ -44,7 +44,7 @@ extension RefusalReason {
         case .notRunning:
             Message(tr("The car isn’t running a remote start."))
         case .carAwake:
-            Message(tr("The car is awake. Try again in a minute."))
+            Message(tr("The car isn’t ready. Try again in a minute."))
         case .faultLatched:
             Message(tr("The car found a fault. Start stays off until it is repaired."))
         case .fuelUnknown:
@@ -75,7 +75,7 @@ extension FaultCode {
         case .startStuck, .startSenseFault, .failSafeSelfTestFailed, .brakeSenseFault:
             Message(tr("The car found a hardware fault. Start stays off until it is repaired."))
         case .engineStillRunning: Message(tr("The engine is still running. Unplug the OBD connector, then pull F1."))
-        case .startAbandonedCarAwake: Message(tr("The car was awake, so the start was cancelled. Try again in a minute."))
+        case .startAbandonedCarAwake: Message(tr("The car wasn’t ready, so the start was cancelled. Try again in a minute."))
         case .unknown: Message(tr("Update the app to see what it was."))
         }
     }
@@ -348,7 +348,7 @@ extension RelayError {
 
 public enum LocationCopy {
     public static var lastKnownLocation: String { tr("Last known location") }
-    public static var unavailable: Message { Message(tr("Location not available yet"), detail: tr("The car reports it after its next drive.")) }
+    public static var unavailable: Message { Message(tr("Location not available yet"), detail: tr("It appears after your next drive.")) }
     public static var directions: String { tr("Directions") }
 }
 
@@ -430,7 +430,7 @@ extension RunEndReason {
         // Any fault while cranking ends here, so the line can't name one.
         case .failedToStart: tr("Open the app to see why.")
         case .stalled: tr("The engine turned off on its own.")
-        case .drivingWithKey: tr("The Run ended.")
+        case .drivingWithKey: tr("The run ended.")
         }
     }
 }

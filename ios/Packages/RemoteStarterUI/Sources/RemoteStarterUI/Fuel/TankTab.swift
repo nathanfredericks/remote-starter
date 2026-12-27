@@ -41,12 +41,12 @@ struct TankTab: View {
                         LabeledContent("Estimated range") { Text(Formatting.kilometres(range)).rollingDigits(range) }
                     }
                 } header: {
-                    Text("In your tank")
+                    Text("In Your Tank")
                 } footer: {
                     switch tank.confidence {
-                    case .initial: Text("Starting level and price are based on the first gauge reading and local gas price.")
+                    case .initial: Text("Starting level and price are estimates.")
                     case .uncertain, .unknown: Text("The tank balance could not be verified. Check recent fill-ups for missing purchases.")
-                    case .estimated: Text("Average paid uses the estimated mix of fuel remaining after each fill-up.")
+                    case .estimated: EmptyView()
                     }
                 }
                 if failed { FuelRetry() }
@@ -69,7 +69,7 @@ struct TankTab: View {
                 .animation(.sheet(reduceMotion: reduceMotion), value: run.fuelUsedL == nil)
             }
             if store.fuel.hasLoaded {
-                Section("This month") {
+                Section("This Month") {
                     monthly("Fuel purchased", .fillUps)
                     monthly("Driving", .drivingCost)
                     monthly("Remote starts", .idling)
@@ -77,11 +77,11 @@ struct TankTab: View {
                 }
             }
             if !history.isEmpty {
-                Section("Recent activity") {
+                Section("Recent Activity") {
                     ForEach(history.prefix(5)) { entry in
                         TankEvent(entry: entry, showBalance: false, onFillUpDeleted: onFillUpDeleted)
                     }
-                    NavigationLink("Tank history") { historyList }
+                    NavigationLink("Tank History") { historyList }
                 }
             }
         }
@@ -137,7 +137,7 @@ struct TankTab: View {
     private var historyList: some View {
         List {
             if let tank = store.fuel.inventory {
-                Section("Current balance") {
+                Section("Current Balance") {
                     LabeledContent("Fuel", value: tank.litres.map(Formatting.litres) ?? String(localized: "Unknown"))
                     LabeledContent("Purchase value", value: tank.valueCAD.map { Formatting.currency($0) } ?? String(localized: "Unknown"))
                 }
@@ -146,11 +146,9 @@ struct TankTab: View {
                 if store.fuel.historyLoadFailed { FuelRetry() }
                 ForEach(history) { entry in TankEvent(entry: entry, showBalance: true, onFillUpDeleted: onFillUpDeleted) }
                 if history.isEmpty { Text("No tank history available") }
-            } footer: {
-                Text("Gauge adjustments reconcile fuel levels. They are excluded from purchases and consumption.")
             }
         }
-        .navigationTitle("Tank history")
+        .navigationTitle("Tank History")
         .refreshable { await store.fuel.load() }
         .animation(.sheetFade, value: store.fuel.historyLoadFailed)
         // A deleted fill-up leaves with its gauge adjustment.

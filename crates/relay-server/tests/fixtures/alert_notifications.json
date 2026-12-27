@@ -73,7 +73,7 @@
         "start_lockout": false
       },
       "title": "Engine computer silent",
-      "body": "The engine computer didn’t answer after the module woke it.",
+      "body": "The engine computer didn’t respond.",
       "level": "passive",
       "category": "rstart.category.activity",
       "identifier": "rstart.a1b2c3d4e5f60718.fault.canBusFault"
@@ -208,7 +208,7 @@
         "start_lockout": false
       },
       "title": "Start cancelled",
-      "body": "The car was awake, so the start was cancelled. Try again in a minute.",
+      "body": "The car wasn’t ready, so the start was cancelled. Try again in a minute.",
       "level": "active",
       "category": "rstart.category.restartable",
       "identifier": "rstart.a1b2c3d4e5f60718.fault.startAbandonedCarAwake"
@@ -386,7 +386,7 @@
       "level": "active",
       "title": "Check your car is locked",
       "app_body": "You walked away from it.",
-      "relay_body": "The car is parked and can’t tell. Lock it from here."
+      "relay_body": "The car is parked. Lock it from here."
     },
     "climate_reminder": {
       "identifier": "rstart.a1b2c3d4e5f60718.climate",

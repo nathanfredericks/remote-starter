@@ -44,7 +44,7 @@ struct DistanceSection: View {
                 } else {
                     WarningFootnote(text: store.connection.loadFailureAdvice).font(.footnote)
                 }
-                Button("Retry distance history") { Task { await store.distance.load() } }
+                Button("Retry Distance History") { Task { await store.distance.load() } }
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in now = .now }
@@ -105,7 +105,7 @@ struct DistanceDay: View {
             } else if trips.count < bucket.samples.count {
                 // The relay can also answer without some of the trips. The connection is fine then.
                 if loadFailed { WarningFootnote(text: store.connection.loadFailureAdvice).font(.footnote) }
-                Button("Retry trip details") { retry += 1 }
+                Button("Retry Trip Details") { retry += 1 }
             }
         }
         .task(id: Request(samples: bucket.samples, updated: store.distance.updatedAt, retry: retry)) {

@@ -173,15 +173,36 @@ struct SlideTrack: View {
         // At accessibility sizes the label wraps to two lines instead of shrinking.
         // It is hidden while a command runs, so it never says "Starting" or "Stopping".
         // A change of words is a plain fade in place. A new identity here would replace the glass and the knob as well.
+        words
+            .foregroundStyle(isUnavailable ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.secondary))
+            .overlay {
+                if isReady && !reduceMotion { words.foregroundStyle(.primary).mask { shimmer } }
+            }
+            .animation(dimAnimation, value: isUnavailable)
+    }
+
+    private var words: some View {
         Text(track.label.title)
             .font(.title3)
-            .foregroundStyle(isUnavailable ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.secondary))
             .lineLimit(isLargeText ? nil : 1)
             .fixedSize(horizontal: false, vertical: isLargeText)
             .minimumScaleFactor(isLargeText ? 1 : 0.7)
             .multilineTextAlignment(isLargeText ? .leading : .center)
             .contentTransition(.opacity)
-            .animation(dimAnimation, value: isUnavailable)
+    }
+
+    /// The band of light that sweeps along the words the way the knob slides, like slide to power off.
+    private var shimmer: some View {
+        let band = 0.5
+        return Color.clear.keyframeAnimator(initialValue: 0.0, repeating: true) { _, end in
+            LinearGradient(
+                colors: [.clear, .black, .clear],
+                startPoint: UnitPoint(x: end - band, y: 0.5), endPoint: UnitPoint(x: end, y: 0.5)
+            )
+        } keyframes: { _ in
+            LinearKeyframe(1 + band, duration: 2)
+            LinearKeyframe(1 + band, duration: 0.8)
+        }
     }
 
     // MARK: Knob

@@ -22,7 +22,6 @@ public struct DistanceBucket: Identifiable, Sendable {
         if incomplete { return tr("Some distance is missing") }
         let estimates = samples.filter { $0.quality == .estimated }.count
         if estimates > 0 { return estimates == 1 ? tr("Includes 1 estimated trip") : tr("Includes \(estimates) estimated trips") }
-        if samples.contains(where: { $0.quality == .legacy }) { return tr("Includes older trips without accuracy data") }
         return nil
     }
     /// The kilometres without a unit, as shown and as spoken.

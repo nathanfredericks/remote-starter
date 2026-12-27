@@ -210,7 +210,7 @@ struct AlertNotificationFixtureTests {
 struct RepeatNotificationTests {
     private let start = Date(timeIntervalSince1970: 1_800_000_000)
 
-    private func stamp(_ id: String, _ title: String = "Engine computer silent", _ body: String = "The engine computer didn’t answer after the module woke it.",
+    private func stamp(_ id: String, _ title: String = "Engine computer silent", _ body: String = "The engine computer didn’t respond.",
                        after seconds: TimeInterval) -> NotificationStamp {
         NotificationStamp(identifier: id, title: title, body: body, date: start.addingTimeInterval(seconds))
     }

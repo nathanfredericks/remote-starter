@@ -185,8 +185,8 @@ struct TripDetailView: View {
             }
             Section {
                 LabeledContent(TripsCopy.distance, value: trip.distanceText)
-                if let quality = trip.distanceQuality {
-                    Label(quality.measurementExplanation, systemImage: "info.circle")
+                if let note = trip.distanceQuality?.note {
+                    Label(note, systemImage: "info.circle")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
                 LabeledContent(TripsCopy.duration) { DurationText(seconds: trip.duration) }
@@ -206,10 +206,6 @@ struct TripDetailView: View {
                 }
                 LabeledContent(TripsCopy.cost, value: Formatting.currency(trip.costCAD))
                 LabeledContent(TripsCopy.fuelMethod, value: trip.fuelMethod.title)
-            } footer: {
-                if let explanation = trip.fuelMethod.explanation {
-                    Text(explanation)
-                }
             }
             .monospacedDigit()
         }

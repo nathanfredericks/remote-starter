@@ -214,7 +214,7 @@ struct HomePresentationTests {
         #expect(home.rows.map(\.kind) == [.locationHidden])
         #expect(home.rows[0].id == .place)
         #expect(home.rows[0].title == Message("Location hidden"))
-        #expect(home.rows[0].subtitle?.text(now: t0) == "Shown again once parked")
+        #expect(home.rows[0].subtitle == nil)
         #expect(home.track.state == .unavailable(Message("Unavailable while driving"), endsAt: nil))
         #expect(button(home, .horn).availability == .available)
         #expect(button(home, .lock).availability == .available)

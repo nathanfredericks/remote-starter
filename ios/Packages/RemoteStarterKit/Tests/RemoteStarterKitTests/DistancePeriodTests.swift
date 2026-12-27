@@ -47,7 +47,7 @@ struct DistancePeriodTests {
         #expect(month.next == now)
         #expect(month.buckets.count == 29)
         #expect(month.total.countText == "1 trip")
-        #expect(month.total.qualityText == "Includes older trips without accuracy data")
+        #expect(month.total.qualityText == nil)
         let year = DistancePeriod(history, date: now, yearly: true, now: now, timeZone: zone)
         #expect(year.buckets.count == 12)
         #expect(year.buckets.filter(\.selectable).count == 2)

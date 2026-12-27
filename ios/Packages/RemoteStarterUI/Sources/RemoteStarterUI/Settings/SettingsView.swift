@@ -287,8 +287,6 @@ private struct SettingsForm: View {
             LabeledContent(SettingsCopy.build, value: AppInfo.build)
         } header: {
             Text(SettingsCopy.about)
-        } footer: {
-            Text(SettingsCopy.aboutFootnote)
         }
     }
 

@@ -80,7 +80,7 @@ struct RefuelEditView: View {
                             if let failure { WarningFootnote(text: failure, tint: .red) }
                         }
                         .transition(.lineAbove)
-                        Text("Enter the amount paid, litres, or both. Missing details are estimated when possible.")
+                        Text("Enter the total, the litres, or both.")
                     }
                 }
                 // With other values the relay would take it for another fill-up, and could then have both.
@@ -102,7 +102,7 @@ struct RefuelEditView: View {
             .animation(.sheet(reduceMotion: reduceMotion), value: failure)
             .animation(.sheet(reduceMotion: reduceMotion), value: flagged)
             .interactiveDismissDisabled(saving)
-            .navigationTitle(refuelID == nil ? String(localized: "Add fill-up") : String(localized: "Edit fill-up"))
+            .navigationTitle(refuelID == nil ? String(localized: "Add Fill-Up") : String(localized: "Edit Fill-Up"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(FuelCopy.cancel) { dismiss() }.disabled(saving) }

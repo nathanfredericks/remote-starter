@@ -14,12 +14,12 @@ private extension IdleSession {
 
     var reason: String {
         switch outcome {
-        case .takeover: String(localized: "Takeover")
+        case .takeover: String(localized: "Driven with the key")
         case .expired: String(localized: "Automatic timeout")
         case .stalled: String(localized: "Engine stalled")
         case .stopped: String(localized: "Remote stop")
         case .fault: String(localized: "Safety shutdown")
-        case .aborted: String(localized: "Handoff failed")
+        case .aborted: String(localized: "Interrupted")
         case .running, .unknown: String(localized: "Unknown")
         }
     }
@@ -129,14 +129,6 @@ struct IdleRunDetail: View {
                     LabeledContent("Average paid", value: Formatting.centsPerLitre(run.averageCentsPerLitre))
                 } header: {
                     Text("Fuel")
-                } footer: {
-                    if run.fuelUsedL == nil {
-                        Text("Too few airflow readings to estimate fuel use.")
-                    } else if run.costCAD == nil {
-                        Text("The average price of fuel in your tank is unavailable.")
-                    } else {
-                        Text("Estimated from engine airflow and the average price of fuel in your tank.")
-                    }
                 }
             }
             .monospacedDigit()
@@ -145,7 +137,7 @@ struct IdleRunDetail: View {
         .onChange(of: fuel.activeIdleSession, initial: true) {
             if let active = fuel.activeIdleSession, active.id == session.id { lastReading = active }
         }
-        .navigationTitle("Remote start")
+        .navigationTitle("Remote Start")
         .navigationBarTitleDisplayMode(.inline)
     }
 }

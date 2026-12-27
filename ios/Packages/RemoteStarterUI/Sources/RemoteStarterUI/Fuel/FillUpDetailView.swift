@@ -74,7 +74,7 @@ struct FillUpDetailView: View {
                     // One row, so the list draws no separator between the buttons.
                     VStack(spacing: 12) {
                         Button { editing = true } label: {
-                            Label("Edit fill-up", systemImage: "pencil").frame(maxWidth: .infinity)
+                            Label("Edit Fill-Up", systemImage: "pencil").frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.borderedProminent)
                         Button { Task { await openInMaps(refuel) } } label: {
@@ -92,10 +92,10 @@ struct FillUpDetailView: View {
                 .controlSize(.large)
                 .listRowBackground(Color.clear)
                 Section {
-                    Button("Delete fill-up", role: .destructive) { confirmingRemoval = true }
+                    Button("Delete Fill-Up", role: .destructive) { confirmingRemoval = true }
                         // An alert, not a confirmation dialog: the dialog is a popover with no Cancel, and this can't be undone.
                         .alert("Delete this fill-up?", isPresented: $confirmingRemoval) {
-                            Button("Delete fill-up", role: .destructive) {
+                            Button("Delete Fill-Up", role: .destructive) {
                                 removing = true
                                 Task {
                                     switch await fuel.deleteRefuel(id: refuelID) {
@@ -128,7 +128,7 @@ struct FillUpDetailView: View {
             Text(failureReason)
         }
         .sensoryFeedback(.error, trigger: removalFailed) { _, new in new }
-        .navigationTitle(refuel?.date.formatted(.dateTime.month().day()) ?? ZonesCopy.fillUpDetails)
+        .navigationTitle(refuel?.date.formatted(.dateTime.month().day()) ?? ZonesCopy.fillUpTitle)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -150,8 +150,6 @@ struct FillUpDetailView: View {
                 LabeledContent(FuelCopy.tankBefore, value: Formatting.percent(refuel.pctBefore))
                 LabeledContent(FuelCopy.tankAfter, value: Formatting.percent(refuel.pctAfter))
             }
-        } footer: {
-            if refuel.isEstimated { Text("Automatically estimated from the fuel gauge and local price. You can correct either amount.") }
         }
         .monospacedDigit()
     }

@@ -215,10 +215,7 @@ struct FuelModelTests {
         #expect(FuelCopy.amountInvalid == "Enter a total above $0, up to \(Formatting.currency(Decimal(1000))).")
     }
 
-    @Test func fuelMethodExplainsEstimates() {
-        #expect(FuelMethod.maf.explanation == nil)
-        #expect(FuelMethod.estimate.explanation != nil)
-        #expect(FuelMethod.levelDelta.explanation != nil)
+    @Test func fuelMethodNamesTypicalUse() {
         #expect(FuelMethod.estimate.title == "Typical use")
     }
 }

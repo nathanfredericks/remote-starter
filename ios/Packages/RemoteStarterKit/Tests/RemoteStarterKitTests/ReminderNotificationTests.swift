@@ -30,7 +30,7 @@ struct ReminderNotificationContentTests {
     @Test func lockRunsWithoutOpeningTheApp() {
         #expect(NotificationActionKind.lock.runsInBackground)
         #expect(!NotificationActionKind.editRefuel.runsInBackground)
-        #expect(NotificationActionKind.lock.title == "Lock car")
+        #expect(NotificationActionKind.lock.title == "Lock Car")
     }
 
     @Test func climateReminderHasNoActions() {
@@ -47,7 +47,7 @@ struct ReminderNotificationContentTests {
         #expect(built.title == "Fill-up detected")
         #expect(built.category == .refuelDetected)
         #expect(built.category.actions == [.editRefuel])
-        #expect(NotificationActionKind.editRefuel.title == "Edit fill-up")
+        #expect(NotificationActionKind.editRefuel.title == "Edit Fill-Up")
         #expect(built.level == .passive)
         #expect(built.body.contains("35"))
     }

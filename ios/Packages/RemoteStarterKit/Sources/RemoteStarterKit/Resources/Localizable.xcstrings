@@ -507,24 +507,24 @@
         }
       }
     },
-    "Set location to Always in Settings" : {
+    "Set Location to Always in Settings" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Set location to Always in Settings"
+            "value" : "Set Location to Always in Settings"
           }
         }
       }
     },
-    "Allow notifications" : {
+    "Allow Notifications" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Allow notifications"
+            "value" : "Allow Notifications"
           }
         }
       }
@@ -573,13 +573,13 @@
         }
       }
     },
-    "Applies to your next start. Even with +5 min, a run never lasts more than %@." : {
+    "Applies to your next start." : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Applies to your next start. Even with +5 min, a run never lasts more than %@."
+            "value" : "Applies to your next start."
           }
         }
       }
@@ -716,13 +716,13 @@
         }
       }
     },
-    "Cancel update" : {
+    "Cancel Update" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cancel update"
+            "value" : "Cancel Update"
           }
         }
       }
@@ -914,24 +914,24 @@
         }
       }
     },
-    "Choose another file" : {
+    "Choose Another File" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Choose another file"
+            "value" : "Choose Another File"
           }
         }
       }
     },
-    "Choose firmware file" : {
+    "Choose Firmware File" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Choose firmware file"
+            "value" : "Choose Firmware File"
           }
         }
       }
@@ -947,13 +947,13 @@
         }
       }
     },
-    "Climate reminder" : {
+    "Climate Reminder" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Climate reminder"
+            "value" : "Climate Reminder"
           }
         }
       }
@@ -965,17 +965,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Command refused"
-          }
-        }
-      }
-    },
-    "Commands are signed with a key made on this iPhone. The car only obeys the matching public key, so it has to be compiled into the firmware." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Commands are signed with a key made on this iPhone. The car only obeys the matching public key, so it has to be compiled into the firmware."
           }
         }
       }
@@ -1299,13 +1288,13 @@
         }
       }
     },
-    "Create signing key" : {
+    "Create Signing Key" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Create signing key"
+            "value" : "Create Signing Key"
           }
         }
       }
@@ -1519,13 +1508,13 @@
         }
       }
     },
-    "Edit fill-up" : {
+    "Edit Fill-Up" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Edit fill-up"
+            "value" : "Edit Fill-Up"
           }
         }
       }
@@ -1728,28 +1717,6 @@
         }
       }
     },
-    "Estimated from the change in the fuel gauge, which is only roughly accurate on a short trip." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Estimated from the change in the fuel gauge, which is only roughly accurate on a short trip."
-          }
-        }
-      }
-    },
-    "Estimated from the distance and a typical fuel use, because the car couldn’t measure it." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Estimated from the distance and a typical fuel use, because the car couldn’t measure it."
-          }
-        }
-      }
-    },
     "Extend" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1779,6 +1746,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Fill-up"
+          }
+        }
+      }
+    },
+    "Fill-up title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fill-Up"
           }
         }
       }
@@ -1827,6 +1805,17 @@
         }
       }
     },
+    "Fill-ups title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fill-Ups"
+          }
+        }
+      }
+    },
     "Find my car" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1838,13 +1827,13 @@
         }
       }
     },
-    "Finish setup" : {
+    "Finish Setup" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Finish setup"
+            "value" : "Finish Setup"
           }
         }
       }
@@ -1915,17 +1904,6 @@
         }
       }
     },
-    "Remote Starter talks to your own relay and your own car. Nothing goes through anyone else’s servers." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Remote Starter talks to your own relay and your own car. Nothing goes through anyone else’s servers."
-          }
-        }
-      }
-    },
     "Found your car" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1981,13 +1959,13 @@
         }
       }
     },
-    "Fuel price" : {
+    "Fuel Price" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Fuel price"
+            "value" : "Fuel Price"
           }
         }
       }
@@ -2036,24 +2014,24 @@
         }
       }
     },
-    "Get started" : {
+    "Get Started" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Get started"
+            "value" : "Get Started"
           }
         }
       }
     },
-    "Go back to the estimate" : {
+    "Go Back to the Estimate" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Go back to the estimate"
+            "value" : "Go Back to the Estimate"
           }
         }
       }
@@ -2124,17 +2102,6 @@
         }
       }
     },
-    "Includes older trips without accuracy data" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Includes older trips without accuracy data"
-          }
-        }
-      }
-    },
     "Install" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2157,13 +2124,13 @@
         }
       }
     },
-    "Install from file" : {
+    "Install from File" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Install from file"
+            "value" : "Install from File"
           }
         }
       }
@@ -2432,13 +2399,13 @@
         }
       }
     },
-    "Lock car" : {
+    "Lock Car" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lock car"
+            "value" : "Lock Car"
           }
         }
       }
@@ -2498,24 +2465,24 @@
         }
       }
     },
-    "Log oil change" : {
+    "Log Oil Change" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Log oil change"
+            "value" : "Log Oil Change"
           }
         }
       }
     },
-    "Log your next oil change and the app counts down to the one after it." : {
+    "Log an oil change to see when the next one is due." : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Log your next oil change and the app counts down to the one after it."
+            "value" : "Log an oil change to see when the next one is due."
           }
         }
       }
@@ -2586,13 +2553,13 @@
         }
       }
     },
-    "Needs location access set to Always, so the app can tell when you leave the car." : {
+    "Requires location access set to Always." : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Needs location access set to Always, so the app can tell when you leave the car."
+            "value" : "Requires location access set to Always."
           }
         }
       }
@@ -2696,13 +2663,13 @@
         }
       }
     },
-    "Not now" : {
+    "Not Now" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Not now"
+            "value" : "Not Now"
           }
         }
       }
@@ -2784,13 +2751,13 @@
         }
       }
     },
-    "Oil change" : {
+    "Oil Change" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Oil change"
+            "value" : "Oil Change"
           }
         }
       }
@@ -3092,6 +3059,17 @@
         }
       }
     },
+    "Public key title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Public Key"
+          }
+        }
+      }
+    },
     "QR code of your public key" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3180,13 +3158,13 @@
         }
       }
     },
-    "Regenerate key" : {
+    "Regenerate Key" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Regenerate key"
+            "value" : "Regenerate Key"
           }
         }
       }
@@ -3279,13 +3257,13 @@
         }
       }
     },
-    "Reset app" : {
+    "Reset App" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Reset app"
+            "value" : "Reset App"
           }
         }
       }
@@ -3587,24 +3565,13 @@
         }
       }
     },
-    "Shown again once parked" : {
+    "Signing Key" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Shown again once parked"
-          }
-        }
-      }
-    },
-    "Signing key" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Signing key"
+            "value" : "Signing Key"
           }
         }
       }
@@ -3961,13 +3928,13 @@
         }
       }
     },
-    "Test connection" : {
+    "Test Connection" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Test connection"
+            "value" : "Test Connection"
           }
         }
       }
@@ -4038,13 +4005,13 @@
         }
       }
     },
-    "The car is awake. Try again in a minute." : {
+    "The car isn’t ready. Try again in a minute." : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The car is awake. Try again in a minute."
+            "value" : "The car isn’t ready. Try again in a minute."
           }
         }
       }
@@ -4082,24 +4049,24 @@
         }
       }
     },
-    "The car was awake, so the start was cancelled. Try again in a minute." : {
+    "The car wasn’t ready, so the start was cancelled. Try again in a minute." : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The car was awake, so the start was cancelled. Try again in a minute."
+            "value" : "The car wasn’t ready, so the start was cancelled. Try again in a minute."
           }
         }
       }
     },
-    "The engine computer didn’t answer after the module woke it." : {
+    "The engine computer didn’t respond." : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The engine computer didn’t answer after the module woke it."
+            "value" : "The engine computer didn’t respond."
           }
         }
       }
@@ -4159,13 +4126,13 @@
         }
       }
     },
-    "The Run ended." : {
+    "The run ended." : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The Run ended."
+            "value" : "The run ended."
           }
         }
       }
@@ -4181,13 +4148,13 @@
         }
       }
     },
-    "The app notices when you fill the tank and lists it here." : {
+    "Fill-ups show up here after you fill the tank." : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The app notices when you fill the tank and lists it here."
+            "value" : "Fill-ups show up here after you fill the tank."
           }
         }
       }
@@ -4243,17 +4210,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The battery is too low to start."
-          }
-        }
-      }
-    },
-    "The car couldn’t tell how much fuel this trip used." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The car couldn’t tell how much fuel this trip used."
           }
         }
       }
@@ -4379,13 +4335,13 @@
         }
       }
     },
-    "The car listens for %@. Open the update on a Mac while it listens. This iPhone can’t install over Bluetooth." : {
+    "You have %@ to start the update on your Mac." : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The car listens for %@. Open the update on a Mac while it listens. This iPhone can’t install over Bluetooth."
+            "value" : "You have %@ to start the update on your Mac."
           }
         }
       }
@@ -4412,24 +4368,24 @@
         }
       }
     },
-    "The car only obeys commands signed with this key. Its public half is compiled into the firmware." : {
+    "Your car only accepts commands signed with this iPhone’s key." : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The car only obeys commands signed with this key. Its public half is compiled into the firmware."
+            "value" : "Your car only accepts commands signed with this iPhone’s key."
           }
         }
       }
     },
-    "The car reports it after its next drive." : {
+    "It appears after your next drive." : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The car reports it after its next drive."
+            "value" : "It appears after your next drive."
           }
         }
       }
@@ -4544,13 +4500,13 @@
         }
       }
     },
-    "The firmware has the old public key compiled in. Rebuild and install the firmware with the new key, or the car will refuse every command." : {
+    "Your car will refuse every command until you rebuild and install its firmware with the new key." : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The firmware has the old public key compiled in. Rebuild and install the firmware with the new key, or the car will refuse every command."
+            "value" : "Your car will refuse every command until you rebuild and install its firmware with the new key."
           }
         }
       }
@@ -4742,13 +4698,13 @@
         }
       }
     },
-    "This removes the relay address, token, device ID, trips, fill-ups and activity log from this iPhone. The signing key stays, so your car still accepts this iPhone. Your car and your relay aren’t changed. You’ll go back to setup." : {
+    "This removes your settings, trips, fill-ups and activity from this iPhone. Your signing key is kept, and your car and relay aren’t changed. You’ll go back to setup." : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This removes the relay address, token, device ID, trips, fill-ups and activity log from this iPhone. The signing key stays, so your car still accepts this iPhone. Your car and your relay aren’t changed. You’ll go back to setup."
+            "value" : "This removes your settings, trips, fill-ups and activity from this iPhone. Your signing key is kept, and your car and relay aren’t changed. You’ll go back to setup."
           }
         }
       }
@@ -5215,13 +5171,13 @@
         }
       }
     },
-    "Use the car’s current spot" : {
+    "Use the Car’s Current Spot" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Use the car’s current spot"
+            "value" : "Use the Car’s Current Spot"
           }
         }
       }
@@ -5336,13 +5292,13 @@
         }
       }
     },
-    "With Lock it, the car locks once you’re about 100 m away, if the engine is off and the doors and trunk aren’t known to be open. It does that too when the car can’t tell if it’s locked. If notifications are on, you’re told when it locks, when something is open, or when the car doesn’t answer." : {
+    "Lock it locks the car when you’re about 100 m away, unless the engine is on or a door or the trunk is open." : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "With Lock it, the car locks once you’re about 100 m away, if the engine is off and the doors and trunk aren’t known to be open. It does that too when the car can’t tell if it’s locked. If notifications are on, you’re told when it locks, when something is open, or when the car doesn’t answer."
+            "value" : "Lock it locks the car when you’re about 100 m away, unless the engine is on or a door or the trunk is open."
           }
         }
       }
@@ -5457,6 +5413,17 @@
         }
       }
     },
+    "Your car title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your Car"
+          }
+        }
+      }
+    },
     "The car hasn’t reported its fuel level." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5556,13 +5523,13 @@
         }
       }
     },
-    "Your relay" : {
+    "Your Relay" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your relay"
+            "value" : "Your Relay"
           }
         }
       }
@@ -5948,17 +5915,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The run is already at its %lld minute limit."
-          }
-        }
-      }
-    },
-    "In cents per litre, from %lld to %lld. Used for trips outside Nova Scotia, where the regulator doesn’t publish a price. Without one, those trips show no cost." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "In cents per litre, from %lld to %lld. Used for trips outside Nova Scotia, where the regulator doesn’t publish a price. Without one, those trips show no cost."
           }
         }
       }

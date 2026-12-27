@@ -38,11 +38,11 @@ public enum NotificationCategoryKind: String, Sendable, Hashable, CaseIterable {
     case restartable = "rstart.category.restartable"
     /// Everything else.
     case activity = "rstart.category.activity"
-    /// You walked away and the car is unlocked: Lock car.
+    /// You walked away and the car is unlocked: Lock Car.
     case walkAwayUnlocked = "rstart.category.walkAwayUnlocked"
     /// It is cold or hot where the car is parked.
     case climateReminder = "rstart.category.climateReminder"
-    /// A fill up was detected: Edit fill-up.
+    /// A fill up was detected: Edit Fill-Up.
     case refuelDetected = "rstart.category.refuelDetected"
 
     public var actions: [NotificationActionKind] {
@@ -299,10 +299,10 @@ public enum NotificationContentBuilder {
 
 /// Notification wording. Titles are short, bodies are one sentence.
 public enum NotificationCopy {
-    static var lock: String { tr("Lock car") }
+    static var lock: String { tr("Lock Car") }
     /// The title when the car never answered, so the command may have worked. Panic has its own, `HomeText.panicNotConfirmed`.
     static func notConfirmed(_ kind: VehicleCommand.Kind) -> String { tr("Couldn’t confirm \(kind.title)") }
-    static var edit: String { tr("Edit fill-up") }
+    static var edit: String { tr("Edit Fill-Up") }
 
     static var hiddenStatus: String { tr("Car status") }
     static var hiddenReminder: String { tr("Reminder") }
@@ -341,9 +341,9 @@ public enum NotificationCopy {
     static var verifyFailedBody: String { tr("The update couldn’t be verified.") }
     static var rolledBackBody: String { tr("The update failed and the car went back to its old firmware.") }
     static var carFaultBody: String { tr("The car found a hardware fault. Start stays off until it is repaired.") }
-    static var canBusFaultBody: String { tr("The engine computer didn’t answer after the module woke it.") }
+    static var canBusFaultBody: String { tr("The engine computer didn’t respond.") }
     static var engineStillRunningBody: String { tr("The engine is still running. Unplug the OBD connector, then pull F1.") }
-    static var carAwakeBody: String { tr("The car was awake, so the start was cancelled. Try again in a minute.") }
+    static var carAwakeBody: String { tr("The car wasn’t ready, so the start was cancelled. Try again in a minute.") }
 
     static var resetBody: String { tr("The car’s controller had a hardware problem and reset.") }
 
