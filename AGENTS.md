@@ -16,6 +16,7 @@ The app and the relay are generic, apart from the regional features listed in [R
 | `crates/rstart-ble-ota` | Mac tool for Bluetooth updates |
 | `ios` | App, widgets and two Swift packages. See [ios/README.md](ios/README.md) |
 | `scripts` | Checks, bench console, client generator, provisioning |
+| `hardware/enclosure-v2` | Printed case in CadQuery. Positions in `layout.py`, parts in `concept.py`, fit and strength in `checks.py`, print files in `plates.py` |
 | `docs` | [build.md](docs/build.md), [architecture.md](docs/architecture.md), [checks.md](docs/checks.md) |
 
 ## Commands

@@ -1,0 +1,199 @@
+<title>Remote starter case</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="claude:search" content="An interactive 3D plan of a printed two-part case for a remote starter, mounted behind a car's steel knee plate. Open it like a book, turn it with a finger or mouse, show or hide boards, clamps and wires, and tap a part to read about it. White page with a large model on the left and a narrow column of notes on the right. Also called an enclosure plan or fit check.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0f1217);--ink:light-dark(#10131a,#eceff4);--soft:light-dark(#525a68,#a5aebc);--line:light-dark(#d5dae1,#2c333e);--blue:light-dark(#0b4f8a,#7db8ee);--red:light-dark(#c1121f,#ff7d85);--plate:light-dark(#f1f4f7,#171c24);--case:light-dark(#cfd9e3,#64748a);--clamps:light-dark(#e08a90,#c25a63);--edge:light-dark(#34404e,#0c0f14)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Literata,Georgia,serif;overflow-x:clip}
+main{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,380px);min-height:100vh;min-height:100dvh}
+#plate{position:sticky;top:0;height:100vh;height:100dvh;background:var(--plate);display:flex;flex-direction:column;padding-left:env(safe-area-inset-left,0px)}
+#stage{position:relative;flex:1;min-height:0;overflow:hidden;touch-action:none;cursor:grab}
+#stage canvas{display:block}
+#labels{position:absolute;inset:0;pointer-events:none}
+#labels span{position:absolute;transform:translate(-50%,-50%);background:var(--bg);color:var(--ink);font-size:13px;line-height:1.2;padding:4px 8px;border-radius:4px;box-shadow:0 0 0 1px var(--line);white-space:nowrap}
+#wait{position:absolute;inset:0;display:grid;place-items:center;color:var(--soft)}
+#pick{min-height:3.2em;margin:0;padding:10px 20px;border-top:1px solid var(--line);font-size:15px;line-height:1.4;max-width:none}
+#pick b{font-weight:600}
+#tools{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;padding:10px 20px calc(14px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--line)}
+.set{display:flex;flex-wrap:wrap;gap:6px}
+button{font:inherit;font-size:15px;min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);cursor:pointer}
+button[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:light-dark(#fff,#0f1217)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+label{display:flex;align-items:center;gap:10px;font-size:15px;min-height:44px}
+input[type=range]{width:150px;accent-color:var(--blue)}
+article{padding:32px max(24px,env(safe-area-inset-right,0px)) 48px 28px}
+h1{font-size:clamp(32px,3.4vw,44px);line-height:1.05;font-weight:600;margin:0 0 12px;text-wrap:balance}
+h2{font-size:20px;line-height:1.25;font-weight:600;margin:32px 0 8px}
+p{margin:0 0 12px;max-width:62ch}
+.size{display:grid;grid-template-columns:repeat(3,auto);justify-content:start;gap:4px 26px;margin:20px 0 6px}
+.size b{font-size:30px;line-height:1.1;font-weight:600;color:var(--blue);display:block;font-variant-numeric:tabular-nums}
+.size span{font-size:14px;color:var(--soft)}
+ul{margin:0;padding-left:1.1em}li{margin-bottom:6px}
+.note{color:var(--soft);font-size:15px}
+@media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}#plate{position:relative;height:auto}#stage{flex:none;height:min(62vh,520px)}article{padding:24px max(5vw,16px,env(safe-area-inset-right,0px)) 40px max(5vw,16px,env(safe-area-inset-left,0px))}#tools,#pick{padding-inline:max(5vw,16px)}}
+</style>
+<main>
+<div id="plate">
+<div id="stage"><div id="labels"></div><div id="wait">Loading the model</div></div>
+<p id="pick" aria-live="polite">Drag to turn, pinch or scroll to zoom. Tap a part to read about it.</p>
+<div id="tools">
+<div class="set" id="views"></div>
+<div class="set" id="layers"></div>
+<label>Open the case <input type="range" id="apart" min="0" max="100" value="100"></label>
+</div>
+</div>
+<article>
+<h1>The case, opened up</h1>
+<p>The case is final and built around your own measurements. The two halves open like a book along the bottom edge, so you never have to untangle, unplug or thread a wire.</p>
+<div class="size"><div><b>170</b><span>mm wide</span></div><div><b>96</b><span>mm tall</span></div><div><b>72</b><span>mm deep</span></div></div>
+<h2>Where things go</h2>
+<ul>
+<li><b>Half against the knee plate:</b> the controller along the bottom, and the logic and driver boards side by side above it. The lower left corner, where the old CAN board was, stays empty.</li>
+<li><b>Half facing the engine:</b> the four relays, the power board, the spare fob, and the power converter along the top. The two new CAN boards lie on the relay clamp, and the MCP2515 sits on a shelf above the fob. The wire tangle goes beside that shelf, over the logic board.</li>
+<li>The thick relay and fuse wires leave on the left, side by side in one wide opening. The fuse 2, ground, OBD, sensor and GPS cables leave at the bottom. Every opening sits at the seam, so a cable is laid in before the case closes.</li>
+<li>The air slots are in the flat face toward the engine, behind and above the relays. That face prints flat on the bed.</li>
+</ul>
+<h2>Why it is stronger</h2>
+<ul>
+<li>No pins, pegs or loose spacers.</li>
+<li>Each of the 30 nuts in the two halves slides into its own slot in solid plastic, and the print never stops. The slot ends in a point, so the nut stops right under its bolt hole and cannot turn.</li>
+<li>Every board is held by bolts or by a thick bolted bar. The two new CAN boards have no holes, so they lie in pockets and one bar with foam holds both.</li>
+<li>Where a bolt hole sits close to an edge, the hole is open to that edge, so no thin sliver is left to snap.</li>
+<li>The narrow teeth between the cable openings are gone. By calculation, the weakest piece that still stands on its own takes about 8 kg of push to snap.</li>
+</ul>
+<h2>Printing</h2>
+<p>Four Prusa MINI+ printers, 0.4 mm nozzles, PETG. The only support is a small one inside the USB hole, which you push out afterwards. The longest print sets the total: 4 h 51 min. No print pauses.</p>
+<ul>
+<li><b>Printer 1, front half:</b> 4 h 51 min.</li>
+<li><b>Printer 2, rear half:</b> 4 h 31 min.</li>
+<li><b>Printer 3, both spacers and the antenna block:</b> 1 h 31 min.</li>
+<li><b>Printer 4, all eleven clamps:</b> 1 h 27 min. The plain relay clamp in this file is no longer used.</li>
+<li><b>Any printer, parts for the CAN boards:</b> 48 min.</li>
+</ul>
+<h2>Antennas</h2>
+<ul>
+<li><b>LTE sticker:</b> it needs about 20 mm of distance from metal, and inside the case there is metal everywhere. So it sits on a solid block behind the case, 15 mm off its back face. Its 120 mm cable is long enough if the cable leaves the sticker in the middle or at one end.</li>
+<li><b>GPS with TV coax:</b> the 6.8 mm coax fits its opening at the bottom, next to the GPS socket. The joint to the thin cable sits inside. A cable tie on each side of the wall keeps any pull off the tiny socket.</li>
+<li>Both can only be proven with a signal test in the car.</li>
+</ul>
+<h2>Do the wires reach?</h2>
+<p>Yes, for every pair of boards measured in your photos, even with the case open flat. Nine wires between the logic and driver boards could not be followed in the photos. They need 85 mm at most here.</p>
+<h2>How it mounts</h2>
+<ul>
+<li>The knee plate stays on. The case goes in from below, on the pedal side.</li>
+<li>Four M3 × 20 bolts go in from the driver’s side, through the plate and a solid spacer, into nuts in the front half.</li>
+<li>The case uses 170 of the 190 mm in width, 96 of about 100 mm in height, and 83 of 175 mm in depth with its spacers. The antenna block adds 15 mm at the back.</li>
+</ul>
+<h2>What only the real case can show</h2>
+<ul>
+<li>How well the two antennas receive in the car.</li>
+<li>How warm it gets, and whether anything rattles.</li>
+<li>Whether the case still goes in from below with the antenna block on, about 98 mm deep. The block comes off if it doesn’t.</li>
+</ul>
+<p class="note">The gray car parts are rough shapes that show where not to go. Drill with the paper template, not from this picture.</p>
+</article>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id),stage=$('stage'),T=window.THREE;
+const css=n=>{const s=document.createElement('i');s.style.color=`var(--${n})`;document.body.append(s);const c=getComputedStyle(s).color;s.remove();return c};
+const INFO={
+plate:['Knee plate','The steel plate in the car, about 296 × 197 mm and 1.5 mm thick. The two long ribs bulge backward, toward the case.'],
+'left spacer':['Left spacer','A solid block, 28 mm wide, shaped to the back of the plate.'],
+'right spacer':['Right spacer','A solid block, 24 mm wide, shaped to the back of the plate.'],
+'mounting bolts':['Mounting bolts','Four black M3 × 20 bolts, from the driver’s side.'],
+'front half':['Front half','Sits against the spacers. 14 nuts slide into it.'],
+'rear half':['Rear half','Faces the engine. 16 nuts slide into it. The long slots let the relay heat out.'],
+'relay clamp':['Relay clamp','One thick plate over all four relays, held by three M3 × 30 bolts. It carries the two new CAN boards.'],
+'CAN bar':['CAN bar','Holds both new CAN boards. One end sits in a window, one M3 × 12 holds the other. Foam lies between the bar and the chips.'],
+shelf:['Shelf','Carries the MCP2515 above the fob. Two M3 × 30 go through it and the fob clamp.'],
+nuts:['Nuts','M3 nuts. Most slide in from the outer walls, five from inside, and four sit in the relay clamp and the shelf. They cannot turn, and their bolts hold them.'],
+bolts:['Bolts','They hold the clamps, the CAN bar and the MCP2515. All of them come from the black kit.'],
+'corner bolts':['Corner bolts','Four M3 × 30 bolts close the case.'],
+controller:['Controller','The T-SIM board. Bolted blocks hold both ends. Nothing presses on the soldered corner at DC1.'],
+'logic board':['Logic board','Beside the driver board, because ten wires join the two.'],
+'driver board':['Driver board','Its relay wires leave at the top edge, the fob wires at the bottom edge.'],
+'power board':['Power board','Its cables leave straight through the bottom of the case.'],
+'engine CAN board':['Engine CAN board','New SN65HVD230 board without its terminal and header. It talks to the engine bus.'],
+'body CAN board':['Body CAN board','The same board for the body bus. It only listens.'],
+MCP2515:['MCP2515','Reads the body bus for the controller. Three M3 × 8 hold it. The hole beside VCC stays empty, because there is solder beside it.'],
+'power converter':['Power converter','Stands on its long edge along the top wall.'],
+'spare fob':['Spare fob','Two clamps hold its bare long edges, clear of its wires and the battery clip. The lower one has a roof, so loose wires cannot press a button.'],
+'antenna block':['Antenna block','A solid block behind the case. It keeps the LTE sticker 15 mm off the case, away from the metal inside. Two M3 × 12 bolts hold it.'],
+'LTE sticker':['LTE sticker','Goes on the flat back of the antenna block. Its 120 mm cable runs along the bottom and into the GPS opening.'],
+'GPS cable':['GPS cable','The TV coax lies in the bottom opening. Its joint sits inside, close to the GPS socket.'],
+'OBD cable':['OBD cable','Its jacket ends inside, over the low corner of the power board.'],
+wires:['Wires','Straight lines from joint to joint. The real wires are longer.'],
+upper_left_bracket:['Upper left bracket','Holds the plate. It limits the case on the left.'],
+lower_left_bracket:['Lower left bracket','Holds the plate.'],
+right_trim:['Black plastic trim','It limits the case on the right.']};
+for(const n of ['RUN','START','ACC','M'])INFO[n+' relay']=[n+' relay','The blades point up into open space, because the stiff red joint needs that room.'];
+for(const [n,t] of Object.entries({'board clamp, logic':'Holds the outer edge of the logic board.','board clamp, middle':'Holds the logic and driver boards where they meet.','board clamp, driver':'Holds the outer edge of the driver board.','power clamp, lower':'Holds the power board’s lower corner, clear of the cables.','power clamp, upper':'Holds the power board’s upper edge.','fob clamp':'Holds the fob’s lower edge and covers its buttons.','fob top clamp':'Holds the fob’s upper edge, between its wires.','buck clamp':'Keeps the power converter upright.','controller clamp, left':'Holds the controller’s wired end.','controller clamp, right':'Holds the controller’s GPS end.'}))INFO[n]=['Clamp',t];
+const LABELS=[['Controller','tsim',[0,-35,-40]],['Logic board','logic',[55,8,-38]],['Driver board','driver',[-20,8,-38]],['Relays','relay',[-46,-12,-56],1],['CAN boards','can',[-12,-33,-46],1],['Power board','power',[30,-12,-52],1],['MCP2515, fob below','mcp',[76,-28,-44],1],['Knee plate','plate',[-95,-5,0]],['GPS cable','gps',[-48,-66,-46]],['Black plastic trim','near',[146,20,-16]]].map(([t,k,at,rear])=>[t,k==='plate'||k==='near'?k:'boards',at,!!rear]);
+const LAYERS=[['case','Case',true],['boards','Boards',true],['clamps','Clamps',true],['wires','Wires',false],['plate','Knee plate',false],['near','Car parts nearby',false]];
+const VIEWS=[['From behind',[-.12,.22,-1]],['Driver side',[.3,.3,1]],['From above',[0,1,-.12]],['From the side',[1,.1,-.2]]];
+const on=Object.fromEntries(LAYERS.map(l=>[l[0],l[2]]));let view=0,apart=1;
+const renderer=new T.WebGLRenderer({antialias:true,alpha:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.outputEncoding=T.sRGBEncoding;stage.prepend(renderer.domElement);
+const scene=new T.Scene(),cam=new T.PerspectiveCamera(28,1,10,4000),orbit=new T.OrbitControls(cam,renderer.domElement);
+orbit.enableDamping=false;orbit.minDistance=140;orbit.maxDistance=1600;
+scene.add(new T.HemisphereLight(0xffffff,0x8c97a5,.72));
+const key=new T.DirectionalLight(0xffffff,.6);cam.add(key);key.position.set(-120,260,120);scene.add(cam);
+const root=new T.Group();root.position.set(-20,28,40);scene.add(root);
+const items=[],hinge=new T.Group();hinge.position.set(0,-57,-49.7);root.add(hinge);   // the halves turn about their bottom edge
+let ends=[],lines=null;
+const unpack=(s,A)=>{const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return new A(u.buffer)};
+const paint=()=>{for(const m of items){if(m.isLineSegments)m.material.color.set(css('red'));else if(!m.userData.fixed)m.material.color.set(css(m.userData.group));m.userData.edges?.material.color.set(css('edge'))}draw()};
+function build(rows){
+ for(const r of rows){
+  let m;
+  if(r.ends){ends=r.ends;m=lines=new T.LineSegments(new T.BufferGeometry(),new T.LineBasicMaterial());m.geometry.setAttribute('position',new T.BufferAttribute(new Float32Array(ends.length*3),3));m.frustumCulled=false}
+  else if(r.box){const [a,b,c,d,e,f]=r.box,g=new T.EdgesGeometry(new T.BoxGeometry(d-a,e-b,f-c));m=new T.LineSegments(g,new T.LineBasicMaterial());m.position.set((a+d)/2,(b+e)/2,(c+f)/2)}
+  else{
+   const q=unpack(r.p,Int16Array),v=new Float32Array(q.length);for(let i=0;i<q.length;i++)v[i]=q[i]/100;
+   let geo=new T.BufferGeometry();geo.setAttribute('position',new T.BufferAttribute(v,3));geo.setIndex(new T.BufferAttribute(unpack(r.f,Uint32Array),1));
+   const sheet=r.name==='plate',near=r.group==='near';if(!sheet)geo=geo.toNonIndexed();geo.computeVertexNormals();
+   m=new T.Mesh(geo,new T.MeshStandardMaterial({color:r.color||'#888',roughness:.75,metalness:0,side:T.DoubleSide,transparent:near,opacity:near?.45:1,depthWrite:!near}));
+   if(!sheet){const e=new T.LineSegments(new T.EdgesGeometry(geo,r.name.endsWith('spacer')?50:28),new T.LineBasicMaterial({transparent:true,opacity:near?.35:.6}));m.add(e);m.userData.edges=e}
+  }
+  Object.assign(m.userData,{group:r.group,name:r.name,fixed:!!r.color});
+  if(r.half==='rear'){m.position.sub(hinge.position);hinge.add(m)}else root.add(m);
+  items.push(m);
+ }
+}
+const tags=LABELS.map(([t,g,at,rear])=>{const s=document.createElement('span');s.textContent=t;$('labels').append(s);return[s,g,new T.Vector3(...at),rear]});
+const swing=v=>v.sub(hinge.position).applyEuler(hinge.rotation).add(hinge.position);
+function draw(){
+ hinge.rotation.x=-Math.PI*apart;
+ for(const m of items){const g=m.userData.group;m.visible=g==='nuts'?on.case||on.clamps:on[g]}
+ if(lines){const p=lines.geometry.attributes.position,v=new T.Vector3();ends.forEach(([rear,x,y,z],i)=>{v.set(x,y,z);if(rear)swing(v);p.setXYZ(i,v.x,v.y,v.z)});p.needsUpdate=true}
+ renderer.render(scene,cam);
+ const w=stage.clientWidth,h=stage.clientHeight;
+ for(const [s,g,at,rear] of tags){s.hidden=!on[g]||(g==='boards'&&on.case&&apart<.6);if(s.hidden)continue;const v=at.clone();if(rear)swing(v);v.add(root.position).project(cam);s.style.left=(v.x+1)*w/2+'px';s.style.top=(1-v.y)*h/2+'px'}
+}
+function frame(){const d=VIEWS[view][1],w=stage.clientWidth,h=stage.clientHeight,a=w/h,half=Math.tan(cam.fov*Math.PI/360),wide=on.plate||on.near;
+ const dist=Math.max(215/(2*half),(wide?330:195)/(2*half*a))*1.12+60;
+ orbit.target.set(0,-48*apart+(wide?0:18),0);cam.position.set(...d).normalize().multiplyScalar(dist).add(orbit.target);orbit.update();draw()}
+function buttons(){[...$('views').children].forEach((b,i)=>b.setAttribute('aria-pressed',i===view));[...$('layers').children].forEach((b,i)=>b.setAttribute('aria-pressed',on[LAYERS[i][0]]))}
+VIEWS.forEach(([t],i)=>{const b=document.createElement('button');b.id='view-'+i;b.textContent=t;b.onclick=()=>{view=i;buttons();frame()};$('views').append(b)});
+LAYERS.forEach(([k,t])=>{const b=document.createElement('button');b.id='layer-'+k;b.textContent=t;b.onclick=()=>{on[k]=!on[k];buttons();if(k==='plate'||k==='near')frame();else draw()};$('layers').append(b)});
+$('apart').oninput=e=>{const by=48*(apart-e.target.value/100);apart=e.target.value/100;orbit.target.y+=by;cam.position.y+=by;orbit.update();draw()};
+const ray=new T.Raycaster();let down=null;
+stage.addEventListener('pointerdown',e=>down=[e.clientX,e.clientY]);
+stage.addEventListener('pointerup',e=>{
+ if(!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>6)return;
+ const b=stage.getBoundingClientRect();ray.setFromCamera(new T.Vector2((e.clientX-b.x)*2/b.width-1,1-(e.clientY-b.y)*2/b.height),cam);
+ const hit=ray.intersectObjects(items.filter(m=>m.visible&&m.isMesh),false)[0],p=$('pick');if(!hit)return;
+ const i=INFO[hit.object.userData.name];
+ p.replaceChildren(Object.assign(document.createElement('b'),{textContent:i[0]}),document.createElement('br'),i[1])});
+orbit.addEventListener('change',draw);
+const size=new ResizeObserver(()=>{const w=stage.clientWidth,h=stage.clientHeight;if(!w||!h)return;renderer.setSize(w,h);cam.aspect=w/h;cam.updateProjectionMatrix();frame()});
+buttons();
+fetch('model.json').then(r=>{if(!r.ok)throw 0;return r.json()}).then(rows=>{build(rows);paint();$('wait').remove();size.observe(stage)}).catch(()=>{$('wait').textContent='The model did not load. Reload the page to try again.'});
+const theme=new MutationObserver(paint);theme.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',paint);
+}
+</script>

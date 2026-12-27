@@ -1,0 +1,250 @@
+"""Pictures for the building guide, in build/guide/: where the nuts slide in, what goes where in each half, the four beds.
+
+Every picture is drawn from the finished parts (build/concept) and layout.py. Run concept.py and plates.py first.
+"""
+from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
+
+import numpy as np
+import trimesh
+from PIL import Image, ImageDraw, ImageFont
+
+import components as C
+import concept as K
+import layout as L
+from raster import raster
+
+OUT = Path(__file__).with_name("build") / "guide"
+CELL, EDGE, HEAD = .125, 40, 110                # mm per pixel, margin and title height in pixels
+INK, SOFT, LINE = "#10202a", "#41505a", "#0c1e2a"
+PLASTIC, CLAMP, BRASS, STEEL = "#c3cbd3", "#e39aa0", "#e0a83a", "#3c4650"
+COLOUR = {"tsim": "#5b9bd5", "logic": "#5fb58a", "driver": "#4aa3a0", "can": "#8a86d6", "mcp": "#6f9fd8", "power": "#8fbf57", "fob": "#d79ad0", "buck": "#e2a765", "relay": "#8d99a6"}
+NAMES = {"tsim": "T-SIM", "logic": "Logic board", "driver": "Driver board", "can1": "Engine CAN", "can2": "Body CAN", "mcp": "MCP2515", "power": "Power board", "fob": "Spare fob", "buck": "Power converter", 
+         **{f"relay{i + 1}": n for i, n in enumerate(L.RELAYS)}}
+BOLT = {8: "#8a5a00", 12: "#7a3fb0", 16: "#0b6fb8", 20: "#c1361c", 30: "#1c7a3e"}
+FACE = "/System/Library/Fonts/Helvetica.ttc"
+
+
+def font(size, bold=False):
+    return ImageFont.truetype(FACE, size, index=1 if bold else 0)
+
+
+def rgb(colour):
+    return np.array([int(colour[i:i + 2], 16) for i in (1, 3, 5)], float)
+
+
+def meshed(shape):
+    points, faces = shape.tessellate(.03, .15)
+    return trimesh.Trimesh([p.toTuple() for p in points], faces)
+
+
+def view(solids, wide=L.WIDTH, tall=L.HEIGHT, deep=L.RIM):
+    """Picture of [(mesh, colour)] from above. Higher is lighter, edges are dark."""
+    high, top = raster([m for m, _ in solids], wide, tall, CELL)
+    out = np.full((*top.shape, 3), 255.0)
+    for n, (_, colour) in enumerate(solids):
+        on = top == n
+        light = np.clip(high[on] / deep, 0, 1)[:, None]
+        out[on] = rgb(colour) * (.72 + .28 * light) + 255 * .10 * light
+    z = np.where(top < 0, -20, high)
+    edge = np.zeros(top.shape, bool)
+    edge[1:] |= (abs(np.diff(z, axis=0)) > .7) | (np.diff(top, axis=0) != 0)
+    edge[:, 1:] |= (abs(np.diff(z, axis=1)) > .7) | (np.diff(top, axis=1) != 0)
+    out[edge] = rgb(LINE)
+    return Image.fromarray(np.clip(out, 0, 255).astype("uint8")[::-1])
+
+
+def page(picture, title, line, below=60):
+    img = Image.new("RGB", (picture.width + 2 * EDGE, picture.height + HEAD + below), "white")
+    img.paste(picture, (EDGE, HEAD))
+    d = ImageDraw.Draw(img)
+    d.text((EDGE, 22), title, font=font(38, True), fill=INK)
+    d.text((EDGE, 68), line, font=font(27), fill=SOFT)
+    return img, d
+
+
+def spot(x, y):
+    return EDGE + x / CELL, HEAD + (L.HEIGHT - y) / CELL
+
+
+def tag(d, at, words, size=26, fill="white", ink=INK, bold=True):
+    x, y = at
+    w = d.textlength(words, font=font(size, bold))
+    d.rounded_rectangle((x - w / 2 - 9, y - size * .72, x + w / 2 + 9, y + size * .72), 7, fill=fill, outline=LINE, width=2)
+    d.text((x, y), words, font=font(size, bold), fill=ink, anchor="mm")
+
+
+def cut(shape, z):
+    """The part as printed so far."""
+    return shape.intersect(K.box(-5, -5, -30, L.WIDTH + 5, L.HEIGHT + 5, z).val())
+
+
+def arrow(d, tip, way, colour, long=62):
+    """Arrow that ends at tip and points against way, the direction the slot leads out."""
+    (x, y), (dx, dy) = tip, (way[0], -way[1])
+    d.line((x + dx * long, y + dy * long, x + dx * 18, y + dy * 18), fill=colour, width=9)
+    d.polygon([(x, y), (x + dx * 24 - dy * 14, y + dy * 24 - dx * 14), (x + dx * 24 + dy * 14, y + dy * 24 + dx * 14)], fill=colour)
+
+
+def nuts(side):
+    """One half cut open at its nut slots, with an arrow for every nut."""
+    outside, inside, high = "#c1361c", "#0b6fb8", "#1c7a3e"
+    level = L.LOW_NUT - .2
+    unused = {h[:2] for n in L.EMPTY for h in C.bolt_holes(n)}
+    here = [n for n in K.nuts() if n[0] == side and n[1:3] not in unused]
+    low = [n for n in here if n[3] < 10]
+    solids = [(meshed(cut(K.load(f"{side} half"), level)), PLASTIC)]
+    for _, x, y, z, (dx, _) in low:
+        solids.append((meshed(C.nut().rotate(K.cq.Vector(), K.cq.Vector(0, 0, 1), 0 if dx else 30).translate(K.cq.Vector(x, y, z))), BRASS))
+    wide = 80
+    body = view(solids, deep=12)
+    img = Image.new("RGB", (body.width + 2 * (EDGE + wide), body.height + HEAD + 2 * wide + 70), "white")
+    img.paste(body, (EDGE + wide, HEAD + wide))
+    d = ImageDraw.Draw(img)
+    d.text((EDGE, 22), f"{'Front' if side == 'front' else 'Rear'} half: {len(here)} nuts", font=font(38, True), fill=INK)
+    d.text((EDGE, 68), "Cut open to show the slots. The flat face lies on the table." + (" The two slots at the lower left stay empty." if side == "front" else ""), font=font(27), fill=SOFT)
+    from_inside = set(L.FROM_INSIDE)
+    names = {p: n for n, p in L.low_nuts(side).items()}
+    for _, x, y, z, way in here:
+        px, py = EDGE + wide + x / CELL, HEAD + wide + (L.HEIGHT - y) / CELL
+        if z > 10:
+            d.regular_polygon((px, py, 24), 6, rotation=30, outline=high, width=4)
+            arrow(d, (EDGE + wide + (0 if way[0] < 0 else body.width) + way[0] * 4, py), way, high)
+        elif names[(x, y)] in from_inside:
+            arrow(d, (px + way[0] * 34, py - way[1] * 34), way, inside)
+        else:
+            edge = {(-1, 0): (EDGE + wide - 4, py), (1, 0): (EDGE + wide + body.width + 4, py), (0, -1): (px, HEAD + wide + body.height + 4), (0, 1): (px, HEAD + wide - 4)}[way]
+            arrow(d, edge, way, outside)
+    count = {outside: sum(n[3] < 10 and names[n[1:3]] not in from_inside for n in here), inside: sum(n[3] < 10 and names[n[1:3]] in from_inside for n in here), high: sum(n[3] > 10 for n in here)}
+    x, y = EDGE, img.height - 42
+    for colour, words in ((outside, "from outside"), (inside, "from inside, before the boards"), (high, "from outside, higher up, near the open edge")):
+        if count[colour]:
+            d.rectangle((x, y - 14, x + 28, y + 14), fill=colour)
+            text = f"{count[colour]} {words}"
+            d.text((x + 40, y), text, font=font(27), fill=INK, anchor="lm")
+            x += 80 + int(d.textlength(text, font=font(27)))
+    img.save(OUT / f"nuts-{side}-half.png")
+    return side
+
+
+def filled(job):
+    """One half with everything in it. The rear half first without the shelf and the CAN boards, then with them."""
+    side, done = job
+    parts = [n for n in L.PARTS if L.half(n) == side and n not in L.EMPTY and (done or n not in L.RAISED)]
+    late = {"CAN bar", "shelf"}
+    bolts = [b for b in K.bolts() if b[0] == side and (done or b[5] not in ("CAN bar", "mcp", "fob clamp"))]
+    solids = [(meshed(K.load(f"{side} half")), PLASTIC)]
+    for n in parts:
+        solids += [(meshed(s), COLOUR[L.kind(n)]) for label, s, _ in C.placed(n) if "marker" not in label and "wire" not in label and "allowance" not in label or label.startswith("mcp screw")]
+    solids += [(meshed(K.load(n)), CLAMP) for n, b in K.BUILD.items() if b[2] == side and n != "antenna block" and (done or n not in late)]
+    solids += [(meshed(K.rod(x, y, seat, seat + 3, 5.4).val()), STEEL) for _, x, y, seat, _, _ in bolts]
+    names = {n: ((e[0] + e[3]) / 2, (e[1] + e[4]) / 2) for n, e in ((n, L.envelope(n)) for n in parts)}
+    img, d = page(view(solids), f"{'Front' if side == 'front' else 'Rear'} half, looking into it",
+                  "Held against the knee plate. Clamps are pink." if side == "front" else "With the CAN boards and the shelf on." if done else
+                  "Faces the engine. Clamps are pink. The fob clamp's two bolts come later, with the shelf.", 110)
+    for n, (x, y) in names.items():
+        if done and n == "fob" or done and n in ("relay3", "relay4"):
+            continue                       # under the shelf and the CAN boards
+        x, y = x + {"can1": 5, "can2": 5}.get(n, 0), y + {"fob": 3}.get(n, 0)      # clear of a bolt and the bar
+        tag(d, spot(x, y), NAMES[n], 28)
+    if side == "front":
+        tag(d, spot(16.5, 14), "Empty", 26)
+    for _, x, y, _, long, _ in bolts:
+        px, py = spot(x, y)
+        d.ellipse((px - 20, py - 20, px + 20, py + 20), fill=BOLT[long], outline="white", width=3)
+        d.text((px, py), str(long), font=font(24, True), fill="white", anchor="mm")
+    x = EDGE
+    for long in sorted({b[4] for b in bolts}):
+        count = sum(b[4] == long for b in bolts)
+        y = img.height - 50
+        d.ellipse((x, y - 20, x + 40, y + 20), fill=BOLT[long])
+        d.text((x + 20, y), str(long), font=font(24, True), fill="white", anchor="mm")
+        words = f"M3 × {long}, {count} here"
+        d.text((x + 52, y), words, font=font(27), fill=INK, anchor="lm")
+        x += 90 + int(d.textlength(words, font=font(27)))
+    img.save(OUT / f"{side}-half-{'filled' if done or side == 'front' else 'first'}.png")
+    return side
+
+
+def can_boards():
+    """The two small CAN boards on the relay clamp: from above without the bar, and cut through the engine board with it."""
+    cell, (x0, wide) = .06, (2, 72)
+    clamp, behind = (K.load("relay clamp"), CLAMP), K.box(-5, 18, 0, 90, 60, 60).val()          # what lies behind the cut
+    foam = (K.box(L.BAR_BOLT[0] - 5, 12.6, L.PARTS["can1"][3] + 3.35, L.BAR_BOLT[0] + 5, 36, L.BAR[0]).val(), "#4d5963")
+    boards = [(s, "#8a86d6" if "PCB" in n else c) for b in ("can1", "can2") for n, s, c in C.placed(b) if "wires" not in n]
+    frames = []
+    for items, side in ((([clamp, *boards]), False), ([(s.intersect(behind), c) for s, c in (clamp, *boards, foam, (K.load("CAN bar"), "#d0606a")) if s.BoundingBox().ymax > 18.1], True)):
+        meshes, colours = [], []
+        for shape, colour in items:
+            m = meshed(shape)
+            v = m.vertices
+            v = np.c_[v[:, 0] - x0, v[:, 2] - 26, 60 - v[:, 1]] if side else np.c_[v[:, 0] - x0, v[:, 1] - 3, v[:, 2]]
+            m = trimesh.Trimesh(v, m.faces, process=False)
+            if m.volume < 0:
+                m.invert()
+            meshes.append(m)
+            colours.append(colour)
+        high, top = raster(meshes, wide, 19 if side else 42, cell)
+        out = np.full((*top.shape, 3), 255.0)
+        for n, colour in enumerate(colours):
+            out[top == n] = rgb(colour)
+        z = np.where(top < 0, -20, high)
+        edge = np.zeros(top.shape, bool)
+        edge[1:] |= (abs(np.diff(z, axis=0)) > .3) | (np.diff(top, axis=0) != 0)
+        edge[:, 1:] |= (abs(np.diff(z, axis=1)) > .3) | (np.diff(top, axis=1) != 0)
+        out[edge] = rgb(LINE)
+        frames.append(Image.fromarray(out.astype("uint8")[::-1]))
+    a, b = frames
+    img = Image.new("RGB", (a.width + 470, a.height + b.height + 270), "white")
+    d = ImageDraw.Draw(img)
+    img.paste(a, (EDGE, 150))
+    img.paste(b, (EDGE, 230 + a.height))
+    d.text((EDGE, 22), "The two CAN boards on the relay clamp", font=font(38, True), fill=INK)
+    d.text((EDGE, 84), "From above, before the bar goes on", font=font(29), fill=SOFT)
+    d.text((EDGE, 170 + a.height), "Cut through the engine board, with the bar bolted down", font=font(29), fill=SOFT)
+    right = EDGE + a.width + 24
+
+    def at(x, y):
+        return EDGE + (x - x0) / cell, 150 + (45 - y) / cell
+
+    def side_at(x, z):
+        return EDGE + (x - x0) / cell, 230 + a.height + (45 - z) / cell
+
+    for tip, words in ((at(66, 31), "Body board"), (at(66, 18), "Engine board"), (at(58.3, 40.5), "Window for the bar"), (at(53, 8), "Post, one M3 × 12"),
+                       (side_at(53.3, 38.6), "Bar"), (side_at(53.3, 35.6), "Foam on the chip"), (side_at(66, 32.6), "Board"), (side_at(71, 29), "Relay clamp")):
+        d.line((*tip, right - 10, tip[1]), fill=LINE, width=3)
+        d.text((right, tip[1]), words, font=font(29, True), fill=INK, anchor="lm")
+    x, y = at(37.6, 0)
+    for z, words in ((30.8, "3.3 V, GND, RX, TX"), (17.8, "3.3 V, GND, RX, TX")):
+        d.text((x - 16, at(0, z)[1]), words, font=font(27, True), fill=INK, anchor="rm")
+    d.text((at(62.3, 0)[0], at(0, 24.3)[1]), "CANH, CANL", font=font(24, True), fill=INK, anchor="mm")
+    img.save(OUT / "can-boards.png")
+    return "can boards"
+
+
+def bed(number):
+    """One print bed from above."""
+    import plates
+    return view([(m, "#6fa3bd") for _, m in plates.laid_out(number)], plates.BED, plates.BED).resize((720, 720))
+
+
+BEDS = {1: ("Printer 1: front half", "4 h 51 min, 146 g"), 2: ("Printer 2: rear half", "4 h 31 min, 134 g"),
+        3: ("Printer 3: spacers, antenna block", "1 h 31 min, 42 g"), 4: ("Printer 4: clamps", "1 h 27 min, 40 g")}
+
+
+def beds(pictures):
+    img = Image.new("RGB", (1530, 1680), "white")
+    d = ImageDraw.Draw(img)
+    for (title, line), picture, (x, y) in zip(BEDS.values(), pictures, ((30, 90), (780, 90), (30, 920), (780, 920))):
+        img.paste(picture, (x, y))
+        d.rectangle((x, y, x + 720, y + 720), outline="#8a939a", width=2)
+        d.text((x, y - 74), title, font=font(32, True), fill=INK)
+        d.text((x, y - 36), line, font=font(26), fill=SOFT)
+    img.save(OUT / "four-beds.png")
+
+
+if __name__ == "__main__":
+    OUT.mkdir(parents=True, exist_ok=True)
+    with ProcessPoolExecutor(2) as pool:
+        print(*pool.map(nuts, ("front", "rear")), *pool.map(filled, (("front", True), ("rear", False), ("rear", True))), pool.submit(can_boards).result())
+        beds(list(pool.map(bed, BEDS)))

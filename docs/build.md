@@ -414,12 +414,27 @@ Build, configure and flash by following the [firmware README](../crates/firmware
 
 ## 8. Case
 
-The printed case is still being designed, so there are no case files yet. Bench tests need no case. **Do not install the bare boards in a car.** They need a closed case that:
+Bench tests need no case. **Do not install the bare boards in a car.** They need a closed case that:
 
 - covers every contact and joint, so nothing metal in the car can touch them;
 - holds the boards, relays and fuses firmly, and relieves the strain on every wire;
 - is made of a material that keeps its shape in a parked car in summer (not PLA);
 - leaves the fuses within reach, and is fixed clear of the pedals, the steering column and airbags.
+
+`hardware/enclosure-v2` holds such a case: two halves, 170 x 96 x 72 mm, in PETG, bolted behind the knee plate. It fits the boards, wire lengths and car listed in its [measurements](../hardware/enclosure-v2/MEASUREMENTS.md). Measure yours before you print. Fit and strength were checked on a computer. Heat, vibration and antenna reception have not been tested in the car.
+
+- [assembly-instructions.pdf](../hardware/enclosure-v2/assembly-instructions.pdf): nuts, boards, cables and mounting.
+- [drilling-template.pdf](../hardware/enclosure-v2/drilling-template.pdf): the four holes in the knee plate. Print it at 100%.
+
+To make the print files you need Python 3.12 and, for `plates.py`, PrusaSlicer on a Mac with the Prusa MINI profiles. They go to `print/`:
+
+```sh
+cd hardware/enclosure-v2
+python3.12 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+.venv/bin/python concept.py
+.venv/bin/python plates.py
+```
 
 ## 9. Check your car
 

@@ -1,0 +1,9 @@
+cadquery==2.8.0
+trimesh==5.2.5
+pillow==13.0.0
+numpy==2.5.5
+scipy==1.18.1
+reportlab
+manifold3d==4.0.0
+shapely==2.2.0
+networkx==3.7
