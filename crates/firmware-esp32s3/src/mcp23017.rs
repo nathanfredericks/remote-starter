@@ -3,8 +3,8 @@
 //! expander pin is read.
 //!
 //! # Wiring
-//! I2C `0x20` (`A2 = A1 = A0 = GND`), SCL = `GPIO 1`, SDA = `GPIO 2`. `/RESET` (chip pin 18)
-//! is held high by the heartbeat circuit and pulled low by KILL (`GPIO 48`); see
+//! I2C `0x20` (`A2 = A1 = A0 = GND`). `/RESET` (chip pin 18)
+//! is held high by the heartbeat circuit and pulled low by KILL; see
 //! [`crate::failsafe`].
 //!
 //! | Chip pin | [`OutputMask`] bit | Function |
@@ -214,7 +214,7 @@ impl<I: I2c> Mcp23017<I> {
         }
     }
 
-    /// Reads the `/RESET` line through `GPIO 48`: `true` = out of reset.
+    /// Reads the `/RESET` line through the KILL pin: `true` = out of reset.
     #[cfg(feature = "bench")]
     pub fn reset_line_high(&self) -> bool {
         self.kill.reset_line_high()

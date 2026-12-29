@@ -1,24 +1,10 @@
-//! `firmware-esp32s3`: Embassy async firmware entrypoint for the remote start controller on
-//! the LilyGo T-SIM7080G-S3 (ESP32-S3, 16 MB Flash / 8 MB PSRAM).
-//!
-//! # Pins (docs/build.md, "Pins")
-//! | GPIO | Function |
-//! |---|---|
-//! | 1 / 2 | I2C SCL / SDA to the `MCP23017` |
-//! | 8 / 9 / 10 | `START_SENSE` / `BRAKE_SENSE` / `VBAT_SENSE` (`ADC1`) |
-//! | 11 / 13 | `TWAI` TX / RX (engine bus) |
-//! | 14 / 17 / 18 / 47 | `MCP2515` SCK / MOSI / MISO / CS (body bus, receive only) |
-//! | 16 | KY-028 cabin sensor output (`ADC2_CH5`), never driven |
-//! | 21 | Heartbeat, a 20 Hz software toggle |
-//! | 44 | `CAN_PWR_EN` (active low) |
-//! | 48 | KILL: an input normally, output-low to kill, never driven high |
-//!
-//! Board-internal pins: PMU I2C on 15 / 7, modem UART on 4 / 5, PWRKEY 41, DTR 42, RI 3.
+//! `firmware-esp32s3`: Embassy async firmware entrypoint for the remote start controller on an
+//! ESP32-S3 board with a cellular modem. The board and its pins are in [`boards`].
 //!
 //! # Supervision
 //! - **Heartbeat and KILL** ([`failsafe`]): the `MCP23017` `/RESET` pin is held high only
-//!   while the firmware keeps toggling `GPIO 21`, and is pulled low at once by `GPIO 48`.
-//!   With `/RESET` low every output is off and every relay opens.
+//!   while the firmware keeps toggling the heartbeat pin, and is pulled low at once by the KILL
+//!   pin. With `/RESET` low every output is off and every relay opens.
 //! - **Safety tick** ([`Car::tick`](rstart_core::control::Car::tick)): sense inputs, the
 //!   ignition supervisor, the CAN buses and the trip in progress are serviced every 5 ms, also
 //!   while the main loop waits for the modem. The brake is a KILL.
@@ -51,6 +37,7 @@ mod bench_outputs;
 mod bench_sense;
 mod ble_driver;
 mod board;
+mod boards;
 mod can_drivers;
 mod config;
 mod crash;
@@ -78,7 +65,7 @@ use embassy_time::{Duration, Timer};
 
 // The ESP-IDF second-stage bootloader that espflash writes needs this app descriptor.
 esp_bootloader_esp_idf::esp_app_desc!();
-use esp_hal::gpio::{Input, InputConfig, Level, Output, OutputConfig, Pull};
+use esp_hal::gpio::{Input, InputConfig, Level, Output, OutputConfig, Pin, Pull};
 use esp_hal::i2c::master::{Config as I2cConfig, I2c};
 use esp_hal::rng::Rng;
 use esp_hal::rtc_cntl::sleep::{LowPower, RtcSleepConfig};
@@ -87,10 +74,6 @@ use esp_hal::time::Rate;
 use esp_hal::timer::timg::TimerGroup;
 use esp_hal::twai::{BaudRate, TwaiConfiguration, TwaiMode};
 use esp_hal::uart::{Config as UartConfig, Uart};
-#[cfg(feature = "bench")]
-use esp_hal::usb::usb_serial_jtag::{UsbSerialJtag, UsbSerialJtagRx};
-#[cfg(feature = "bench")]
-use esp_hal::Async;
 use esp_println::println;
 use esp_storage::FlashStorage;
 use rstart_core::control::{BootParts, CarDrivers, Controller, LinkKeys, Next, Settings};
@@ -101,14 +84,14 @@ use rstart_core::{CanBus, CanProfileConfig, HardwareWatchdog, RelayOutputs};
 use rstart_proto::UNKNOWN_CABIN_C_X10;
 
 use crate::at::{ModemConfig, ModemTimingConfig};
-use crate::axp2101::Axp2101;
 #[cfg(feature = "bench")]
 use crate::bench::BenchCommand;
 #[cfg(feature = "bench")]
 use crate::bench_console::BenchConsole;
 use crate::ble_driver::EspBleRadio;
 use crate::board::{EmbassyClock, EspAlive, EspBoard, EspCsprng};
-use crate::can_drivers::{CsSpiDevice, DualCanBus, EspTwai, Mcp2515};
+use crate::boards::{Console, ModemPower};
+use crate::can_drivers::{CsSpiDevice, DrivenPins, DualCanBus, EspTwai, Mcp2515};
 use crate::config::{
     BoardHardwareConfig, FIRMWARE_VERSION, RSTART_APN, RSTART_BLE_CLIENT_STATIC_PUB,
     RSTART_CLIENT_VERIFYING_PUB, RSTART_DEVICE_ID, RSTART_DEVICE_STATIC_PRIV,
@@ -116,22 +99,21 @@ use crate::config::{
 };
 use crate::failsafe::KillPin;
 use crate::flash_ota::{AsyncFlashAdapter, EspWatchdog, RawFlash};
-use crate::inputs_adc::{CabinInput, EspSafetyInputs};
+use crate::inputs_adc::EspSafetyInputs;
 use crate::mcp23017::Mcp23017;
 use crate::modem_uart::ModemUart;
 use crate::ota_storage::{EspOtaStorage, OtaSlot};
-use crate::sim7080g::Sim7080g;
 use crate::timed_i2c::TimedI2c;
 
 /// How long the engine runs after a start sent from the bench (s).
 #[cfg(feature = "bench")]
 const BENCH_START_RUN_S: u16 = 900;
 
-/// Reads the bench console's USB port.
+/// Reads the bench commands.
 #[cfg(feature = "bench")]
 #[embassy_executor::task]
-async fn bench_task(usb: UsbSerialJtagRx<'static, Async>) {
-    bench::read_commands(usb).await
+async fn bench_task(console: boards::ConsoleRx) {
+    bench::read_commands(console).await
 }
 
 /// After a pass of the main loop, which began at `began_ms`: runs the bench commands that switch
@@ -164,6 +146,7 @@ async fn serve_bench(controller: &mut Controller<EspBoard>, began_ms: u64) {
 #[esp_rtos::main]
 async fn main(spawner: Spawner) {
     let peripherals = esp_hal::init(esp_hal::Config::default());
+    let parts = boards::take_parts!(peripherals);
     let hw_cfg = BoardHardwareConfig::default_config();
     // A timer wake from deep sleep can only be the end of the hibernate sleep (the only deep
     // sleep this firmware takes): the wall time saved before it, plus its length, is usable.
@@ -178,31 +161,29 @@ async fn main(spawner: Spawner) {
     let mut watchdog = EspWatchdog::new(timg0.wdt, hw_cfg.watchdog_timeout_ms);
     watchdog.feed();
 
+    // 2. KILL before anything else can energise an output.
+    let kill = KillPin::at_boot(parts.kill).await;
+
+    //    The console, then the heartbeat (20 Hz software toggle).
+    let console = Console::open(parts.console);
     println!(
         "rstart firmware v{} boot, {}",
         FIRMWARE_VERSION,
         config::BUILD_MARKER
     );
-
-    // 2. KILL before anything else can energise an output.
-    let kill = KillPin::at_boot(peripherals.GPIO48).await;
-
-    //    Heartbeat on GPIO21 (20 Hz software toggle) and, in a bench build, the USB console.
     failsafe::kick();
-    match failsafe::heartbeat_task(failsafe::heartbeat_pin(peripherals.GPIO21, &kill)) {
+    match failsafe::heartbeat_task(failsafe::heartbeat_pin(parts.heartbeat, &kill)) {
         Ok(token) => spawner.spawn(token),
         Err(_) => println!("heartbeat: task did not start"),
     }
     #[cfg(feature = "bench")]
-    {
-        let (usb_rx, _usb_tx) = UsbSerialJtag::new(peripherals.USB_DEVICE)
-            .into_async()
-            .split();
-        match bench_task(usb_rx) {
-            Ok(token) => spawner.spawn(token),
-            Err(_) => println!("bench: task did not start"),
-        }
+    match bench_task(console.into_rx()) {
+        Ok(token) => spawner.spawn(token),
+        Err(_) => println!("bench: task did not start"),
     }
+    // The port must stay open for as long as anything prints.
+    #[cfg(not(feature = "bench"))]
+    core::mem::forget(console);
     let reduced = is_reduced(restarts::count_start());
     if reduced {
         println!("*** REDUCED MODE: no outputs, CAN or offline log; link and updates work ***");
@@ -218,23 +199,16 @@ async fn main(spawner: Spawner) {
     #[cfg(feature = "wifi-dev")]
     let wifi = wifi_link::init(&spawner, peripherals.WIFI);
 
-    // 3. AXP2101 PMU on I2C0 (SDA=GPIO15, SCL=GPIO7). It must be set up before the
-    //    MCP23017 is used: ALDO2 feeds the I2C pull-ups of GPIO1 / GPIO2.
-    let i2c0 = I2c::new(peripherals.I2C0, I2cConfig::default())
-        .expect("I2C0 init")
-        .with_sda(peripherals.GPIO15)
-        .with_scl(peripherals.GPIO7)
-        .into_async();
-    let mut pmu = Axp2101::new_with_addr(TimedI2c(i2c0), hw_cfg.axp2101_addr);
-    let pmu_ok = pmu.init().await.is_ok();
-    println!("pmu: {}", if pmu_ok { "ok" } else { "setup failed" });
+    // 3. The modem's supply, before the expander: on the LilyGo the same chip feeds the pull-ups
+    //    of the expander's I2C bus.
+    let modem_power = ModemPower::up(parts.modem_power).await;
 
-    // 4. MCP23017 on I2C1 (SCL=GPIO1, SDA=GPIO2); KILL on GPIO48. /RESET rises once the
-    //    heartbeat has pumped for a moment, so the first answer can take a few hundred ms.
+    // 4. MCP23017 on I2C1. /RESET rises once the heartbeat has pumped for a moment, so the first
+    //    answer can take a few hundred ms.
     let i2c1 = I2c::new(peripherals.I2C1, I2cConfig::default())
         .expect("I2C1 init")
-        .with_sda(peripherals.GPIO2)
-        .with_scl(peripherals.GPIO1)
+        .with_sda(parts.sda)
+        .with_scl(parts.scl)
         .into_async();
     let mut relays = Mcp23017::new_with_addr(TimedI2c(i2c1), kill, hw_cfg.mcp23017_addr);
     let mut expander_answers = false;
@@ -260,30 +234,32 @@ async fn main(spawner: Spawner) {
         }
     );
 
-    // 5. Sense inputs on ADC1: START_SENSE (GPIO8), BRAKE_SENSE (GPIO9), VBAT_SENSE (GPIO10).
-    //    Cabin sensor (KY-028) on ADC2, GPIO16; not read in the Wi-Fi build (ADC2 and Wi-Fi
-    //    cannot work together).
-    let has_cabin_sensor = !cfg!(feature = "wifi-dev");
+    // 5. Sense inputs on ADC1, and the cabin sensor (KY-028).
     let safety_inputs = EspSafetyInputs::new(
         peripherals.ADC1,
-        peripherals.GPIO8,
-        peripherals.GPIO9,
-        peripherals.GPIO10,
-        has_cabin_sensor.then(|| CabinInput::new(peripherals.ADC2, peripherals.GPIO16)),
+        parts.start_sense,
+        parts.brake_sense,
+        parts.vbat_sense,
+        parts.cabin,
     );
 
-    // 6. CAN. The rail is switched on first (CAN_PWR_EN = GPIO44, active low; its 10 kΩ
+    // 6. CAN. The rail is switched on first (CAN_PWR_EN, active low; its 10 kΩ
     //    gate pull-up keeps the rail off until here) so that no pin is ever set up against
     //    an unpowered chip; the proper power-down sequence then runs before the main loop
     //    starts.
-    //    Engine bus: TWAI 500 kbit/s, TX=GPIO11, RX=GPIO13.
-    //    Body bus: MCP2515 on SPI2, SCK=GPIO14, MOSI=GPIO17, MISO=GPIO18, CS=GPIO47, no INT.
-    let can_pwr_en = Output::new(peripherals.GPIO44, Level::Low, OutputConfig::default());
+    //    Engine bus: TWAI 500 kbit/s. Body bus: MCP2515 on SPI2, no INT.
+    let driven_pins = DrivenPins {
+        twai_tx: parts.can_tx.number(),
+        sck: parts.sck.number(),
+        mosi: parts.mosi.number(),
+        cs: parts.cs.number(),
+    };
+    let can_pwr_en = Output::new(parts.can_power, Level::Low, OutputConfig::default());
     Timer::after(Duration::from_millis(10)).await;
     let twai_cfg = TwaiConfiguration::new(
         peripherals.TWAI0,
-        peripherals.GPIO13,
-        peripherals.GPIO11,
+        parts.can_rx,
+        parts.can_tx,
         BaudRate::B500K,
         if config::HS_CAN_LISTEN_ONLY {
             TwaiMode::ListenOnly
@@ -294,51 +270,42 @@ async fn main(spawner: Spawner) {
     .into_async();
     // Pulled down, so that the pin does not float with the MCP2515 off or not fitted. The input
     // signal of a configured pin is frozen, so the SPI driver leaves the pull-down on.
-    let mcp2515_so = Input::new(
-        peripherals.GPIO18,
-        InputConfig::default().with_pull(Pull::Down),
-    );
+    let mcp2515_so = Input::new(parts.miso, InputConfig::default().with_pull(Pull::Down));
     let spi2 = Spi::new(
         peripherals.SPI2,
         SpiConfig::default().with_frequency(Rate::from_mhz(4)),
     )
     .expect("SPI2 init")
-    .with_sck(peripherals.GPIO14)
+    .with_sck(parts.sck)
     .with_miso(mcp2515_so.peripheral_input())
-    .with_mosi(peripherals.GPIO17)
+    .with_mosi(parts.mosi)
     .into_async();
-    let mcp2515_cs = Output::new(peripherals.GPIO47, Level::High, OutputConfig::default());
+    let mcp2515_cs = Output::new(parts.cs, Level::High, OutputConfig::default());
     let mcp2515 = Mcp2515::new(
         CsSpiDevice::new(spi2, mcp2515_cs),
         hw_cfg.mcp2515_crystal_hz,
         hw_cfg.ms_can_bitrate,
     )
     .expect("MCP2515 bit timing");
-    let mut can = DualCanBus::new_powered(EspTwai::new(twai_cfg), mcp2515, can_pwr_en);
+    let mut can = DualCanBus::new_powered(EspTwai::new(twai_cfg), mcp2515, can_pwr_en, driven_pins);
     let _ = can.set_power(false).await;
 
-    // 7. SIM7080G modem on UART1 (RX=GPIO4, TX=GPIO5, 115200 baud, PWRKEY=GPIO41, DTR=GPIO42; RI on GPIO3 is not used).
+    // 7. The modem on UART1, 115200 baud.
     let (modem_rx, modem_tx) = Uart::new(
         peripherals.UART1,
         UartConfig::default().with_baudrate(115_200),
     )
     .expect("UART1 init")
-    .with_rx(peripherals.GPIO4)
-    .with_tx(peripherals.GPIO5)
+    .with_rx(parts.modem_rx)
+    .with_tx(parts.modem_tx)
     .into_async()
     .split();
     match modem_uart::modem_rx_task(modem_rx) {
         Ok(token) => spawner.spawn(token),
         Err(_) => println!("modem: receive task did not start"),
     }
-    // GPIO41 drives PWRKEY through an inverting NPN stage: it must rest LOW (released).
-    let pwrkey = Output::new(peripherals.GPIO41, Level::Low, OutputConfig::default());
-    let dtr = Output::new(peripherals.GPIO42, Level::Low, OutputConfig::default());
-    let modem = Sim7080g::new(
+    let modem = modem_power.modem(
         ModemUart(modem_tx),
-        pwrkey,
-        dtr,
-        pmu,
         ModemConfig {
             apn: RSTART_APN,
             relay_host: RSTART_RELAY_HOST,
@@ -410,7 +377,7 @@ async fn main(spawner: Spawner) {
             keepalive_active_ms: hw_cfg.keepalive_active_ms,
             slept_s: woke_from_hibernate_timer.then_some(hw_cfg.hibernate_sleep_secs),
             reduced,
-            has_cabin_sensor,
+            has_cabin_sensor: boards::HAS_CABIN_SENSOR,
         },
     })
     .await;

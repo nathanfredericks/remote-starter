@@ -209,7 +209,7 @@ impl BenchConsole {
                  heartbeat is stopped; type release and hb start, then kill again"
             ),
             KillCheck::Failed { outputs_off } => println!(
-                "kill: FAILED and released, the expander still answers (GPIO 48 to pin \
+                "kill: FAILED and released, the expander still answers (KILL wire to pin \
                  18 open?); {}",
                 if outputs_off {
                     "outputs switched off over I2C"

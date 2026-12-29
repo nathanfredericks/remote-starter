@@ -5,9 +5,9 @@
 //!
 //! | Feature | Behaviour |
 //! |---|---|
-//! | `test-kill-1s` | `GPIO 48` is driven low 1.0 s after the START output turns on |
-//! | `test-hb-starve` | The `GPIO 21` toggle stops when the START output turns on |
-//! | `test-single-path` | Dry check: START is held until the stop under test acts; with `test-hb-starve`, `GPIO 48` stays an input |
+//! | `test-kill-1s` | KILL is driven low 1.0 s after the START output turns on |
+//! | `test-hb-starve` | The heartbeat stops when the START output turns on |
+//! | `test-single-path` | Dry check: START is held until the stop under test acts; with `test-hb-starve`, the KILL pin stays an input |
 //! | `test-crank-cap-3s` | KILL 3 s after START-on if the engine does not run by then; `out start on` ends then too |
 //! | `test-run-cap-30s` | The session ends 30 s after START is released |
 //!

@@ -164,7 +164,7 @@ pub struct RawInputs {
 pub struct InputSnapshot {
     /// `true` when the brake pedal is pressed. A failed or invalid read counts as pressed.
     pub brake: bool,
-    /// `true` when the car's START wire is high (`START_SENSE`, GPIO 8).
+    /// `true` when the car's START wire is high (`START_SENSE`).
     pub start_sense: bool,
     /// `true` when the latest MCP23017 probe ([`RelayOutputs::probe`]) was answered. Used
     /// only while `M` is on in the master check: an expander that stops answering there
@@ -203,7 +203,7 @@ pub enum SelfTestFailure {
     HeartbeatDidNotRecover,
     /// The expander lost its direction registers while the heartbeat was running (open C2).
     ResetWhilePumping,
-    /// The expander still answered while KILL (GPIO 48) was held low.
+    /// The expander still answered while KILL was held low.
     KillDidNotReset,
     /// The expander did not answer again after KILL was released.
     KillDidNotRecover,

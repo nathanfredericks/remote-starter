@@ -1,9 +1,9 @@
-//! Heartbeat (`GPIO 21`) and KILL (`GPIO 48`): the two hardware paths that pull the
+//! Heartbeat and KILL: the two hardware paths that pull the
 //! `MCP23017` `/RESET` pin low and switch every output off (docs/build.md,
 //! "Logic board: expander and heartbeat").
 //!
 //! # Heartbeat
-//! `GPIO 21` drives a charge pump that holds `/RESET` high only while the pin keeps toggling.
+//! The heartbeat pin drives a charge pump that holds `/RESET` high only while the pin keeps toggling.
 //! The toggle is a plain GPIO write from an executor task, 20 times a second. It is **never**
 //! produced by LEDC, RMT or any other peripheral that keeps running by itself, so it stops
 //! when the firmware stops:
@@ -17,7 +17,7 @@
 //! and 1.2 to 3.1 s with it left low (measured on one board).
 //!
 //! # KILL
-//! `GPIO 48` is wired straight to `/RESET`. It is an input normally and an output driven low
+//! The KILL pin is wired straight to `/RESET`. It is an input normally and an output driven low
 //! to kill. It is never driven high: [`KillPin`] has no code path that does so.
 
 use core::panic::PanicInfo;
@@ -25,8 +25,8 @@ use core::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use embassy_time::{Duration, Instant, Ticker, Timer};
 use esp_hal::gpio::{Flex, InputConfig, Level, Output, OutputConfig, Pull};
-use esp_hal::peripherals::{GPIO21, GPIO48};
 
+use crate::boards::{HeartbeatGpio, KillGpio};
 use crate::mcp23017::KILL_HOLD_MS;
 
 /// Half period of the heartbeat: one edge every 25 ms is a 20 Hz square wave.
@@ -40,7 +40,7 @@ static INHIBITED: AtomicBool = AtomicBool::new(false);
 static KILL_DISABLED: AtomicBool = AtomicBool::new(false);
 
 /// Test build only (heartbeat-only dry check): while `true`, [`KillPin::assert`] leaves
-/// `GPIO 48` an input.
+/// the pin an input.
 #[cfg(feature = "test-single-path")]
 pub fn set_kill_disabled(disabled: bool) {
     KILL_DISABLED.store(disabled, Ordering::Relaxed);
@@ -105,17 +105,17 @@ fn loop_alive() -> bool {
     now_ms32().wrapping_sub(LAST_KICK_MS.load(Ordering::Relaxed)) <= LOOP_GAP_LIMIT_MS
 }
 
-/// Creates the heartbeat output on `GPIO 21`, starting low. It takes the [`KillPin`] as proof
+/// Creates the heartbeat output, starting low. It takes the [`KillPin`] as proof
 /// that KILL came first: a heartbeat would keep alive what the expander still holds.
-pub fn heartbeat_pin(gpio21: GPIO21<'static>, _after_kill: &KillPin) -> Output<'static> {
-    Output::new(gpio21, Level::Low, OutputConfig::default())
+pub fn heartbeat_pin(gpio: HeartbeatGpio, _after_kill: &KillPin) -> Output<'static> {
+    Output::new(gpio, Level::Low, OutputConfig::default())
 }
 
 /// Toggles the heartbeat pin every [`HEARTBEAT_HALF_PERIOD_MS`] while the supervisory loop
 /// is alive and the heartbeat is not inhibited.
 ///
 /// A requested stop parks the pin low. That is the slower of the two stopped levels: with
-/// GPIO 21 low, D2 conducts and R_up charges C1 as well as C2, so the
+/// the pin low, D2 conducts and R_up charges C1 as well as C2, so the
 /// self-test and `hb stop` always measure the worst case. A hang leaves the pin at either
 /// level.
 #[embassy_executor::task]
@@ -131,7 +131,7 @@ pub async fn heartbeat_task(mut pin: Output<'static>) {
     }
 }
 
-/// `GPIO 48`, tied to the `MCP23017` `/RESET` pin.
+/// The KILL pin, tied to the `MCP23017` `/RESET` pin.
 ///
 /// The output latch is set low once, before the output driver is ever enabled, and is never
 /// changed again. The only thing that changes afterwards is whether the driver is enabled.
@@ -145,8 +145,8 @@ pub struct KillPin {
 impl KillPin {
     /// Takes the pin and pulls `/RESET` low for [`KILL_HOLD_MS`]. After a fast MCU reset (a
     /// brownout while cranking) the expander can still hold its old output latches.
-    pub async fn at_boot(gpio48: GPIO48<'static>) -> Self {
-        let mut kill = Self::new(gpio48);
+    pub async fn at_boot(gpio: KillGpio) -> Self {
+        let mut kill = Self::new(gpio);
         kill.assert();
         Timer::after(Duration::from_millis(KILL_HOLD_MS)).await;
         kill.release();
@@ -156,12 +156,12 @@ impl KillPin {
     /// Takes the pin from whoever has it. Only the panic handler has a [`PanicInfo`].
     pub fn for_panic(_: &PanicInfo) -> Self {
         // SAFETY: the firmware does not go on, so the pin has no other user any more.
-        Self::new(unsafe { GPIO48::steal() })
+        Self::new(unsafe { KillGpio::steal() })
     }
 
-    /// Takes `GPIO 48` as an input with no pull resistor and the output latch low.
-    fn new(gpio48: GPIO48<'static>) -> Self {
-        let mut pin = Flex::new(gpio48);
+    /// Takes the pin as an input with no pull resistor and the output latch low.
+    fn new(gpio: KillGpio) -> Self {
+        let mut pin = Flex::new(gpio);
         pin.set_output_enable(false);
         pin.set_level(Level::Low);
         pin.apply_output_config(&OutputConfig::default().with_pull(Pull::None));

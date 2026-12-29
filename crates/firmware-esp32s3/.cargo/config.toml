@@ -1,3 +1,7 @@
+[alias]
+# The Waveshare board: `cargo +esp waveshare`, with `--features bench` for its bench build.
+waveshare = "build --release --no-default-features --features board-waveshare"
+
 [target.xtensa-esp32s3-none-elf]
 runner = "espflash flash --monitor --flash-size 16mb --partition-table ./partitions.csv"
 rustflags = [

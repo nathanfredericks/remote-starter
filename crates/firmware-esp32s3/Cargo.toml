@@ -27,19 +27,23 @@ license = "MIT"
 rust-version = "1.95"
 
 [features]
-default = []
+default = ["board-lilygo"]
+# The board, exactly one (src/boards/mod.rs): the LilyGo T-SIM7080G-S3, or the Waveshare
+# ESP32-S3-SIM7670G-4G V2, which needs --no-default-features.
+board-lilygo = []
+board-waveshare = []
 # USB bench console (src/bench.rs). Placeholder keys allowed. Never with `prod-secure`.
 bench = ["rstart-core/bench"]
 # Production build: does not compile together with a development feature.
 prod-secure = []
 # Test builds for the dry stop runs and first cranks (docs/checks.md). They never ship: each one prints a
 # banner at boot, each turns on `bench`, and none compiles together with `prod-secure`.
-# GPIO 48 is driven low 1.0 s after the START output turns on.
+# KILL is driven low 1.0 s after the START output turns on.
 test-kill-1s = ["bench"]
-# The GPIO 21 heartbeat stops when the START output turns on.
+# The heartbeat stops when the START output turns on.
 test-hb-starve = ["bench"]
 # Dry-check modifier for the two builds above: START is held until the stop under test
-# acts, and with `test-hb-starve` GPIO 48 stays an input (KILL disabled).
+# acts, and with `test-hb-starve` the KILL pin stays an input.
 test-single-path = ["bench"]
 # Any START output ends 3 s after it turns on.
 test-crank-cap-3s = ["bench"]

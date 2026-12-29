@@ -5,7 +5,7 @@
 pub enum LinkKind {
     /// Wi-Fi station link; not metered.
     Wifi,
-    /// SIM7080G cellular link; counts against the data budget.
+    /// Cellular link; counts against the data budget.
     Cellular,
 }
 

@@ -1,12 +1,10 @@
 //! Zero-heap async AT/UDP/GNSS driver for the `SIM7080G` modem on the LilyGo T-SIM7080G-S3.
 //!
-//! # Hardware Pinout (`UART1`, `115200` baud)
-//! - `GPIO 4` (`RX`), `GPIO 5` (`TX`)
-//! - `GPIO 41` (`PWRKEY` control): idles LOW. A HIGH pulse of at least 1.0 s turns on the
-//!   board's NPN stage (Q5), which pulls the module's `PWRKEY` low. This matches LilyGo's own
-//!   start sequence; driving GPIO41 HIGH at rest would hold `PWRKEY` asserted.
-//! - `GPIO 42` (`DTR`, LOW wakes UART from sleep)
-//! - `GPIO 3` (`RI`, ring indicator / URC wake)
+//! # Control pins
+//! - `PWRKEY` control: idles LOW. A HIGH pulse of at least 1.0 s turns on the board's NPN stage
+//!   (Q5), which pulls the module's `PWRKEY` low. This matches LilyGo's own start sequence;
+//!   driving the pin HIGH at rest would hold `PWRKEY` asserted.
+//! - `DTR`: LOW keeps the modem's UART awake.
 //!
 //! # Key Behaviors
 //! - Probes `AT` before pulsing `PWRKEY`, so a modem that is already on (after an ESP-only
@@ -47,7 +45,7 @@ use crate::axp2101::Axp2101;
 /// Largest payload `AT+CASEND=<cid>,<datalen>` accepts (SIM7080 AT manual, 1..=1460).
 pub const MAX_UDP_PAYLOAD: usize = 1460;
 
-/// Length of the HIGH pulse on GPIO41, which holds the module's `PWRKEY` low through the board's
+/// Length of the HIGH pulse on the `PWRKEY` pin, which holds the module's `PWRKEY` low through the board's
 /// NPN stage (ms; datasheet >= 1000 ms to power on).
 const PWRKEY_HOLD_MS: u64 = 1_200;
 
@@ -116,7 +114,7 @@ where
         }
     }
 
-    /// Drives GPIO41 HIGH for `hold_ms`, which holds the module's `PWRKEY` low through the
+    /// Drives the `PWRKEY` pin HIGH for `hold_ms`, which holds the module's `PWRKEY` low through the
     /// board's NPN stage and toggles its power state, then releases it (LOW).
     async fn pulse_pwrkey(&mut self, hold_ms: u64) -> Result<(), HalError> {
         self.pwrkey.set_high().map_err(|_| HalError::IoError)?;

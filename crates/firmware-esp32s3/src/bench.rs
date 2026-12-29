@@ -1,4 +1,4 @@
-//! Bench commands typed on the Mac over the board's USB port (`scripts/bench.py`). Compiled
+//! Bench commands typed on the Mac over the console port (`scripts/bench.py`). Compiled
 //! only with the `bench` feature.
 //!
 //! One command per line. The reading task only parses; every command is carried out by the
@@ -12,8 +12,8 @@
 //! |---|---|
 //! | `help` | Lists the commands |
 //! | `sense` | Prints every sense input, the battery voltage, the cabin temperature and the CAN counters |
-//! | `hb stop` / `hb start` | Stops / resumes the heartbeat on `GPIO 21` |
-//! | `kill` / `release` | Holds / releases KILL on `GPIO 48` |
+//! | `hb stop` / `hb start` | Stops / resumes the heartbeat |
+//! | `kill` / `release` | Holds / releases KILL |
 //! | `out <name> on` / `out <name> off` | Switches one output on or off, leaving the others as they are; `<name>` is `m`, `run`, `acc`, `start`, `bypass`, `lock`, `unlock`, `trunk` or `horn`. A fob output (`lock`, `unlock`, `trunk`, `horn`) on is refused while another fob output or `start` is on, within 100 ms of `start` going off, and within the fob gap of a fob output going off. An output already on keeps its deadline. Each output switches itself off 30 s after its `on`, `start` at the crank cap if that is shorter |
 //! | `out off` | Switches every output off |
 //! | `can on` / `can off` | Powers the CAN boards and asks the engine for RPM, for 2 minutes |
@@ -131,7 +131,7 @@ pub fn parse(line: &str) -> BenchCommand {
     }
 }
 
-/// Reads lines from the USB port and queues the parsed commands.
+/// Reads lines from the console port and queues the parsed commands.
 pub async fn read_commands(mut rx: impl Read) -> ! {
     let mut line = [0u8; 48];
     let mut len = 0usize;

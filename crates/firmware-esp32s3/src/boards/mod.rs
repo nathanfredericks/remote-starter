@@ -1,0 +1,57 @@
+//! The boards that the firmware runs on, one file each. The feature `board-lilygo` (the default)
+//! or `board-waveshare` picks one, and only this file asks which.
+//!
+//! Every board file provides the same names, so one that is missing does not compile:
+//!
+//! | Name | What it is |
+//! |---|---|
+//! | `KillGpio`, `HeartbeatGpio` | The two pins of [`crate::failsafe`] |
+//! | `StartSenseGpio`, `BrakeSenseGpio`, `VbatSenseGpio` | The sense inputs, all on `ADC1` |
+//! | `take_parts!` | Moves this board's pins and own peripherals into [`Parts`] |
+//! | `ConsolePort`, `Console`, `ConsoleRx` | Where the log goes and the bench commands come from |
+//! | `ModemPowerParts`, `ModemPower`, `Modem` | The modem, its supply and its driver |
+//! | `CabinParts`, `Cabin`, `HAS_CABIN_SENSOR` | The input of the cabin sensor |
+
+use esp_hal::gpio::AnyPin;
+
+#[cfg(all(feature = "board-lilygo", feature = "board-waveshare"))]
+compile_error!(
+    "two boards are picked: board-waveshare needs --no-default-features, which drops board-lilygo"
+);
+#[cfg(not(any(feature = "board-lilygo", feature = "board-waveshare")))]
+compile_error!("no board is picked: add board-lilygo or board-waveshare");
+#[cfg(all(feature = "board-waveshare", not(feature = "board-lilygo")))]
+compile_error!("board-waveshare has no board file yet");
+
+#[cfg(feature = "board-lilygo")]
+mod lilygo;
+#[cfg(feature = "board-lilygo")]
+pub use lilygo::*;
+
+/// What the board brings to the drivers. Nothing in it is set up: KILL comes first.
+pub struct Parts {
+    pub kill: KillGpio,
+    pub heartbeat: HeartbeatGpio,
+    pub console: ConsolePort,
+    pub modem_power: ModemPowerParts,
+    /// The expander's I2C bus.
+    pub scl: AnyPin<'static>,
+    pub sda: AnyPin<'static>,
+    pub start_sense: StartSenseGpio,
+    pub brake_sense: BrakeSenseGpio,
+    pub vbat_sense: VbatSenseGpio,
+    pub cabin: CabinParts,
+    /// `CAN_PWR_EN`, active low.
+    pub can_power: AnyPin<'static>,
+    /// The engine bus.
+    pub can_tx: AnyPin<'static>,
+    pub can_rx: AnyPin<'static>,
+    /// The `MCP2515` of the body bus.
+    pub sck: AnyPin<'static>,
+    pub mosi: AnyPin<'static>,
+    pub miso: AnyPin<'static>,
+    pub cs: AnyPin<'static>,
+    /// The modem's UART, as the ESP32 sees it.
+    pub modem_rx: AnyPin<'static>,
+    pub modem_tx: AnyPin<'static>,
+}

@@ -14,33 +14,29 @@ use rstart_core::control::Board;
 use rstart_core::{Clock, Csprng, HardwareWatchdog};
 
 use crate::ble_driver::EspBleRadio;
+use crate::boards;
 use crate::can_drivers::{CsSpiDevice, DualCanBus};
 use crate::flash_ota::{AsyncFlashAdapter, EspWatchdog, RawFlash};
 use crate::inputs_adc::EspSafetyInputs;
 #[cfg(feature = "wifi-dev")]
 use crate::link::DualLink;
 use crate::mcp23017::Mcp23017;
-use crate::modem_uart::ModemUart;
 use crate::ota_storage::EspOtaStorage;
-#[cfg(not(feature = "wifi-dev"))]
-use crate::sim7080g::Sim7080g;
 use crate::timed_i2c::TimedI2c;
 use crate::{config, failsafe, restarts};
-
-type I2cBus = TimedI2c<I2c<'static, Async>>;
 
 pub struct EspBoard;
 
 impl Board for EspBoard {
     type Clock = EmbassyClock;
-    type Outputs = Mcp23017<I2cBus>;
+    type Outputs = Mcp23017<TimedI2c<I2c<'static, Async>>>;
     type Inputs = EspSafetyInputs;
     type Can = DualCanBus<CsSpiDevice<Spi<'static, Async>, Output<'static>>, Output<'static>>;
     type Alive = EspAlive;
     #[cfg(not(feature = "wifi-dev"))]
-    type Modem = Sim7080g<'static, ModemUart, Output<'static>, Output<'static>, I2cBus>;
+    type Modem = boards::Modem;
     #[cfg(feature = "wifi-dev")]
-    type Modem = DualLink<'static, ModemUart, Output<'static>, Output<'static>, I2cBus>;
+    type Modem = DualLink<boards::Modem>;
     type Radio = EspBleRadio;
     type Flash = AsyncFlashAdapter<'static>;
     type Slots = EspOtaStorage<RawFlash<'static>>;

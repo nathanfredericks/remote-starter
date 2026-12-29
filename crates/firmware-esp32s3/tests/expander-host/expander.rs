@@ -61,7 +61,7 @@ mod failsafe {
         static HEARTBEAT_STOPPED: Cell<Option<Instant>> = const { Cell::new(None) };
         static KILL: Cell<bool> = const { Cell::new(false) };
         static KILLS: Cell<u32> = const { Cell::new(0) };
-        /// The wire from `GPIO 48` to `/RESET` is not connected.
+        /// The KILL wire to `/RESET` is not connected.
         static KILL_WIRE_OPEN: Cell<bool> = const { Cell::new(false) };
         /// The heartbeat circuit holds `/RESET` high whatever the heartbeat does.
         static HEARTBEAT_WIRE_OPEN: Cell<bool> = const { Cell::new(false) };

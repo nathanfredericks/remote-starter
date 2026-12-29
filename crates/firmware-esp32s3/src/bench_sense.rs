@@ -115,7 +115,7 @@ fn print_outputs<I: I2c>(state: &CarState, held: OutputMask, relays: &Mcp23017<I
     println!(
         "reset line (pin 18): {}",
         if relays.is_kill_held() {
-            "not measured (this board drives GPIO 48 low)"
+            "not measured (this board drives KILL low)"
         } else if relays.reset_line_high() {
             "high"
         } else {

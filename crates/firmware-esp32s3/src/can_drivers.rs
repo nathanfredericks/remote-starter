@@ -1,19 +1,17 @@
 //! Dual-bus CAN driver (docs/build.md, "CAN power switch and CAN boards"):
-//! - **Engine bus (HS-CAN, 500 kbit/s)**: the ESP32-S3 `TWAI` controller on `GPIO 11` (TX,
-//!   SN65HVD230 #1 pin D) and `GPIO 13` (RX, pin R). The only frames ever sent are the
-//!   OBD/UDS requests from [`rstart_core::VehicleCanState`].
-//! - **Body bus (MS-CAN)**: a Microchip `MCP2515` on SPI (`GPIO 14` SCK, `GPIO 17` MOSI,
-//!   `GPIO 18` MISO, `GPIO 47` CS), **receive only**. Its transceiver (SN65HVD230 #2) has
-//!   pin D tied to its own VCC, so it cannot transmit, and this driver has no transmit code
+//! - **Engine bus (HS-CAN, 500 kbit/s)**: the ESP32-S3 `TWAI` controller, TX on pin D and
+//!   RX on pin R of SN65HVD230 #1. The only frames ever sent are the OBD/UDS requests from [`rstart_core::VehicleCanState`].
+//! - **Body bus (MS-CAN)**: a Microchip `MCP2515` on SPI, **receive only**. Its
+//!   transceiver (SN65HVD230 #2) has pin D tied to its own VCC, so it cannot transmit, and this driver has no transmit code
 //!   and never leaves listen-only mode (`CANCTRL = 0x60`). `INT` is not connected: the
 //!   receive status is polled.
-//! - **CAN power switch (`CAN_PWR_EN`)**: `GPIO 44`, active low (AO3401A, 10 kΩ gate
+//! - **CAN power switch (`CAN_PWR_EN`)**: active low (AO3401A, 10 kΩ gate
 //!   pull-up, so the rail is off at reset). It switches the `3V3_CAN` rail of both
 //!   transceivers and the `MCP2515`.
 //!
 //! # Power sequencing
 //! No pin may drive an unpowered chip. Powering down stops `TWAI`, turns the output drivers
-//! of `GPIO 11`, `14`, `17` and `47` off, and only then switches the rail off. Powering up
+//! of the [`DrivenPins`] off, and only then switches the rail off. Powering up
 //! does the reverse: rail on, wait, `TWAI`, then SPI with CS idle high.
 
 use core::task::Poll;
@@ -26,14 +24,14 @@ use embedded_hal_async::spi::{Operation, SpiBus, SpiDevice};
 use esp_hal::twai::{EspTwaiFrame, StandardId, Twai, TwaiConfiguration};
 use rstart_core::{CanBus, CanBusId, CanFrame, HalError};
 
-/// `GPIO` number of the `TWAI` TX pin.
-pub const PIN_TWAI_TX: u8 = 11;
-/// `GPIO` number of the body-bus SPI clock.
-pub const PIN_MS_SCK: u8 = 14;
-/// `GPIO` number of the body-bus SPI MOSI.
-pub const PIN_MS_MOSI: u8 = 17;
-/// `GPIO` number of the body-bus SPI chip select.
-pub const PIN_MS_CS: u8 = 47;
+/// `GPIO` numbers of the pins that drive the CAN chips.
+pub struct DrivenPins {
+    pub twai_tx: u8,
+    /// The body bus's SPI pins.
+    pub sck: u8,
+    pub mosi: u8,
+    pub cs: u8,
+}
 
 /// Turns the output driver of one pin on or off without touching what is routed to it.
 ///
@@ -354,7 +352,7 @@ enum TwaiState {
     Empty,
 }
 
-/// ESP32-S3 `TWAI` (500 kbit/s, TX `GPIO 11`, RX `GPIO 13`) that can be stopped and started
+/// ESP32-S3 `TWAI` (500 kbit/s) that can be stopped and started
 /// with the CAN power rail.
 pub struct EspTwai {
     state: TwaiState,
@@ -433,6 +431,7 @@ pub struct DualCanBus<SPI, PWR> {
     hs: EspTwai,
     ms: Mcp2515<SPI>,
     pwr_en_active_low: PWR,
+    driven_pins: DrivenPins,
     powered: bool,
     ms_ok: bool,
     /// The last start-up result of the `MCP2515` that was printed.
@@ -451,11 +450,17 @@ where
     /// Takes the drivers **with `3V3_CAN` already on** (`CAN_PWR_EN` low), which is how the
     /// pins must be set up at boot so that none of them drives an unpowered chip. Call
     /// [`CanBus::set_power`] with `false` straight afterwards to run the power-down sequence.
-    pub fn new_powered(hs: EspTwai, ms: Mcp2515<SPI>, pwr_en_active_low: PWR) -> Self {
+    pub fn new_powered(
+        hs: EspTwai,
+        ms: Mcp2515<SPI>,
+        pwr_en_active_low: PWR,
+        driven_pins: DrivenPins,
+    ) -> Self {
         Self {
             hs,
             ms,
             pwr_en_active_low,
+            driven_pins,
             powered: true,
             ms_ok: false,
             ms_printed_ok: true,
@@ -493,11 +498,11 @@ where
                 .set_low()
                 .map_err(|_| HalError::IoError)?;
             Timer::after(Duration::from_millis(10)).await;
-            set_pin_drive(PIN_TWAI_TX, true);
+            set_pin_drive(self.driven_pins.twai_tx, true);
             self.hs.start();
-            set_pin_drive(PIN_MS_CS, true);
-            set_pin_drive(PIN_MS_SCK, true);
-            set_pin_drive(PIN_MS_MOSI, true);
+            set_pin_drive(self.driven_pins.cs, true);
+            set_pin_drive(self.driven_pins.sck, true);
+            set_pin_drive(self.driven_pins.mosi, true);
             self.powered = true;
             // The engine bus works without the body bus: a missing or misconfigured
             // MCP2515 only loses lock and door state.
@@ -516,10 +521,10 @@ where
         } else {
             // Stop TWAI, make every driven pin an input, then switch the rail off.
             self.hs.stop();
-            set_pin_drive(PIN_TWAI_TX, false);
-            set_pin_drive(PIN_MS_SCK, false);
-            set_pin_drive(PIN_MS_MOSI, false);
-            set_pin_drive(PIN_MS_CS, false);
+            set_pin_drive(self.driven_pins.twai_tx, false);
+            set_pin_drive(self.driven_pins.sck, false);
+            set_pin_drive(self.driven_pins.mosi, false);
+            set_pin_drive(self.driven_pins.cs, false);
             self.pwr_en_active_low
                 .set_high()
                 .map_err(|_| HalError::IoError)?;

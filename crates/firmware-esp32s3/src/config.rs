@@ -332,11 +332,9 @@ pub fn mono_now_ms() -> u64 {
     BOOT_BASE_MS + embassy_time::Instant::now().as_millis()
 }
 
-/// The addresses, times and calibration of this board.
+/// The addresses, times and calibration of the module, on any board.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct BoardHardwareConfig {
-    /// 7-bit I2C address of the X-Powers AXP2101 PMU on I2C0 (`0x34`).
-    pub axp2101_addr: u8,
     /// 7-bit I2C address of the Microchip MCP23017 relay expander on I2C1 (`0x20`).
     pub mcp23017_addr: u8,
     /// Upper resistor of the `VBAT_SENSE` voltage divider in kΩ (`470 kΩ`).
@@ -362,10 +360,9 @@ pub struct BoardHardwareConfig {
 }
 
 impl BoardHardwareConfig {
-    /// Returns the default hardware configuration for the LilyGo T-SIM7080G-S3 carrier board.
+    /// Returns the values of the module as built (docs/build.md).
     pub const fn default_config() -> Self {
         Self {
-            axp2101_addr: crate::axp2101::AXP2101_ADDR,
             mcp23017_addr: crate::mcp23017::MCP23017_ADDR,
             vbat_r_top_kohm: crate::inputs_adc::VBAT_R_TOP_KOHM,
             vbat_r_bot_kohm: crate::inputs_adc::VBAT_R_BOT_KOHM,

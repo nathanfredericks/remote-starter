@@ -1,17 +1,13 @@
-//! Dev-only dual uplink (feature `wifi-dev`): Wi-Fi when it is up, the SIM7080G cellular
-//! modem otherwise. Presents the same [`CellularModem`] interface to the main loop, so the
+//! Dev-only dual uplink (feature `wifi-dev`): Wi-Fi when it is up, the cellular modem
+//! otherwise. Presents the same [`CellularModem`] interface to the main loop, so the
 //! session code above it does not change.
 // A method that belongs in the trait but is written beside it would never be called.
 #![deny(dead_code)]
 
 use embassy_time::{Duration, Instant};
-use embedded_hal::digital::OutputPin;
-use embedded_hal_async::i2c::I2c;
-use embedded_io_async::{Read, Write};
 use esp_println::println;
 use rstart_core::{CellularModem, GnssFix, HalError, LinkKind, LinkPolicy};
 
-use crate::sim7080g::Sim7080g;
 use crate::wifi_link::{WifiError, WifiLink};
 
 /// Longest the Wi-Fi socket setup (DHCP lease, DNS) may take (ms).
@@ -37,8 +33,8 @@ fn map_wifi(e: WifiError) -> HalError {
 }
 
 /// Wi-Fi uplink with the cellular modem as fallback and as the GNSS source.
-pub struct DualLink<'a, U, P, D, I> {
-    modem: Sim7080g<'a, U, P, D, I>,
+pub struct DualLink<M> {
+    modem: M,
     wifi: WifiLink,
     policy: LinkPolicy,
     /// Wi-Fi is skipped until this instant (set after Wi-Fi failed to carry a session).
@@ -51,8 +47,8 @@ pub struct DualLink<'a, U, P, D, I> {
     has_cellular: bool,
 }
 
-impl<'a, U, P, D, I> DualLink<'a, U, P, D, I> {
-    pub fn new(modem: Sim7080g<'a, U, P, D, I>, wifi: WifiLink, has_cellular: bool) -> Self {
+impl<M> DualLink<M> {
+    pub fn new(modem: M, wifi: WifiLink, has_cellular: bool) -> Self {
         Self {
             modem,
             wifi,
@@ -105,20 +101,14 @@ impl<'a, U, P, D, I> DualLink<'a, U, P, D, I> {
 }
 
 #[cfg(feature = "bench")]
-impl<U: Read + Write, P: OutputPin, D: OutputPin, I: I2c> DualLink<'_, U, P, D, I> {
+impl DualLink<crate::boards::Modem> {
     /// Whether the modem's eDRX-off command was refused at power-on.
     pub fn edrx_disable_failed(&self) -> bool {
         self.modem.edrx_disable_failed()
     }
 }
 
-impl<'a, U, P, D, I> CellularModem for DualLink<'a, U, P, D, I>
-where
-    U: Read + Write,
-    P: OutputPin,
-    D: OutputPin,
-    I: I2c,
-{
+impl<M: CellularModem> CellularModem for DualLink<M> {
     async fn power_on(&mut self) -> Result<(), HalError> {
         if self.wifi_usable() {
             // Wi-Fi carries the session, so the modem rests. A fix switches it on for itself.
