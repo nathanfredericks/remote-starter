@@ -1,7 +1,8 @@
 //! Runs the commands of the bench console ([`crate::bench`]) at the end of the safety tick.
 //!
-//! `start` and `out <name> on` switch something on, so they only wait here until the main loop
-//! runs them between two passes ([`BenchConsole::take_waiting`]).
+//! `start` and `out <name> on` switch something on, and the `modem` commands need the modem. They
+//! only wait here until the main loop runs them between two passes
+//! ([`BenchConsole::take_waiting`]).
 
 use embedded_hal_async::i2c::I2c;
 use esp_println::println;
@@ -36,7 +37,7 @@ pub struct BenchConsole {
     pub main_loop: LoopReport,
     /// A command that only switches things off came since the last [`TickHooks::end_outputs`].
     pub cancelled: bool,
-    /// `start` and `out <name> on`, oldest first.
+    /// The commands for the main loop, oldest first.
     waiting: heapless::Vec<Typed, 4>,
     outputs: BenchOutputs,
     can_until_ms: Option<u64>,
@@ -60,7 +61,7 @@ impl BenchConsole {
         }
     }
 
-    /// The oldest `start` or `out <name> on`, for the main loop to run between two ticks.
+    /// The oldest command for the main loop.
     pub fn take_waiting(&mut self) -> Option<BenchCommand> {
         self.waiting.retain(|typed| !is_too_old(typed));
         (!self.waiting.is_empty()).then(|| self.waiting.remove(0).0)
@@ -132,13 +133,17 @@ impl BenchConsole {
     ) {
         let relays = &mut *drivers.outputs;
         match typed.0 {
-            // Nothing new is energised while a slow modem step runs.
-            cmd @ (BenchCommand::Start | BenchCommand::Output(_, true)) if in_guard => println!(
-                "{:?}: busy (modem or GNSS step running), not run; try again",
-                cmd
-            ),
-            cmd @ (BenchCommand::Start | BenchCommand::Output(_, true)) => {
-                if self.waiting.push(typed).is_err() {
+            cmd @ (BenchCommand::Start
+            | BenchCommand::Output(_, true)
+            | BenchCommand::ModemVolts
+            | BenchCommand::ModemDns) => {
+                // Nothing new is energised while a slow modem step runs.
+                if in_guard {
+                    println!(
+                        "{:?}: busy (modem or GNSS step running), not run; try again",
+                        cmd
+                    );
+                } else if self.waiting.push(typed).is_err() {
                     println!("{:?}: queue full, not run", cmd);
                 }
             }

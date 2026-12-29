@@ -298,6 +298,20 @@ impl<B: Board> RelayLink<B> {
         fix.unwrap_or(None)
     }
 
+    /// Lends the modem to a test of the bench console, which may close the socket.
+    #[cfg(any(test, feature = "bench"))]
+    pub(super) async fn bench_modem<T>(
+        &mut self,
+        car: &mut Car<B>,
+        test: impl AsyncFnOnce(&mut B::Modem) -> T,
+    ) -> T {
+        let result = car.guard(pin!(test(&mut self.modem))).await;
+        // As after a fix. The next keepalive also opens the socket again.
+        self.watch.restart(car.now_ms());
+        self.last_keepalive_ms = None;
+        result
+    }
+
     /// Before a planned restart: gives the modem [`STOP_MAX_MS`] to stop.
     pub(super) async fn before_restart(&mut self, car: &mut Car<B>) {
         let clock = car.clock();

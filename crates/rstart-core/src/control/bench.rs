@@ -59,6 +59,11 @@ impl<B: Board> Controller<B> {
         }
         Ok(outcome)
     }
+
+    /// Lends the modem to a test of the console, between two passes. The ticks go on meanwhile.
+    pub async fn bench_modem<T>(&mut self, test: impl AsyncFnOnce(&mut B::Modem) -> T) -> T {
+        self.link.bench_modem(&mut self.car, test).await
+    }
 }
 
 #[cfg(test)]

@@ -299,6 +299,25 @@ fn a_stop_cancels_a_start_that_the_main_loop_has_already_taken() {
 }
 
 #[test]
+fn a_modem_test_waits_for_the_main_loop_and_is_refused_while_the_modem_is_busy() {
+    let _clock = CLOCK.lock().unwrap();
+    let mut bench = Bench::new();
+    run(async {
+        for (line, cmd) in [
+            ("modem volts", BenchCommand::ModemVolts),
+            ("modem dns", BenchCommand::ModemDns),
+        ] {
+            type_only(line);
+            bench.tick(true).await;
+            assert_eq!(bench.console.take_waiting(), None);
+            type_only(line);
+            bench.tick(false).await;
+            assert_eq!(bench.console.take_waiting(), Some(cmd));
+        }
+    });
+}
+
+#[test]
 fn stop_and_kill_end_a_session() {
     let _clock = CLOCK.lock().unwrap();
     // KILL stays held, so it comes last.

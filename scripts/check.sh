@@ -3,11 +3,13 @@
 #
 #   scripts/check.sh              everything
 #   scripts/check.sh host         tests, simulator scenarios, lints and format on the Mac
-#   scripts/check.sh firmware     type-checks the bench, car, Wi-Fi and test builds
-#   scripts/check.sh image        builds the car and the Wi-Fi image, checks that each fits its
-#                                 update slot and names its build and board, and prints what RAM
-#                                 it needs
-#   scripts/check.sh ram          builds the bench, car and Wi-Fi image and prints what RAM each needs
+#   scripts/check.sh firmware     type-checks the bench, car, Wi-Fi and test builds for the LilyGo,
+#                                 and all but the test builds for the Waveshare
+#   scripts/check.sh image        builds the car image for each board and the LilyGo's Wi-Fi image,
+#                                 checks that each fits its update slot and names its build and
+#                                 board, and prints what RAM it needs
+#   scripts/check.sh ram          builds the bench, car and Wi-Fi image for each board and prints
+#                                 what RAM each needs
 #   scripts/check.sh audit        looks for known vulnerabilities in the dependencies
 #
 # Nothing here flashes a board or contacts the live relay. The firmware builds use a published
@@ -63,6 +65,9 @@ esp_cargo() {
     RSTART_WIFI_SSID=test RSTART_WIFI_PASS=testtest cargo +esp "$@")
 }
 
+# The LilyGo is the default board; these pick the other one.
+WAVESHARE=(--no-default-features --features board-waveshare)
+
 firmware() {
   step "firmware: bench build"
   esp_cargo check --release --quiet --features bench
@@ -77,6 +82,12 @@ firmware() {
     --features test-hb-starve,test-single-path,test-crank-cap-3s,test-run-cap-30s
   # The build of the first real crank.
   esp_cargo check --release --quiet --features test-kill-1s,test-hb-starve,test-crank-cap-3s
+  # The test builds differ in nothing that a board brings.
+  step "firmware: Waveshare bench, car and Wi-Fi development builds"
+  esp_cargo check --release --quiet "${WAVESHARE[@]}" --features bench
+  esp_cargo check --release --quiet "${WAVESHARE[@]}"
+  esp_cargo check --release --quiet "${WAVESHARE[@]}" --features wifi-dev
+  esp_cargo check --release --quiet "${WAVESHARE[@]}" --features bench,wifi-dev
 }
 
 # Where every release build of the firmware ends up.
@@ -91,28 +102,36 @@ show_ram() {
 }
 
 ram() {
-  step "firmware: RAM of the bench build"
+  step "firmware: RAM of the bench, car and Wi-Fi development builds"
   esp_cargo build --release --quiet --features bench
   show_ram
-  step "firmware: RAM of the car build"
   esp_cargo build --release --quiet
   show_ram
-  step "firmware: RAM of the Wi-Fi development build"
   esp_cargo build --release --quiet --features wifi-dev
+  show_ram
+  step "firmware: RAM of the same builds for the Waveshare"
+  esp_cargo waveshare --quiet --features bench
+  show_ram
+  esp_cargo waveshare --quiet
+  show_ram
+  esp_cargo waveshare --quiet --features wifi-dev
   show_ram
 }
 
 image() {
+  step "firmware: Waveshare car image size"
+  esp_cargo waveshare --quiet
+  check_image car waveshare
   step "firmware: Wi-Fi development image size"
   esp_cargo build --release --quiet --features wifi-dev
-  check_image wifi-dev
+  check_image wifi-dev lilygo
   step "firmware: car image size"
   esp_cargo build --release --quiet
-  check_image car
+  check_image car lilygo
 }
 
-# Whether the last build fits its update slot, names itself the build `$1`, and names the LilyGo
-# as its only board.
+# Whether the last build fits its update slot, names itself the build `$1`, and names `$2` as its
+# only board.
 check_image() {
   local out size marked board
   out="$(mktemp -d)"
@@ -123,7 +142,7 @@ check_image() {
   rm -r "$out"
   echo "image $size bytes, slot $SLOT_BYTES bytes, $1 build marker on $marked lines, $board"
   show_ram
-  ((size <= SLOT_BYTES && marked > 0)) && [[ "$board" == RSTART-BOARD:lilygo ]]
+  ((size <= SLOT_BYTES && marked > 0)) && [[ "$board" == "RSTART-BOARD:$2" ]]
 }
 
 audit() {
@@ -136,6 +155,6 @@ audit() {
 case "${1:-all}" in
   all) host; firmware; image; audit ;;
   host | firmware | image | ram | audit) "$1" ;;
-  *) sed -n '2,14s/^# \{0,1\}//p' "${BASH_SOURCE[0]}" >&2; exit 2 ;;
+  *) sed -n '2,16s/^# \{0,1\}//p' "${BASH_SOURCE[0]}" >&2; exit 2 ;;
 esac
 step "passed"

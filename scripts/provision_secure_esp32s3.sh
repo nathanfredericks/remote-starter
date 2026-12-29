@@ -17,8 +17,9 @@ Usage: $(basename "$0") <command> [args...]
 Commands:
   gen-keys                        Generate offline Secure Boot v2 (RSA-3072), Flash Encryption
                                   (AES-XTS-256), OTA (Ed25519), and Relay (X25519) keys in \$KEYS_DIR.
-  flash-dev <port>                Build (with --features bench, the USB console build with placeholder
+  flash-dev <port> [board]        Build (with --features bench, the USB console build with placeholder
                                   keys) and flash unsigned dev firmware (no eFuses burned).
+                                  board: lilygo (default) or waveshare.
   sign-prod <fw_bin> <out_bin>    Sign firmware image with Secure Boot v2 RSA-3072 key.
   burn-prod-efuses <port>         IRREVERSIBLE: Burn Secure Boot v2, Flash Encryption Release Mode,
                                   and disable JTAG / Download Mode eFuses.
@@ -77,19 +78,26 @@ cmd_gen_keys() {
 }
 
 cmd_flash_dev() {
-  local port="${1:-}"
+  local port="${1:-}" board="${2:-lilygo}"
   if [[ -z "${port}" ]]; then
     echo "ERROR: Missing serial port (e.g. /dev/cu.usbmodem1101)." >&2
     exit 1
   fi
+  local build monitor_baud
+  case "${board}" in
+    lilygo)    build=(build --release); monitor_baud=115200 ;;
+    waveshare) build=(waveshare); monitor_baud=921600 ;;
+    *) echo "ERROR: Unknown board '${board}': lilygo or waveshare." >&2; exit 1 ;;
+  esac
   require_cmd cargo
   require_cmd espflash
 
-  echo "Building and flashing dev firmware to ${port} (no eFuses burned)..."
+  echo "Building and flashing dev firmware for the ${board} to ${port} (no eFuses burned)..."
   (
     cd "${FW_DIR}"
-    cargo build --release --features bench
-    espflash flash --port "${port}" --flash-size 16mb --partition-table "${PARTITIONS}" --monitor \
+    cargo "${build[@]}" --features bench
+    espflash flash --port "${port}" --flash-size 16mb --partition-table "${PARTITIONS}" \
+      --monitor --monitor-baud "${monitor_baud}" \
       target/xtensa-esp32s3-none-elf/release/firmware-esp32s3
   )
 }

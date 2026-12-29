@@ -4,7 +4,8 @@
 Standard library only (no pyserial). macOS or Linux. Python 3.8+.
 
 This script needs the `bench` firmware build (`cargo +esp build --release --features bench` in
-crates/firmware-esp32s3). The build that stays in the car has no USB console and ignores it.
+crates/firmware-esp32s3, or `cargo +esp waveshare --features bench` for the Waveshare board). The
+build that stays in the car has no USB console and ignores it.
 
   python3 scripts/bench.py log              show the module's log until Ctrl-C
   python3 scripts/bench.py sense            print every sense input, the battery voltage and the cabin temperature
@@ -17,6 +18,10 @@ crates/firmware-esp32s3). The build that stays in the car has no USB console and
   python3 scripts/bench.py out m off        switch it off
   python3 scripts/bench.py out off          every output off
   python3 scripts/bench.py can on|off       power the CAN boards and ask for RPM (2 minutes)
+  python3 scripts/bench.py modem volts      the supply voltage that the modem measures (modem on)
+  python3 scripts/bench.py modem dns        two DNS queries at once, to see whether their replies
+                                            arrive joined (relay connected; about 10 seconds)
+                                            (both modem commands: Waveshare board only)
   python3 scripts/bench.py start            send a start
   python3 scripts/bench.py stop             send a stop
   python3 scripts/bench.py clear            clear a latched fault
@@ -31,20 +36,23 @@ horn) is refused while another fob output or start is on, and for about half a s
 goes off, because only one fob button is pressed at a time: switch one off, wait a second, then
 the next. start switches itself off after 5 s. The horn output presses the fob's panic button.
 A command the module could not handle within 2 s is not run; type it again. While the module
-is in a slow modem or GNSS step (up to a minute), every command runs at once except start and
-out <name> on, which answer "busy": type them again a little later.
+is in a slow modem or GNSS step (up to a minute), every command runs at once except start,
+out <name> on and the modem commands, which answer "busy": type them again a little later.
 
 Options:
-  --port PATH    serial port (default: the only /dev/cu.usbmodem* found)
-  --wait SECS    how long to keep printing the module's answer (default 4; hb stop: 6; start: 60)
+  --port PATH    serial port (default: the only /dev/cu.usbmodem* or /dev/cu.wchusbserial* found)
+  --wait SECS    how long to keep printing the module's answer (default 4; hb stop: 6;
+                 modem dns: 25; start: 60)
 
 The command list lives in crates/firmware-esp32s3/src/bench.rs.
 """
 
+import fcntl
 import glob
 import os
 import re
 import select
+import struct
 import subprocess
 import sys
 import termios
@@ -59,8 +67,20 @@ START_ANSWER = r"(?im)^start: .*\n"
 CRANK_IS_NEXT = r"(?m)^state: WakeWait"
 
 
+# The console speed of the Waveshare board. The LilyGo's USB port works at any speed.
+BAUD = 921600
+# How long to print the answer of a command (s), if not DEFAULT_WAIT.
+WAITS = {"start": 60, "hb stop": 6, "modem dns": 25}
+DEFAULT_WAIT = 4
+
+
 def find_port():
-    ports = sorted(glob.glob("/dev/cu.usbmodem*")) or sorted(glob.glob("/dev/ttyACM*"))
+    # The maker's driver for the Waveshare's serial chip adds a second name with the same ending.
+    names = {}
+    for prefix in ("/dev/cu.usbmodem", "/dev/cu.wchusbserial"):
+        for path in glob.glob(prefix + "*"):
+            names[path[len(prefix):]] = path
+    ports = sorted(names.values()) or sorted(glob.glob("/dev/ttyACM*"))
     if len(ports) == 1:
         return ports[0]
     if not ports:
@@ -68,22 +88,33 @@ def find_port():
     sys.exit("More than one port found; pick one with --port:\n  " + "\n  ".join(ports))
 
 
+def set_speed(fd, attrs, baud):
+    """Sets the port to `attrs` and `baud`."""
+    known = getattr(termios, "B%d" % baud, None)
+    attrs[4] = attrs[5] = known or termios.B115200
+    termios.tcsetattr(fd, termios.TCSANOW, attrs)
+    if known is None:
+        # macOS takes any speed, but only through this request (IOSSIOSPEED).
+        fcntl.ioctl(fd, 0x80085402, struct.pack("L", baud))
+
+
 class Port:
-    """The board's serial port."""
+    """The board's serial port.
+
+    DTR and RTS reset the Waveshare board when only one of them is on. The system switches both on
+    when it opens the port. Nothing here changes them, and they stay on when the port closes."""
 
     def __init__(self, path):
         self.fd = os.open(path, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
         attrs = termios.tcgetattr(self.fd)
-        # Raw 8N1, no flow control, and do not drop the modem lines on close.
+        # Raw 8N1, no flow control, and do not drop DTR and RTS on close.
         attrs[0] = 0
         attrs[1] = 0
         attrs[2] = (attrs[2] | termios.CS8 | termios.CREAD | termios.CLOCAL) & ~(
             termios.PARENB | termios.CSTOPB | termios.HUPCL | termios.CRTSCTS
         )
         attrs[3] = 0
-        attrs[4] = termios.B115200
-        attrs[5] = termios.B115200
-        termios.tcsetattr(self.fd, termios.TCSANOW, attrs)
+        set_speed(self.fd, attrs, BAUD)
         termios.tcflush(self.fd, termios.TCIFLUSH)
 
     def send(self, command):
@@ -211,7 +242,7 @@ def main():
             command = " ".join(words)
             port.send(command)
             if wait is None:
-                wait = {"start": 60, "hb stop": 6}.get(command, 4)
+                wait = WAITS.get(command, DEFAULT_WAIT)
         listen(port, wait)
     except KeyboardInterrupt:
         pass

@@ -77,6 +77,8 @@ use esp_storage::FlashStorage;
 use rstart_core::control::{BootParts, CarDrivers, Controller, LinkKeys, Next, Settings};
 use rstart_core::inputs::InputFilter;
 use rstart_core::restarts::{is_reduced, GOOD_RUN_MS};
+#[cfg(feature = "bench")]
+use rstart_core::HalError;
 use rstart_core::{CanBus, CanProfileConfig, HardwareWatchdog, RelayOutputs};
 #[cfg(feature = "bench")]
 use rstart_proto::UNKNOWN_CABIN_C_X10;
@@ -102,6 +104,9 @@ use crate::mcp23017::Mcp23017;
 use crate::ota_storage::{EspOtaStorage, OtaSlot};
 use crate::timed_i2c::TimedI2c;
 
+#[cfg(feature = "bench")]
+type Modem = <EspBoard as rstart_core::control::Board>::Modem;
+
 /// How long the engine runs after a start sent from the bench (s).
 #[cfg(feature = "bench")]
 const BENCH_START_RUN_S: u16 = 900;
@@ -113,8 +118,8 @@ async fn bench_task(console: boards::ConsoleRx) {
     bench::read_commands(console).await
 }
 
-/// After a pass of the main loop, which began at `began_ms`: runs the bench commands that switch
-/// something on, and keeps what `sense` tells of the main loop. The ticks do the rest.
+/// After a pass of the main loop, which began at `began_ms`: runs the bench commands that wait for
+/// it, and keeps what `sense` tells of the main loop. The ticks do the rest.
 #[cfg(feature = "bench")]
 async fn serve_bench(controller: &mut Controller<EspBoard>, began_ms: u64) {
     while let Some(cmd) = controller.car.bench_parts().0.take_waiting() {
@@ -127,6 +132,14 @@ async fn serve_bench(controller: &mut Controller<EspBoard>, began_ms: u64) {
                 Ok(outcome) => println!("start: {:?}", outcome),
                 Err(why) => println!("start: {}", why),
             },
+            BenchCommand::ModemVolts => {
+                let test = async |modem: &mut Modem| modem.print_supply().await;
+                print_modem_failure(controller.bench_modem(test).await);
+            }
+            BenchCommand::ModemDns => {
+                let test = async |modem: &mut Modem| modem.test_joining().await;
+                print_modem_failure(controller.bench_modem(test).await);
+            }
             _ => {}
         }
     }
@@ -138,6 +151,18 @@ async fn serve_bench(controller: &mut Controller<EspBoard>, began_ms: u64) {
     report.edrx_failed = edrx_failed;
     let pass_ms = config::mono_now_ms().saturating_sub(began_ms);
     report.longest_pass_ms = report.longest_pass_ms.max(pass_ms);
+}
+
+#[cfg(feature = "bench")]
+fn print_modem_failure(result: Result<(), HalError>) {
+    match result {
+        Ok(()) => {}
+        Err(HalError::Unsupported) => println!("modem: not on this board"),
+        Err(e) => println!(
+            "modem: test failed ({:?}); it must be on, and for dns connected to the relay",
+            e
+        ),
+    }
 }
 
 #[esp_rtos::main]

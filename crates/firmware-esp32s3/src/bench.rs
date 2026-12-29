@@ -2,11 +2,11 @@
 //! only with the `bench` feature.
 //!
 //! One command per line. The reading task only parses; every command is carried out by the
-//! supervisory loop, so it goes through the same code as a command from the app. During a
-//! modem or GNSS wait every command runs within a tick, except `start` and `out <name> on`,
-//! which are refused as busy. A command not run within 2 s of being typed is discarded with a
-//! printed line, except the ones that only switch things off: those always run, and cancel a
-//! `start` or `out <name> on` still waiting.
+//! supervisory loop, so it goes through the same code as a command from the app. During a modem or
+//! GNSS wait every command runs within a tick, except `start`, `out <name> on` and the `modem`
+//! ones, which are refused as busy. A command not run within 2 s of being typed is discarded with
+//! a printed line, except the ones that only switch things off: those always run, and cancel a
+//! command that still waits for the main loop.
 //!
 //! | Command | Effect |
 //! |---|---|
@@ -17,6 +17,8 @@
 //! | `out <name> on` / `out <name> off` | Switches one output on or off, leaving the others as they are; `<name>` is `m`, `run`, `acc`, `start`, `bypass`, `lock`, `unlock`, `trunk` or `horn`. A fob output (`lock`, `unlock`, `trunk`, `horn`) on is refused while another fob output or `start` is on, within 100 ms of `start` going off, and within the fob gap of a fob output going off. An output already on keeps its deadline. Each output switches itself off 30 s after its `on`, `start` at the crank cap if that is shorter |
 //! | `out off` | Switches every output off |
 //! | `can on` / `can off` | Powers the CAN boards and asks the engine for RPM, for 2 minutes |
+//! | `modem volts` | Prints the supply voltage that the modem measures (Waveshare board only) |
+//! | `modem dns` | Sends two DNS queries at once and prints whether their replies arrive joined (Waveshare board only) |
 //! | `start` | Sends a start (the full remote-start session) |
 //! | `stop` | Sends a stop |
 //! | `clear` | Clears a latched fault |
@@ -45,6 +47,10 @@ pub enum BenchCommand {
     AllOff,
     /// `can on|off`
     Can(bool),
+    /// `modem volts`
+    ModemVolts,
+    /// `modem dns`
+    ModemDns,
     /// `start`
     Start,
     /// `stop`
@@ -76,7 +82,7 @@ pub static COMMANDS: Channel<CriticalSectionRawMutex, (BenchCommand, u64), 4> = 
 /// The text printed by `help`.
 pub const HELP: &str = "commands: sense | hb stop | hb start | kill | release | \
 out <m|run|acc|start|bypass|lock|unlock|trunk|horn> <on|off> | out off | \
-can <on|off> | start | stop | clear";
+can <on|off> | modem <volts|dns> | start | stop | clear";
 
 fn parse_on_off(word: Option<&str>) -> Option<bool> {
     match word {
@@ -125,6 +131,8 @@ pub fn parse(line: &str) -> BenchCommand {
             Some(on) => BenchCommand::Can(on),
             None => BenchCommand::Unknown,
         },
+        ("modem", Some("volts"), None) => BenchCommand::ModemVolts,
+        ("modem", Some("dns"), None) => BenchCommand::ModemDns,
         ("start", None, None) => BenchCommand::Start,
         ("stop", None, None) => BenchCommand::Stop,
         ("clear", None, None) => BenchCommand::ClearFault,

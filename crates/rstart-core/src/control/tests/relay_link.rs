@@ -318,6 +318,7 @@ enum Step {
     Send,
     Receive,
     TakeFix,
+    BenchTest,
     SwitchBack,
     SwitchWifi,
     ShutDown,
@@ -333,6 +334,10 @@ impl Step {
             Self::TakeFix => drop(module.link.take_fix(car, 30_000).await),
             Self::SwitchBack => module.link.switch_back(car).await,
             Self::SwitchWifi => module.link.set_wifi(car, true).await,
+            Self::BenchTest => {
+                let test = async |modem: &mut TestModem| modem.udp_recv(&mut [0; 8]).await;
+                let _ = module.link.bench_modem(car, test).await;
+            }
             Self::ShutDown => module.link.shut_down(car).await,
         }
     }
@@ -348,6 +353,7 @@ fn no_call_of_the_modem_stops_the_tick() {
         (Step::Send, "udp_send"),
         (Step::Receive, "udp_recv"),
         (Step::TakeFix, "acquire_gnss_fix"),
+        (Step::BenchTest, "udp_recv"),
         (Step::SwitchBack, "release_cellular_data"),
         (Step::SwitchWifi, "set_wifi"),
         (Step::ShutDown, "power_off"),
@@ -696,6 +702,12 @@ fn a_fix_is_no_silence_and_the_next_keepalive_goes_at_once() {
         let fix = module.link.take_fix(&mut module.car, 30_000).await;
         assert!(fix.is_some());
         assert!(module.link.is_up());
+        assert!(module.keepalive_due(NEVER_MS));
+        assert!(!module.ends_session(false));
+
+        // Nor is a test on the bench, which may have closed the socket.
+        module.send_unanswered_keepalives().await;
+        module.link.bench_modem(&mut module.car, async |_| ()).await;
         assert!(module.keepalive_due(NEVER_MS));
         assert!(!module.ends_session(false));
     });

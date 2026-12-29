@@ -88,10 +88,14 @@ struct FakeModem {
     /// Datagrams from the relay, and whether the modem joins them.
     inbox: VecDeque<Vec<u8>>,
     joins: bool,
+    /// Data that is pushed with the next one.
+    pushed: Vec<u8>,
     input: Option<Send>,
     prompt_delay: Duration,
     /// Every reply comes in two parts, the second one later: how many bytes are in the first.
     split_at: Option<usize>,
+    /// DNS queries get no reply.
+    drops_queries: bool,
     /// Bytes that a send leaves out.
     shortfall: usize,
     /// Where each datagram went, and what was in it.
@@ -140,9 +144,11 @@ impl Default for FakeModem {
             reads_on_request: false,
             inbox: VecDeque::new(),
             joins: false,
+            pushed: Vec::new(),
             input: None,
             prompt_delay: Duration::from_millis(0),
             split_at: None,
+            drops_queries: false,
             shortfall: 0,
             sent: Vec::new(),
             gnss_on: false,
@@ -253,6 +259,23 @@ impl FakeModem {
     fn arrive(&mut self, datagram: &[u8]) {
         self.inbox.push_back(datagram.to_vec());
         self.say("\r\n+CIPRXGET: 1,0\r\n");
+    }
+
+    /// A reply to a DNS query. When the modem joins datagrams, the first one waits for the second.
+    fn answer_query(&mut self, query: &[u8]) {
+        let mut reply = [query, &[0; 16]].concat();
+        reply[2] |= 0x80;
+        if self.reads_on_request {
+            return self.arrive(&reply);
+        }
+        self.pushed.extend(reply);
+        let has_both = self.pushed.len() > 2 * query.len();
+        if !self.joins || has_both {
+            let data = std::mem::take(&mut self.pushed);
+            let header = format!("\r\nRECV FROM:8.8.8.8:53\r\n+IPD{}\r\n", data.len());
+            self.say(&header);
+            self.to_driver.extend(data);
+        }
     }
 
     fn say(&mut self, text: &str) {
@@ -376,10 +399,11 @@ impl FakeModem {
             "AT+CGATT?" => format!("+CGATT: {}\r\n\r\nOK", u8::from(self.is_attached())),
             "AT+CEREG?" if self.is_attached() => "+CEREG: 0,5\r\n\r\nOK".into(),
             "AT+CEREG?" => "+CEREG: 0,3\r\n\r\nOK".into(),
-            "AT+CIPRXGET=1" => {
-                self.reads_on_request = true;
+            "AT+CIPRXGET=0" | "AT+CIPRXGET=1" => {
+                self.reads_on_request = cmd.ends_with('1');
                 "OK".into()
             }
+            "AT+CBC" => "+CBC: 3.812V\r\n\r\nOK".into(),
             "AT+NETOPEN?" => format!("+NETOPEN: {}\r\n\r\nOK", u8::from(self.network_open)),
             "AT+NETOPEN" if self.network_open => {
                 return error("+IP ERROR: Network is already opened")
@@ -467,6 +491,9 @@ impl FakePort for FakeModem {
                 let sent = send.len - self.shortfall;
                 self.say("\r\nOK\r\n");
                 self.say_later(&format!("+CIPSEND: 0,{},{sent}", send.len));
+                if send.to.ends_with(",53") && !self.drops_queries {
+                    self.answer_query(&send.data);
+                }
                 self.sent.push((send.to, send.data));
                 return;
             }
@@ -1209,4 +1236,52 @@ fn a_stop_that_was_dropped_half_way_is_finished_by_whatever_comes_next() {
             assert_eq!(modem.borrow().has_supply, next == 0, "{what}");
         }
     }
+}
+
+// Bench console
+
+#[test]
+fn the_supply_voltage_is_printed_while_the_modem_is_on() {
+    let (_clock, _modem, mut driver) = driver();
+    assert_eq!(run(driver.print_supply()), Err(HalError::ModemError));
+    assert_eq!(run(driver.power_on()), Ok(()));
+    assert_eq!(run(driver.print_supply()), Ok(()));
+    assert!(was_logged("supply 3.812V"));
+}
+
+#[test]
+fn two_dns_replies_show_whether_the_modem_joins_datagrams() {
+    for (joins, verdict) in [(false, "apart"), (true, "JOINED")] {
+        let (_clock, modem, mut driver) = connected();
+        modem.borrow_mut().joins = joins;
+        assert_eq!(run(driver.test_joining()), Ok(()));
+        for how in ["read on request", "pushed"] {
+            assert!(was_logged(&format!(
+                "dns, {how}: the replies arrive {verdict}"
+            )));
+        }
+
+        // The relay is reached again, with the data read on request.
+        modem.borrow_mut().joins = false;
+        assert_eq!(run(driver.udp_send(b"x")), Ok(()));
+        assert!(modem.borrow().reads_on_request);
+        modem.borrow_mut().arrive(b"in");
+        assert_eq!(received(&mut driver), Ok(b"in".to_vec()));
+    }
+}
+
+#[test]
+fn a_missing_dns_reply_gives_no_verdict() {
+    let (_clock, modem, mut driver) = connected();
+    modem.borrow_mut().drops_queries = true;
+    assert_eq!(run(driver.test_joining()), Ok(()));
+    assert!(was_logged("NO VERDICT"));
+    assert!(!was_logged("JOINED") && !was_logged("apart"));
+}
+
+#[test]
+fn the_dns_test_needs_a_connection() {
+    let (_clock, modem, mut driver) = driver();
+    assert_eq!(run(driver.test_joining()), Err(HalError::ModemError));
+    assert!(modem.borrow().sent.is_empty());
 }

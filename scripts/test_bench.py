@@ -1,7 +1,11 @@
-"""Tests of bench.py with a fake port and a fake clock: python3 -m unittest discover -s scripts"""
+"""Tests of bench.py without a board: python3 -m unittest discover -s scripts"""
 
 import contextlib
 import io
+import os
+import pty
+import struct
+import termios
 import unittest
 from unittest import mock
 
@@ -127,6 +131,49 @@ class Countdown(unittest.TestCase):
         self.assertEqual(len(cranks), 3)
         for start, crank in zip(port.times_sent("start"), cranks):
             self.assertAlmostEqual(crank - start, 12, delta=0.5)
+
+
+def found_port(*paths):
+    """The port that is picked when `paths` exist."""
+
+    def fake_glob(pattern):
+        return [path for path in paths if path.startswith(pattern.rstrip("*"))]
+
+    with mock.patch.object(bench.glob, "glob", fake_glob):
+        return bench.find_port()
+
+
+class FindPort(unittest.TestCase):
+    def test_the_only_board_is_found_under_every_name(self):
+        for path in ("/dev/cu.usbmodem1101", "/dev/cu.wchusbserial5A46", "/dev/ttyACM0"):
+            self.assertEqual(found_port(path), path)
+
+    def test_one_board_with_two_names_is_one_board(self):
+        both = ("/dev/cu.usbmodem5A46", "/dev/cu.wchusbserial5A46")
+        self.assertEqual(found_port(*both), both[1])
+
+    def test_none_and_two_boards_are_refused(self):
+        for paths in ((), ("/dev/cu.usbmodem1101", "/dev/cu.wchusbserial5A46")):
+            with self.assertRaises(SystemExit):
+                found_port(*paths)
+
+
+class OpenPort(unittest.TestCase):
+    def setUp(self):
+        board, self.mac = pty.openpty()
+        self.addCleanup(os.close, board)
+        self.addCleanup(os.close, self.mac)
+
+    def test_the_speed_is_the_only_request_and_dtr_and_rts_stay_on_after_closing(self):
+        attrs = termios.tcgetattr(self.mac)
+        attrs[2] |= termios.HUPCL
+        termios.tcsetattr(self.mac, termios.TCSANOW, attrs)
+        with mock.patch.object(bench.fcntl, "ioctl") as ioctl, mock.patch.object(
+            bench.termios, "B921600", None, create=True
+        ):
+            bench.Port(os.ttyname(self.mac)).close()
+        ioctl.assert_called_once_with(mock.ANY, 0x80085402, struct.pack("L", 921600))
+        self.assertFalse(termios.tcgetattr(self.mac)[2] & (termios.HUPCL | termios.CRTSCTS))
 
 
 if __name__ == "__main__":

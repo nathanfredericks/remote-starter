@@ -24,7 +24,8 @@
 //! read and the bytes left, and no length of a datagram. The driver tells two joined datagrams from
 //! one by the number of `+CIPRXGET: 1,0` notices before a read that empties the buffer. It logs
 //! that and hands the bytes up, because the handshake reply counts even with something behind it.
-//! Whether each datagram has a notice of its own is not documented either: bench check.
+//! Whether each datagram has a notice of its own is not documented either: `modem dns` on the bench
+//! console shows both.
 
 use core::fmt::Write as _;
 use core::net::Ipv4Addr;
@@ -38,6 +39,10 @@ use crate::at::{
     accuracy_m, contains_bytes, failed, is_error_reply, parse_fixed_u32, parse_u32, AtPort,
     ModemConfig, SimState, StackBuf,
 };
+
+#[cfg(any(test, feature = "bench"))]
+#[path = "sim7670g_bench.rs"]
+mod bench;
 
 /// Largest payload for one datagram. The modem takes 1500 bytes, and SIMCom advises 1400.
 pub const MAX_UDP_PAYLOAD: usize = 1_400;

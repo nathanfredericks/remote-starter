@@ -106,6 +106,14 @@ impl DualLink<crate::boards::Modem> {
     pub fn edrx_disable_failed(&self) -> bool {
         self.modem.edrx_disable_failed()
     }
+
+    pub async fn print_supply(&mut self) -> Result<(), HalError> {
+        self.modem.print_supply().await
+    }
+
+    pub async fn test_joining(&mut self) -> Result<(), HalError> {
+        self.modem.test_joining().await
+    }
 }
 
 impl<M: CellularModem> CellularModem for DualLink<M> {

@@ -234,6 +234,18 @@ where
         self.edrx_disable_failed
     }
 
+    /// The bench tests of the modem are for the `SIM7670G` only.
+    #[cfg(feature = "bench")]
+    pub async fn print_supply(&mut self) -> Result<(), HalError> {
+        Err(HalError::Unsupported)
+    }
+
+    /// See [`Self::print_supply`].
+    #[cfg(feature = "bench")]
+    pub async fn test_joining(&mut self) -> Result<(), HalError> {
+        Err(HalError::Unsupported)
+    }
+
     /// Powers the modem on far enough for GNSS (see `power_on_prefix`) but does not attach,
     /// activate a PDP context or open the socket. Does nothing when already powered.
     pub async fn power_on_gnss_only(&mut self) -> Result<(), HalError> {
