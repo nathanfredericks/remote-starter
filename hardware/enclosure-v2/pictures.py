@@ -1,5 +1,5 @@
 """Pictures for the guides: where the nuts slide in, what goes where in each half, and for the LilyGO board the four print beds,
-for the Waveshare board its holes and how it goes in.
+for the Waveshare board how it goes in.
 
 Every picture is drawn from the finished parts (concept.py's build folder) and layout.py. Run concept.py first, for the LilyGO board also plates.py.
 
@@ -16,7 +16,6 @@ from PIL import Image, ImageDraw, ImageFont
 import components as C
 import concept as K
 import layout as L
-import reach
 from raster import raster
 
 OUT = Path(__file__).with_name("build") / {"lilygo": "guide", "waveshare": "guide-waveshare"}[L.BOARD]
@@ -241,49 +240,6 @@ def goes_in():
     return "board goes in"
 
 
-# what each hole of the Waveshare board gets. A new wire: True
-HOLES = {
-    "3V3": ("3.3 V, from logic A2", False), "GND": ("Ground, from logic A17", False), "IO4": ("KILL, from logic W13", False), "IO5": ("Cabin sensor, from logic V16", False),
-    "IO6": ("Heartbeat, from logic A7", False), "IO7": ("MCP2515, SO", True), "IO8": ("START sense, from logic D10", False), "IO9": ("Brake sense, from logic I15", False),
-    "IO10": ("Battery sense, from power D7", False), "IO11": ("Engine CAN board, TX", True), "IO12": ("MCP2515, SI", True), "IO13": ("Engine CAN board, RX", True),
-    "IO14": ("MCP2515, SCK", True), "5V": ("5 V, from power E12", False), "GNDb": ("Ground, from power W9", False),
-    "IO41": ("MCP2515, CS", True), "IO39": ("CAN switch, from logic X8", False), "IO42": ("SDA, from logic O15", False), "IO1": ("SCL, from logic O14", False),
-}
-
-
-def holes():
-    """The Waveshare board's two rows of holes, parts side facing the reader and WiFi end up, with what goes where."""
-    pitch, left, right, top = 50, 640, 1150, 330
-    moved, new, none = "#0b6fb8", "#b4530a", "#9aa4ac"
-    img = Image.new("RGB", (1790, top + 19 * pitch + 160), "white")
-    d = ImageDraw.Draw(img)
-    d.text((EDGE, 22), "The holes of the Waveshare board", font=font(38, True), fill=INK)
-    d.text((EDGE, 68), "Parts side facing you, WiFi end up. The names are printed beside the holes. Gray holes stay empty.", font=font(27), fill=SOFT)
-    x = EDGE
-    for colour, words in ((moved, "13 wires that move from the old board"), (new, "6 new wires")):
-        d.rectangle((x, 118, x + 28, 146), fill=colour)
-        d.text((x + 40, 132), words, font=font(27), fill=INK, anchor="lm")
-        x += 90 + int(d.textlength(words, font=font(27)))
-    d.rounded_rectangle((left - 40, 190, right + 40, img.height - 30), 40, fill="#dbe8f4", outline=LINE, width=3)
-    d.rectangle((left - 43, img.height - 70, right + 43, img.height), fill="white")
-    d.text(((left + right) / 2, 235), "WiFi antenna", font=font(26), fill=SOFT, anchor="mm")
-    d.text(((left + right) / 2, img.height - 145), "USB-C is further down,", font=font(26), fill=SOFT, anchor="mm")
-    d.text(((left + right) / 2, img.height - 108), "on the right edge", font=font(26), fill=SOFT, anchor="mm")
-    for row, x, side in ((reach.WAVE_LEFT, left, -1), (reach.WAVE_RIGHT, right, 1)):
-        for i, name in enumerate(row):
-            y = top + i * pitch
-            words, fresh = HOLES.get(name, ("", False))
-            colour = none if not words else new if fresh else moved
-            d.ellipse((x - 15, y - 15, x + 15, y + 15), fill="white", outline=colour, width=8 if words else 4)
-            label = name.rstrip("bcd") if name.startswith(("GND", "3V3")) else name
-            d.text((x - side * 28, y), label, font=font(27, bool(words)), fill=INK if words else SOFT, anchor="lm" if side < 0 else "rm")
-            if words:
-                d.line((x + side * 18, y, x + side * 62, y), fill=colour, width=5)
-                d.text((x + side * 72, y), words, font=font(28, True), fill=colour, anchor="rm" if side < 0 else "lm")
-    img.save(OUT / "waveshare-holes.png")
-    return "holes"
-
-
 def can_boards():
     """The two small CAN boards on the relay clamp: from above without the bar, and cut through the engine board with it."""
     cell, (x0, wide) = .06, (2, 72)
@@ -366,7 +322,7 @@ if __name__ == "__main__":
     with ProcessPoolExecutor(2) as pool:
         jobs = [pool.submit(nuts, "front"), pool.submit(nuts, "rear"), *(pool.submit(filled, j) for j in (("front", True), ("rear", False), ("rear", True))), pool.submit(can_boards)]
         if L.BOARD == "waveshare":
-            jobs += [pool.submit(goes_in), pool.submit(holes)]
+            jobs.append(pool.submit(goes_in))
         else:
             beds(list(pool.map(bed, BEDS)))
         print(*(j.result() for j in jobs))
