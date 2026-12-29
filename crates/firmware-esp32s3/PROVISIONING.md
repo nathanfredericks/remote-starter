@@ -69,11 +69,11 @@ The other build settings are in the [firmware README](README.md#settings).
 
 ## 3. Unlocked builds (bench and validation)
 
-No eFuses are burned. USB and pad JTAG and download mode stay on. Flash is not encrypted and images are not signed. Flash as in the [firmware README](README.md#flash). The script's `flash-dev <port>` flashes a bench build.
+No eFuses are burned. USB and pad JTAG and download mode stay on. Flash is not encrypted and images are not signed. Flash as in the [firmware README](README.md#flash). The script's `flash-dev <port> waveshare` builds and flashes a bench build for the Waveshare board. Without the last word, or with `lilygo`, it does so for the LilyGO: name the board every time.
 
 ## 4. Production (`prod-secure`)
 
-> **Irreversible, and it can leave a board that never boots.** This repository does not build a Secure Boot and flash encryption bootloader. You must make, sign and flash one yourself. Nothing in this section has been tested on a board.
+> **Irreversible, and it can leave a board that never boots.** This repository does not build a Secure Boot and flash encryption bootloader. You must make, sign and flash one yourself. Nothing in this section has been tested on a board. The steps are the same for both boards. Once download mode is disabled, USB can never flash the board again, on the Waveshare not through its serial chip either. Only updates over the relay or Bluetooth remain.
 
 Do this only after:
 
@@ -85,7 +85,7 @@ The offline log reads and writes flash through ROM calls. Their behaviour on a b
 
 ### Sign
 
-Build with `cargo +esp build --release --features prod-secure` and every key set. Make `firmware.bin` with `espflash save-image --chip esp32s3 --flash-size 16mb target/xtensa-esp32s3-none-elf/release/firmware-esp32s3 firmware.bin`. Sign the bootloader and the application, one file at a time:
+Build with `cargo +esp waveshare --features prod-secure` (for the LilyGO `cargo +esp build --release --features prod-secure`) and every key set. Make `firmware.bin` with `espflash save-image --chip esp32s3 --flash-size 16mb target/xtensa-esp32s3-none-elf/release/firmware-esp32s3 firmware.bin`. Sign the bootloader and the application, one file at a time:
 
 ```sh
 espsecure.py sign_data --version 2 --keyfile secure_boot_signing_key.pem --output bootloader-signed.bin bootloader.bin

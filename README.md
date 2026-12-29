@@ -2,9 +2,11 @@
 
 A do-it-yourself remote starter that you run from your iPhone. A module in the car (an ESP32-S3 microcontroller with a cellular modem and satellite positioning) talks to a relay server that you host. A SwiftUI app talks to the relay and signs each command, and the car verifies the signature before it acts. The app and the relay are generic. The firmware and hardware were designed for a 2009 Ford Focus SE sedan with an automatic transmission.
 
+**This branch is for a module with the Waveshare ESP32-S3-SIM7670G-4G board, version 2.** The [main branch](https://github.com/nathanfredericks/remote-starter) has the guides for the LilyGO T-SIM7080G-S3. The code here runs on both.
+
 ## Status and safety
 
-> **The software passes its tests on a computer. It has not been run in a car. The cryptography has not been independently reviewed.**
+> **The software passes its tests on a computer. It has not been run in a car, and nothing has run on the Waveshare board yet. The cryptography has not been independently reviewed.**
 >
 > - **Injury and death.** This device cranks an engine with nobody at the controls. A fault or a wiring mistake can injure or kill people.
 > - **No hood switch.** The module cannot tell that the hood is open or that someone is working on the engine. Before anyone works on the car, unplug the module's OBD (On-Board Diagnostics) cable.
@@ -56,7 +58,7 @@ The relay speaks plain HTTP. Put TLS (Transport Layer Security) in front of it. 
 
 | Path | Contents |
 |---|---|
-| [crates/firmware-esp32s3](crates/firmware-esp32s3/README.md) | Firmware for the module |
+| [crates/firmware-esp32s3](crates/firmware-esp32s3/README.md) | Firmware for the module, for both boards |
 | `crates/rstart-core` | Hardware-free logic, including the safety rules |
 | `crates/rstart-proto` | Wire format, encryption and command signatures |
 | [crates/relay-server](crates/relay-server/API.md) | The relay and its API |

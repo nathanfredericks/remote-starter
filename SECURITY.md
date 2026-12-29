@@ -11,7 +11,7 @@ Report privately through GitHub: open the repository's **Security** tab and choo
 - The app asks for Face ID or the passcode before unlock, start, trunk and the Bluetooth update window. Lock, stop, extend and panic do not ask inside the app.
 - From widgets, Lock Screen buttons and Siri, unlock, start, trunk and panic need an unlocked iPhone. Lock, stop and extend work on a locked one.
 - Traffic between the car and the relay is encrypted.
-- Over the relay or Bluetooth, the car installs only firmware updates that carry your update signature. Keep that signing key off the relay.
+- Over the relay or Bluetooth, the car installs only firmware updates that carry your update signature, made for its own board. Keep that signing key off the relay.
 
 ## Limits
 

@@ -1,6 +1,8 @@
 # Module firmware
 
-Embassy firmware for a LilyGO T-SIM7080G-S3 (ESP32-S3, SIM7080G cellular and satellite modem). It holds the drivers and the boot code. The logic and safety rules are in `rstart-core`. It has not been run in a car. Before any board goes near a car, work through [docs/checks.md](../../docs/checks.md).
+Embassy firmware for two boards with an ESP32-S3 and a cellular and satellite modem: the Waveshare ESP32-S3-SIM7670G-4G, version 2 (SIM7670G), and the LilyGO T-SIM7080G-S3 (SIM7080G). It holds the drivers and the boot code. The logic and safety rules are in `rstart-core`. It has not been run in a car, and nothing has run on the Waveshare board yet. Before any board goes near a car, work through [docs/checks.md](../../docs/checks.md).
+
+The guides on this branch are for the Waveshare board. For the LilyGO, use [those on the main branch](https://github.com/nathanfredericks/remote-starter/blob/main/docs/build.md).
 
 ## Toolchain
 
@@ -16,12 +18,23 @@ Run all commands below in `crates/firmware-esp32s3`. This crate is its own works
 
 ## Builds
 
-| Build | Command | Use |
+Name the board every time. The LilyGO is the default, so a command without a board builds for it.
+
+| Board | Command |
+|---|---|
+| Waveshare | `cargo +esp waveshare` |
+| LilyGO | `cargo +esp build --release` |
+
+`waveshare` is an alias in `.cargo/config.toml` for `build --release --no-default-features --features board-waveshare`. Add the build to either command:
+
+| Build | Add | Use |
 |---|---|---|
-| Bench | `cargo +esp build --release --features bench` | USB console (`scripts/bench.py`). Placeholders allowed. Never stays in the car |
-| Car | `cargo +esp build --release` | No console. Needs every key |
-| Wi-Fi development | `cargo +esp build --release --features wifi-dev` | Car build plus Wi-Fi while parked. In the car only for a while and after [its checks](../../docs/checks.md#the-wi-fi-build-in-the-car). The key of the network is in the image in plain text |
-| Stop tests | `cargo +esp build --release --features test-...` | Never ship. Feature sets and procedure: [checks](../../docs/checks.md) |
+| Bench | `--features bench` | Bench commands over USB (`scripts/bench.py`). Placeholders allowed. Never stays in the car |
+| Car | nothing | Takes no commands over USB. Needs every key |
+| Wi-Fi development | `--features wifi-dev` | Car build plus Wi-Fi while parked. In the car only for a while and after [its checks](../../docs/checks.md#the-wi-fi-build-in-the-car). The key of the network is in the image in plain text |
+| Stop tests | `--features test-...` | Never ship. Feature sets and procedure: [checks](../../docs/checks.md) |
+
+Both boards write the same file, `target/xtensa-esp32s3-none-elf/release/firmware-esp32s3`, so the last build is the one you flash.
 
 `prod-secure` is for the eFuse-protected image only ([PROVISIONING.md](PROVISIONING.md)); it does not build with `bench`, `test-*` or `wifi-dev`.
 
@@ -50,6 +63,8 @@ Only a `bench` build may omit a required value. It lists each placeholder at boo
 
 Flashing a module changes what can drive the car. Do it with the board on USB and no car power.
 
+**Never flash the image or a backup of the other board.** Flashing over USB does not check the board. On a new Waveshare board, set the switches CAM, HUB, 4G and USB and the slide switch to OFF before you plug it in the first time ([why](../../docs/build.md#switches)).
+
 **First install only.** These erases wipe the command counter, latched faults, trips and the offline log. Never run them on a module in service. Back up first, and keep the file out of the repository. The backup does not hold the trip and alert log.
 
 ```sh
@@ -58,19 +73,32 @@ espflash erase-region 0x10000 0x8000
 espflash erase-region 0x330000 0x100000
 ```
 
-Then flash. This builds, writes with [partitions.csv](partitions.csv) and opens the monitor:
+Then build and flash. This writes with [partitions.csv](partitions.csv) and opens the monitor. For the Waveshare:
 
 ```sh
-cargo +esp run --release --features bench
+cargo +esp waveshare --features bench
+espflash flash --monitor --monitor-baud 921600 --flash-size 16mb --partition-table ./partitions.csv target/xtensa-esp32s3-none-elf/release/firmware-esp32s3
 ```
 
-Without `--features` it flashes the car build. To flash a file you already built:
+For the LilyGO:
 
 ```sh
+cargo +esp build --release --features bench
 espflash flash --monitor --flash-size 16mb --partition-table ./partitions.csv target/xtensa-esp32s3-none-elf/release/firmware-esp32s3
 ```
 
+Without `--features` you get the car build. `cargo +esp run --release` builds and flashes in one step, but only for the LilyGO. If more than one port is there, add `--port <path>`.
+
+The first boot line must name your build and your board, for example `RSTART-BUILD:bench, RSTART-BOARD:waveshare`. On the Waveshare the lines before it look like nonsense, because the chip prints them at 115200 baud.
+
 Keep `--flash-size 16mb`: the log partition ends above 4 MB. Then check the boot lines and the running slot as in [checks, first flash](../../docs/checks.md#1-first-flash-board-on-usb-only-no-car-power). After an over-the-air update, a USB flash may still boot the old image, so do not skip the slot check.
+
+## Updates
+
+Each board takes only its own updates. The image names its board, `rstart-ble-ota` signs for that board, and the module refuses any other before it touches its storage.
+
+- Build `rstart-ble-ota` again before the first update of a Waveshare board. An older copy signs only for the LilyGO.
+- `FIRMWARE_VERSION` in `src/config.rs` is typed by hand, and an update needs a higher number than the running one. **The two boards must never share a number.** The relay keeps images by number, and no code checks this rule.
 
 ## Wi-Fi development build
 
@@ -79,19 +107,35 @@ It joins one network and uses the same relay, app and commands as the car build.
 - **When it searches:** after parking, after a remote run and at boot, for up to 3 minutes. Without success the radio is off for 2, 10 and then 30 minutes between searches. While driving it is off.
 - **When it stops:** 7 days after the last drive, or when the rested battery reads below 12.25 V, until the next drive on the key. The app then shows the car offline. The low-battery alert comes at 12.15 V, so with `RSTART_CELLULAR=off` it does not arrive after a slow drain. The 7 days begin again after a reset. After the deep sleep for an empty battery it stays off, and in the reduced mode after three crashes too.
 - **Remote run:** if the network is lost, the engine runs on until its time is over. The module searches all the while, so that a stop can arrive. If the radio was off when the run began, it stays off until the run ends, and a stop can arrive only over cellular. The brake works as always.
-- **Without a working modem:** set `RSTART_CELLULAR=off`. Otherwise every try to connect waits for the modem first, for up to about 90 s, and a stop cannot arrive meanwhile.
+- **Without a working modem:** set `RSTART_CELLULAR=off`. Otherwise every try to connect waits for the modem first, for up to about 90 s on the LilyGO and 150 s on the Waveshare, and a stop cannot arrive meanwhile.
 - **Bench supply:** without a believable battery voltage, Wi-Fi goes off after 30 minutes, and stays off after a reset too. Give the board 12.5 V. If it has gone off, wait 30 minutes at 12.5 V, then reset the board.
 - **Updates:** `rstart-ble-ota` sends only the car build. Flash this one over USB.
 - **Secrets:** the image holds the module's private key and the key of your Wi-Fi network, both readable. The key is made from the password at build time and opens that network, but does not tell the password. Never share it. Before the board leaves your hands, run `espflash erase-flash`, and make new keys for its successor.
 
 ## Board quirks
 
+Waveshare ESP32-S3-SIM7670G-4G, version 2, from the maker's drawings and other users' reports:
+
+- **Version.** Only version 2 works. On a chip without 8 MB of PSRAM the modem stays off, and one boot line says so.
+- **Modem supply (GPIO 21).** High is on. A reset of the ESP32 cuts it. So before a planned restart the modem gets `AT+CPOF` first. It then stays off for 20 s.
+- **GPIO 45** is the modem's DTR line and also decides the flash voltage at a reset. It is held low.
+- **Console** on UART0 at 921600 baud. A line holds up the 5 ms safety tick while it prints. The driver must stay alive for as long as anything prints.
+- **APN.** Some modem firmware changes it while the SIM starts. The driver looks at it after that and corrects it with the radio off (`AT+CFUN=4`). Never use `AT+CFUN=0`: one user's SIM stayed dead until the power was cut.
+- **GNSS.** The position comes from `AT+CGPSINFO`, because `AT+CGNSSINFO` is reported to drop a zero. The antenna has power all the time.
+- **I2C.** The board has no pull-up resistors for the expander. They are on the logic board.
+- **The modem never sleeps.** Its serial port would go dead.
+
+LilyGO T-SIM7080G-S3:
+
 - **Modem PWRKEY (GPIO 41)** goes through an inverting transistor stage. It must rest LOW. A HIGH pulse of at least 1 s presses the key. Held HIGH, it keeps the key pressed.
 - **GNSS (satellite positioning) and LTE (cellular)** share the modem's radio and cannot run together. The driver pauses data for a fix.
 - **Cabin sensor** is on ADC2 (the second analog converter), which does not work with Wi-Fi. A `wifi-dev` build reports no cabin temperature.
+
+Both:
+
 - **MCP2515** (body bus controller) uses an 8 MHz crystal by default. With the wrong value the chip answers but reads no frame, like a sleeping bus. Check the crystal on your board.
 
-Pins and wiring are in [docs/build.md](../../docs/build.md). The host tests for the drivers in `tests/` run with `scripts/check.sh host`.
+Pins and wiring are in [docs/build.md](../../docs/build.md). The host tests for the drivers in `tests/` run with `scripts/check.sh host`. `scripts/check.sh firmware` type-checks the builds of both boards (the stop tests only for the LilyGO), `image` checks the size and the board name of the finished images, and `ram` prints what each needs.
 
 ## Another car
 

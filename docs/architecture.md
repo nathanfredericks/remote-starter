@@ -2,9 +2,11 @@
 
 This page is for anyone who changes, reviews or ports Remote Starter. A mistake here can crank an engine, unlock a car or drain a battery. The software passes its tests on a computer. It has **not** been run in a car, and the cryptography has not been independently reviewed. The code is the authority.
 
+The firmware runs on two boards: the Waveshare ESP32-S3-SIM7670G-4G, version 2, and the LilyGO T-SIM7080G-S3. This branch describes the Waveshare board, which has not been tried yet. The build guide for the LilyGO is [on the main branch](https://github.com/nathanfredericks/remote-starter/blob/main/docs/build.md). What differs is under [Boards](#boards).
+
 See also [build.md](build.md), [checks.md](checks.md) and [SECURITY.md](../SECURITY.md).
 
-Abbreviations: CAN (Controller Area Network, the car's data bus), HS-CAN and MS-CAN (its fast engine bus and slower body bus), OBD (On-Board Diagnostics), APNs (Apple Push Notification service), BLE (Bluetooth Low Energy), LTE-M (low-power cellular), GNSS (satellite positioning), RPM (engine revolutions per minute).
+Abbreviations: CAN (Controller Area Network, the car's data bus), HS-CAN and MS-CAN (its fast engine bus and slower body bus), OBD (On-Board Diagnostics), APNs (Apple Push Notification service), BLE (Bluetooth Low Energy), LTE (cellular; Cat 1 on the Waveshare board, the low-power LTE-M on the LilyGO), GNSS (satellite positioning), RPM (engine revolutions per minute).
 
 Paths below: `core/` is `crates/rstart-core/src/`, `proto/` is `crates/rstart-proto/src/`, `relay/` is `crates/relay-server/src/`, `fw/` is `crates/firmware-esp32s3/src/`, `kit/` is `ios/Packages/RemoteStarterKit/Sources/RemoteStarterKit/`.
 
@@ -15,7 +17,7 @@ flowchart LR
   App["iPhone app, widgets, Siri"] <-->|"HTTP and WebSocket, TLS proxy"| Relay["Relay server"]
   Relay -->|"APNs"| App
   Relay -->|"HTTPS"| Public["Fuel price page, weather forecast"]
-  Module["Module: ESP32-S3 and SIM7080G"] <-->|"UDP, encrypted, over LTE-M"| Relay
+  Module["Module: ESP32-S3 and SIM7670G"] <-->|"UDP, encrypted, over LTE"| Relay
   Mac["Mac update tool"] <-->|"BLE, updates only"| Module
   Module <-->|"HS-CAN: OBD requests"| Car["Car"]
   Car -->|"MS-CAN: listen only"| Module
@@ -34,6 +36,25 @@ flowchart LR
 | [`ios/`](../ios/README.md) | SwiftUI app, widgets, controls, Live Activity, Siri |
 
 Outputs go through an MCP23017 port expander over I2C: relays M (master), RUN, ACC, START and the immobilizer bypass, four buttons of a spare key fob, and the cabin sensor supply. See [the wiring drawing](images/wiring.svg). A Wi-Fi uplink exists only in development builds (`wifi-dev` feature), and is on only while parked ([when](../crates/firmware-esp32s3/README.md#wi-fi-development-build)).
+
+### Boards
+
+One Cargo feature picks the board: `board-lilygo` (the default) or `board-waveshare`. Each has one file in `fw/boards/`, with its pins, console, modem, modem supply and cabin input. Only `fw/boards/mod.rs` asks which board it is. All safety rules, the main loop and the protocol are the same code.
+
+| | Waveshare ESP32-S3-SIM7670G-4G, version 2 | LilyGO T-SIM7080G-S3 |
+|---|---|---|
+| Build | `cargo +esp waveshare` | `cargo +esp build --release` |
+| KILL, heartbeat | GPIO 4, GPIO 6 | GPIO 48, GPIO 21 |
+| Other pins | [build.md](build.md#pins) | [build.md on main](https://github.com/nathanfredericks/remote-starter/blob/main/docs/build.md) |
+| Modem | SIM7670G, LTE Cat 1 (`fw/sim7670g.rs`) | SIM7080G, LTE-M (`fw/sim7080g.rs`) |
+| Modem supply | GPIO 21, high is on. Off for 20 s before a start. **Any reset of the ESP32 cuts it** | A power chip (AXP2101), which keeps it on through a reset |
+| GNSS and LTE | LTE stays up during a search, which lasts at least 60 s (90 s without a session) | They share one radio. Data waits during a search |
+| I2C pull-ups of the expander | Two resistors on the logic board | On the board |
+| Cabin sensor | ADC1, works with Wi-Fi too | ADC2, not read in a Wi-Fi build |
+| Console | Serial chip, 921600 baud. Printing holds up the safety tick, and a slower console would hold it up too long | The ESP32's own USB, any speed |
+| Updates signed with | `RSTART-OTA-W1` | `RSTART-OTA-V1` |
+
+The first boot line names the build and the board: `RSTART-BUILD:car, RSTART-BOARD:waveshare`. The Waveshare build switches the modem on only if the chip reports 8 MB of PSRAM, because version 1 of that board has its supply switch on another pin.
 
 ### Car to relay session
 
@@ -93,11 +114,11 @@ The app's package `RemoteStarterKit` holds models, relay client, state and scree
 
 | Rule | Enforced by |
 |---|---|
-| S1. KILL (the line that holds the expander in reset) is asserted before anything can energise an output at boot | `KillPin::at_boot` (`fw/failsafe.rs`). The heartbeat and expander drivers require a `KillPin`. No test, held by types only |
-| S2. The 5 ms safety tick keeps running while the main loop waits for modem, flash or network | `Car::guard` and `wait_ticking` (`core/control/car.rs`, `ticking.rs`) |
-| S3. Nothing writes or erases flash while an output is on or a fob press is queued | `FlashPermit`, `outputs_busy` (`core/control/car.rs`) |
+| S1. KILL (the line that holds the expander in reset) is asserted before anything can energise an output at boot | `KillPin::at_boot` (`fw/failsafe.rs`). The heartbeat and expander drivers require a `KillPin`. The same on both boards. No test, held by types only, and no test checks the pin numbers in `fw/boards/` |
+| S2. The 5 ms safety tick keeps running while the main loop waits for modem, flash or network | `Car::guard` and `wait_ticking` (`core/control/car.rs`, `ticking.rs`). Also while the modem stops before a restart. On the Waveshare the console runs at 921600 baud for this (no test) |
+| S3. Nothing writes or erases flash while an output is on or a fob press is queued | `FlashPermit`, `outputs_busy` (`core/control/car.rs`). Before a restart it is asked again after the modem has stopped (`core/control/power.rs`) |
 | S4. The command counter is saved before a start is acted on. A command never runs twice | A `Counter` comes only from `Saves::keep_counter` and a start needs one. A higher counter and a single-use nonce are required (`core/net.rs`) |
-| S5. At most one fob output is on, never with START, with a gap after each press | `OutputMask::validate_invariants` (`core/hal.rs`) before every write. Gap kept in `core/ignition.rs` |
+| S5. At most one fob output is on, never with START, with a gap after each press | `OutputMask::validate_invariants` (`core/hal.rs`), which `fw/mcp23017.rs` asks before every write. Gap kept in `core/ignition.rs` |
 | S6. The brake ends every session at once. START needs a fresh RPM of 0 and a fresh speed of 0 | `IgnitionSupervisor::step` (`core/ignition.rs`), and the brake read during the self-test |
 | S7. Unknown is unsafe: a stale or missing reading never permits anything | `Option` readings, `can.expire_stale`, inputs start as "brake pressed" |
 | S8. An alert, trip or fill-up is acknowledged only after it is stored durably, and removed from the car only after that | The relay's `Answer` needs a `Saved` record (`relay/effect.rs`). The car removes only on acknowledgement |
@@ -253,12 +274,15 @@ The lists of commands, alerts, faults and refusals are in `proto/auth.rs` and `p
 
 | Rule | Value |
 |---|---|
-| Manifest | Version, size, SHA-256 and an Ed25519 signature (`RSTART-OTA-V1`), checked before anything is erased |
+| Manifest | Version, size, SHA-256 and an Ed25519 signature, checked before anything is erased |
 | Allowed when | Parked, standing still (not asked in reduced mode), battery 12.2 to 16.5 V, outputs off |
-| Version | Strictly greater than the running one |
+| Board | The signed bytes begin with `RSTART-OTA-W1` for the Waveshare and `RSTART-OTA-V1` for the LilyGO. The other board's update fails the signature check (`InvalidSignature`), before storage is touched |
+| Version | Strictly greater than the running one. **The two boards never share a version number.** That is a rule for people: the relay keeps images by number, and no code checks it |
 | Slots | Two of 1.5 MiB. The image is checked by SHA-256 before staging |
-| Restart | Once parked, idle and still, with pending trips and alerts dealt with |
+| Restart | Once parked, idle and still, with pending trips and alerts dealt with. Then in this order: ready, stop the modem (30 s at most, the ticks go on), ready again, save, restart. If the car is in use by then, the restart is called off and a new session follows |
 | Confirm and rollback | A decoded relay packet within 120 s of boot confirms. None in time, or a fourth unconfirmed boot, rolls back (`OtaRolledBack`) |
+
+An image names its board (`RSTART-BOARD:...`). `rstart-ble-ota` reads that and signs for that board. An image that names none counts as LilyGO. Flashing over USB checks nothing of this.
 
 - **Over the relay:** upload with `POST /ota`. The relay keeps the newest 2 images in memory. The car fetches 512-byte parts.
 - **Over BLE:** the signed `EnableBleOta` command opens a 5 minute window on a parked car. The window closes on timeout, a start, or use or movement of the car. Only update and status commands are accepted. The Mac tool refuses an image not marked as a car build unless told otherwise.
@@ -347,7 +371,8 @@ Record both buses and meter every wire first. Assume no ID, byte, colour or volt
 | `core/ignition.rs` | Start sequence, takeover rules, START wire behaviour, takeover watch times, trunk rule. A manual gearbox or push-button start needs a new design |
 | `core/hal.rs` | `OutputMask` and `RawInputs`, if you need other outputs or sense lines |
 | `core/inputs.rs` | Brake and START thresholds. A brake wire that switches to ground needs other logic |
-| `fw/main.rs`, `fw/config.rs`, `fw/can_drivers.rs` | CAN bit rates, pins, crystal, listen-only body bus |
+| `fw/config.rs`, `fw/can_drivers.rs` | CAN bit rates, crystal, listen-only body bus |
+| `fw/boards/` | Pins and modem. Another ESP32-S3 board needs a file of its own there: `mod.rs` lists what it must provide |
 | `fw/mcp23017.rs`, `fw/inputs_adc.rs` | Only if the wiring changes: output pins, sense pins, battery divider |
 | `fw/failsafe.rs` | Board wiring only. Keep the behaviour |
 | Relay config | `tank_litres`, `gauge_full_litres`, `utc_offset_minutes`, `daylight_saving` |
@@ -371,6 +396,8 @@ Record both buses and meter every wire first. Assume no ID, byte, colour or volt
 - While the BLE window is open, a fault in the Bluetooth library may let a nearby stranger restart the module. Outputs drop.
 - A damaged item header in flash might make the storage library panic at every boot.
 - KILL at boot has no test.
+- On the Waveshare board a crash or a watchdog reset cuts the modem's supply without a clean stop. The modem's maker warns that this may damage its flash.
+- On the Waveshare board the GPS antenna always has power and the modem never sleeps. Parked current is unmeasured there and probably too high for long parks.
 
 **What you see**
 
