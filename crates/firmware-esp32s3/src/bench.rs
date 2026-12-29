@@ -23,6 +23,7 @@
 
 use embassy_sync::blocking_mutex::raw::CriticalSectionRawMutex;
 use embassy_sync::channel::Channel;
+use embassy_time::{Duration, Timer};
 use embedded_io_async::Read;
 
 use crate::mcp23017::Channel as OutputChannel;
@@ -140,7 +141,11 @@ pub async fn read_commands(mut rx: impl Read) -> ! {
     loop {
         let n = match rx.read(&mut buf).await {
             Ok(n) => n,
-            Err(_) => continue,
+            // The wait keeps a line that fails all the time from holding up the safety tick.
+            Err(_) => {
+                Timer::after(Duration::from_millis(1)).await;
+                continue;
+            }
         };
         for &byte in &buf[..n] {
             if byte == b'\n' || byte == b'\r' {

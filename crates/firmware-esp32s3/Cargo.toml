@@ -13,6 +13,9 @@
 # only after its checks (docs/checks.md, "The Wi-Fi build in the car").
 #   cargo +esp build --release --features wifi-dev
 #
+# These are for the LilyGo. For the Waveshare board, `cargo +esp waveshare` takes the place of
+# `cargo +esp build --release`, and `--features` stays the same.
+#
 # `prod-secure` is for the eFuse-protected image only (PROVISIONING.md): the car build that no
 # development feature can be added to.
 

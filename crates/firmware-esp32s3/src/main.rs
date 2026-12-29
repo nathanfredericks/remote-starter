@@ -99,7 +99,6 @@ use crate::failsafe::KillPin;
 use crate::flash_ota::{AsyncFlashAdapter, EspWatchdog, RawFlash};
 use crate::inputs_adc::EspSafetyInputs;
 use crate::mcp23017::Mcp23017;
-use crate::modem_uart::ModemUart;
 use crate::ota_storage::{EspOtaStorage, OtaSlot};
 use crate::timed_i2c::TimedI2c;
 
@@ -290,21 +289,13 @@ async fn main(spawner: Spawner) {
     let _ = can.set_power(false).await;
 
     // 7. The modem on UART1, 115200 baud.
-    let (modem_rx, modem_tx) = Uart::new(
+    let modem_uart = Uart::new(
         peripherals.UART1,
         UartConfig::default().with_baudrate(115_200),
     )
-    .expect("UART1 init")
-    .with_rx(parts.modem_rx)
-    .with_tx(parts.modem_tx)
-    .into_async()
-    .split();
-    match modem_uart::modem_rx_task(modem_rx) {
-        Ok(token) => spawner.spawn(token),
-        Err(_) => println!("modem: receive task did not start"),
-    }
-    let modem = modem_power.modem(
-        ModemUart(modem_tx),
+    .expect("UART1 init");
+    let (modem_rx, modem) = modem_power.modem(
+        modem_uart,
         ModemConfig {
             apn: RSTART_APN,
             relay_host: RSTART_RELAY_HOST,
@@ -312,6 +303,10 @@ async fn main(spawner: Spawner) {
             timing: ModemTimingConfig::default_config(),
         },
     );
+    match modem_uart::modem_rx_task(modem_rx) {
+        Ok(token) => spawner.spawn(token),
+        Err(_) => println!("modem: receive task did not start"),
+    }
     // Under `wifi-dev` the modem is wrapped: Wi-Fi first, cellular as fallback and for GNSS.
     #[cfg(feature = "wifi-dev")]
     let modem = link::DualLink::new(modem, wifi, config::HAS_CELLULAR);

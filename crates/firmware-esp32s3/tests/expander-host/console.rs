@@ -192,6 +192,26 @@ fn type_only(line: &str) {
     bench::COMMANDS.try_send(typed).unwrap();
 }
 
+/// A console port that reports an error at every read.
+struct BrokenPort;
+
+impl embedded_io_async::ErrorType for BrokenPort {
+    type Error = embedded_io_async::ErrorKind;
+}
+
+impl embedded_io_async::Read for BrokenPort {
+    async fn read(&mut self, _: &mut [u8]) -> Result<usize, Self::Error> {
+        Err(Self::Error::Other)
+    }
+}
+
+#[test]
+fn a_console_line_that_always_fails_leaves_time_for_the_rest() {
+    let _clock = CLOCK.lock().unwrap();
+    let reading = embassy_time::with_timeout(TICK, bench::read_commands(BrokenPort));
+    assert!(run(reading).is_err());
+}
+
 #[test]
 fn no_output_that_kill_ended_comes_back_with_the_next_one() {
     let _clock = CLOCK.lock().unwrap();

@@ -17,12 +17,13 @@
 //! DTR 42, RI 3 (not used).
 
 use esp_hal::analog::adc::{Adc, AdcCalCurve, AdcConfig, AdcPin, Attenuation};
-use esp_hal::gpio::{Level, Output, OutputConfig};
+use esp_hal::gpio::{AnyPin, Level, Output, OutputConfig};
 use esp_hal::i2c::master::{Config as I2cConfig, I2c};
 use esp_hal::peripherals::{
     ADC1, ADC2, GPIO10, GPIO15, GPIO16, GPIO21, GPIO41, GPIO42, GPIO48, GPIO7, GPIO8, GPIO9, I2C0,
     USB_DEVICE,
 };
+use esp_hal::uart::{Uart, UartRx};
 #[cfg(feature = "bench")]
 use esp_hal::usb::usb_serial_jtag::{UsbSerialJtag, UsbSerialJtagRx};
 use esp_hal::{Async, Blocking};
@@ -66,6 +67,8 @@ macro_rules! take_parts {
                 sda: $p.GPIO15,
                 pwrkey: $p.GPIO41,
                 dtr: $p.GPIO42,
+                rx: $p.GPIO4.into(),
+                tx: $p.GPIO5.into(),
             },
             scl: $p.GPIO1.into(),
             sda: $p.GPIO2.into(),
@@ -80,8 +83,6 @@ macro_rules! take_parts {
             mosi: $p.GPIO17.into(),
             miso: $p.GPIO18.into(),
             cs: $p.GPIO47.into(),
-            modem_rx: $p.GPIO4.into(),
-            modem_tx: $p.GPIO5.into(),
         }
     };
 }
@@ -110,13 +111,16 @@ impl Console {
     }
 }
 
-/// The power chip's bus, and the modem's control pins.
+/// The power chip's bus, and the modem's pins.
 pub struct ModemPowerParts {
     pub i2c: I2C0<'static>,
     pub scl: GPIO7<'static>,
     pub sda: GPIO15<'static>,
     pub pwrkey: GPIO41<'static>,
     pub dtr: GPIO42<'static>,
+    /// The modem's UART, as the ESP32 sees it.
+    pub rx: AnyPin<'static>,
+    pub tx: AnyPin<'static>,
 }
 
 type PmuBus = TimedI2c<I2c<'static, Async>>;
@@ -128,6 +132,8 @@ pub struct ModemPower {
     pmu: Axp2101<PmuBus>,
     pwrkey: GPIO41<'static>,
     dtr: GPIO42<'static>,
+    rx: AnyPin<'static>,
+    tx: AnyPin<'static>,
 }
 
 impl ModemPower {
@@ -145,15 +151,25 @@ impl ModemPower {
             pmu,
             pwrkey: parts.pwrkey,
             dtr: parts.dtr,
+            rx: parts.rx,
+            tx: parts.tx,
         }
     }
 
-    /// The modem's driver. The modem stays as it is until the driver's `power_on`.
-    pub fn modem(self, uart: ModemUart, cfg: ModemConfig<'static>) -> Modem {
+    /// The modem's driver on `uart`, and the receiving half for its task. The modem stays as it is
+    /// until the driver's `power_on`.
+    pub fn modem(
+        self,
+        uart: Uart<'static, Blocking>,
+        cfg: ModemConfig<'static>,
+    ) -> (UartRx<'static, Async>, Modem) {
+        let uart = uart.with_rx(self.rx).with_tx(self.tx);
+        let (rx, tx) = uart.into_async().split();
         // PWRKEY goes through an inverting NPN stage: the pin must rest LOW (released).
         let pwrkey = Output::new(self.pwrkey, Level::Low, OutputConfig::default());
         let dtr = Output::new(self.dtr, Level::Low, OutputConfig::default());
-        Sim7080g::new(uart, pwrkey, dtr, self.pmu, cfg)
+        let modem = Sim7080g::new(ModemUart(tx), pwrkey, dtr, self.pmu, cfg);
+        (rx, modem)
     }
 }
 

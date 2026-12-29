@@ -10,7 +10,7 @@
 //! | `StartSenseGpio`, `BrakeSenseGpio`, `VbatSenseGpio` | The sense inputs, all on `ADC1` |
 //! | `take_parts!` | Moves this board's pins and own peripherals into [`Parts`] |
 //! | `ConsolePort`, `Console`, `ConsoleRx` | Where the log goes and the bench commands come from |
-//! | `ModemPowerParts`, `ModemPower`, `Modem` | The modem, its supply and its driver |
+//! | `ModemPowerParts`, `ModemPower`, `Modem` | The modem with its pins, its supply and its driver |
 //! | `CabinParts`, `Cabin`, `HAS_CABIN_SENSOR` | The input of the cabin sensor |
 //!
 //! A board file also declares the drivers of the chips that only its board has. Its
@@ -25,13 +25,16 @@ compile_error!(
 );
 #[cfg(not(any(feature = "board-lilygo", feature = "board-waveshare")))]
 compile_error!("no board is picked: add board-lilygo or board-waveshare");
-#[cfg(all(feature = "board-waveshare", not(feature = "board-lilygo")))]
-compile_error!("board-waveshare has no board file yet");
 
 #[cfg(feature = "board-lilygo")]
 mod lilygo;
 #[cfg(feature = "board-lilygo")]
 pub use lilygo::*;
+
+#[cfg(all(feature = "board-waveshare", not(feature = "board-lilygo")))]
+mod waveshare;
+#[cfg(all(feature = "board-waveshare", not(feature = "board-lilygo")))]
+pub use waveshare::*;
 
 /// What the board brings to the drivers. Nothing in it is set up: KILL comes first.
 pub struct Parts {
@@ -56,7 +59,4 @@ pub struct Parts {
     pub mosi: AnyPin<'static>,
     pub miso: AnyPin<'static>,
     pub cs: AnyPin<'static>,
-    /// The modem's UART, as the ESP32 sees it.
-    pub modem_rx: AnyPin<'static>,
-    pub modem_tx: AnyPin<'static>,
 }
