@@ -35,7 +35,8 @@ use crate::restarts::RestartGate;
 use crate::snapshot::{build_snapshot, TelemetryCadence};
 use crate::{
     cabin_c_x10_from_mv, BatteryGuardian, BatteryTier, CabinAction, CabinSensor, ClockSource,
-    CommandAuthenticator, IgnitionState, LiveStatus, TripSender,
+    CommandAuthenticator, IgnitionState, LiveStatus, ParkedRadioFacts, ParkedRadioPolicy,
+    TripSender,
 };
 
 /// What the caller does after a pass.
@@ -63,6 +64,7 @@ pub struct Controller<B: Board> {
     updates: Updates<B>,
     auth: CommandAuthenticator,
     battery: BatteryGuardian,
+    parked_radio: ParkedRadioPolicy,
     cabin: CabinSensor,
     trip_sender: TripSender,
     live_status: LiveStatus,
@@ -97,6 +99,7 @@ impl<B: Board> Controller<B> {
         self.note_key_drive().await;
         self.note_warm_engine().await;
         self.poll_bluetooth().await;
+        self.switch_wifi().await;
         self.take_fix().await;
         self.connect().await;
         self.log_telemetry().await;
@@ -370,6 +373,24 @@ impl<B: Board> Controller<B> {
         if let Err(code) = polled {
             self.raise(AlertEvent::Fault(code)).await;
         }
+    }
+
+    /// Wi-Fi only while parked, and not for ever (development builds).
+    async fn switch_wifi(&mut self) {
+        let ignition = self.car.state.supervisor.state();
+        let facts = ParkedRadioFacts {
+            driving: ignition.is_driving_key(),
+            in_session: ignition.is_session(),
+            connected: self.link.is_over_wifi(),
+            rested_mv: self.battery.rested_mv(),
+            start_locked_out: self.battery.start_locked_out(),
+        };
+        let wanted = self.parked_radio.is_wanted(self.car.now_ms(), facts);
+        // An alert that is already on its way goes out first. It holds the link for a limited time.
+        let alert_waits = facts.connected && !facts.driving && self.journal.sendable_alert_waits();
+        // Should the radio's start be what crashes the module, it ends here.
+        let on = (wanted || alert_waits) && !self.car.state.supervisor.reduced;
+        self.link.set_wifi(&mut self.car, on).await;
     }
 
     async fn connect(&mut self) {

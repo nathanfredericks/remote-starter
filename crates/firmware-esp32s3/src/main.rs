@@ -346,7 +346,7 @@ async fn main(spawner: Spawner) {
     );
     // Under `wifi-dev` the modem is wrapped: Wi-Fi first, cellular as fallback and for GNSS.
     #[cfg(feature = "wifi-dev")]
-    let modem = link::DualLink::new(modem, wifi);
+    let modem = link::DualLink::new(modem, wifi, config::HAS_CELLULAR);
 
     // 8. Flash, with what the last boot saved and the two update slots.
     let flash = RawFlash::new(FlashStorage::new(peripherals.FLASH));

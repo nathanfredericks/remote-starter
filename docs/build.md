@@ -407,7 +407,7 @@ A wrong beep means wrong 30 or 87 wiring. **Take both fuses out afterwards.** Be
 
 Build, configure and flash by following the [firmware README](../crates/firmware-esp32s3/README.md). Device keys are covered in [PROVISIONING.md](../crates/firmware-esp32s3/PROVISIONING.md).
 
-- Use the **bench** build for every test in section 5 and until the checks tell you to change it. No bench, test or Wi-Fi build stays in the car.
+- Use the **bench** build for every test in section 5 and until the checks tell you to change it. No bench or test build stays in the car. A Wi-Fi build may for a while, after [its checks](checks.md#the-wi-fi-build-in-the-car).
 - Before the first flash of a board that held other data, erase the two data partitions as the firmware README shows. **Never erase a module in service:** it wipes the command counter, latched faults, trips and the offline log.
 - The module feeds 3.3 V to the GPS antenna during a search, as the active antenna sold with the LilyGO board needs. Never fit an antenna that reads near 0 ohm from centre to shield.
 - **Do not burn production eFuses** until everything has worked for a long time. It locks the chip for good.

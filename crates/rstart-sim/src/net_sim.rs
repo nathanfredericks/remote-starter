@@ -71,6 +71,32 @@ struct Sessions {
     relay: NoiseSession,
 }
 
+/// How long the module takes to join a Wi-Fi network in reach (ms).
+const JOIN_MS: u64 = 5_000;
+
+/// The module's Wi-Fi radio and its network.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct WifiSim {
+    pub radio_on: bool,
+    pub in_reach: bool,
+    /// How often the radio was switched.
+    pub switches: u32,
+    join_began_ms: u64,
+    /// The module was told that it has joined.
+    told: bool,
+}
+
+impl WifiSim {
+    fn restart_join(&mut self, now_ms: u64) {
+        self.join_began_ms = now_ms;
+        self.told = false;
+    }
+
+    fn is_joined(&self, now_ms: u64) -> bool {
+        self.radio_on && self.in_reach && now_ms - self.join_began_ms >= JOIN_MS
+    }
+}
+
 /// The mobile network, shared by the scenario and the module's modem.
 pub struct NetSim {
     clock: SharedPlant,
@@ -83,6 +109,8 @@ pub struct NetSim {
     sessions: RefCell<Option<Sessions>>,
     /// No datagram gets through, in either direction.
     pub blackout: Cell<bool>,
+    /// The Wi-Fi link of a module without a SIM. `None` for one with a SIM and no Wi-Fi.
+    pub wifi: RefCell<Option<WifiSim>>,
     last_tx_ms: Cell<Option<u64>>,
     /// Datagrams from the relay that the module has not looked for yet.
     inbox: RefCell<VecDeque<Vec<u8>>>,
@@ -110,6 +138,7 @@ impl NetSim {
             rng: RefCell::new(SimRng::new(1)),
             sessions: RefCell::new(None),
             blackout: Cell::new(false),
+            wifi: RefCell::new(None),
             last_tx_ms: Cell::new(None),
             inbox: RefCell::default(),
             sent: RefCell::default(),
@@ -135,6 +164,21 @@ impl NetSim {
     pub fn is_pinhole_open(&self) -> bool {
         let last_tx_ms = self.last_tx_ms.get();
         last_tx_ms.is_some_and(|sent_ms| self.clock.now_ms() - sent_ms <= PINHOLE_MS)
+    }
+
+    /// Whether the module can send now.
+    fn is_in_reach(&self) -> bool {
+        let wifi = self.wifi.borrow();
+        let joined = |wifi: &WifiSim| wifi.is_joined(self.clock.now_ms());
+        !self.blackout.get() && wifi.as_ref().is_none_or(joined)
+    }
+
+    /// The car comes into the reach of its Wi-Fi network, or leaves it.
+    pub fn set_wifi_in_reach(&self, in_reach: bool) {
+        if let Some(wifi) = self.wifi.borrow_mut().as_mut() {
+            wifi.in_reach = in_reach;
+            wifi.restart_join(self.clock.now_ms());
+        }
     }
 
     /// `true` while a datagram waits for the module.
@@ -271,7 +315,7 @@ pub struct SimModem(pub Rc<NetSim>);
 
 impl CellularModem for SimModem {
     async fn power_on(&mut self) -> Result<(), HalError> {
-        if self.0.blackout.get() {
+        if !self.0.is_in_reach() {
             return Err(HalError::ModemError);
         }
         Ok(())
@@ -287,7 +331,7 @@ impl CellularModem for SimModem {
 
     async fn udp_send(&mut self, data: &[u8]) -> Result<(), HalError> {
         let net = &self.0;
-        if net.blackout.get() {
+        if !net.is_in_reach() {
             return Err(HalError::ModemError);
         }
         net.last_tx_ms.set(Some(net.clock.now_ms()));
@@ -302,6 +346,9 @@ impl CellularModem for SimModem {
 
     async fn udp_recv(&mut self, buf: &mut [u8]) -> Result<usize, HalError> {
         let net = &self.0;
+        if net.wifi.borrow().is_some() && !net.is_in_reach() {
+            return Err(HalError::ModemError);
+        }
         let datagram = net.take_datagram().unwrap_or_default();
         if net.blackout.get() || !net.is_pinhole_open() {
             return Ok(0);
@@ -313,6 +360,31 @@ impl CellularModem for SimModem {
     async fn acquire_gnss_fix(&mut self, _timeout_ms: u32) -> Result<Option<GnssFix>, HalError> {
         self.0.gps_fixes.set(self.0.gps_fixes.get() + 1);
         Ok(Some(self.0.gps_pos.get()))
+    }
+
+    fn no_sim(&self) -> bool {
+        self.0.wifi.borrow().is_some()
+    }
+
+    fn metered(&self) -> bool {
+        self.0.wifi.borrow().is_none()
+    }
+
+    async fn set_wifi(&mut self, on: bool) {
+        if let Some(wifi) = self.0.wifi.borrow_mut().as_mut() {
+            wifi.radio_on = on;
+            wifi.switches += 1;
+            wifi.restart_join(self.0.clock.now_ms());
+        }
+    }
+
+    fn take_link_up(&mut self) -> bool {
+        let mut wifi = self.0.wifi.borrow_mut();
+        let joined = |wifi: &&mut WifiSim| wifi.is_joined(self.0.clock.now_ms());
+        let Some(wifi) = wifi.as_mut().filter(joined) else {
+            return false;
+        };
+        !std::mem::replace(&mut wifi.told, true)
     }
 }
 

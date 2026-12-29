@@ -4,7 +4,7 @@
 // A method that belongs in the trait but is written beside it would never be called.
 #![deny(dead_code)]
 
-use embassy_time::{Duration, Instant, Timer};
+use embassy_time::{Duration, Instant};
 use embedded_hal::digital::OutputPin;
 use embedded_hal_async::i2c::I2c;
 use embedded_io_async::{Read, Write};
@@ -14,15 +14,13 @@ use rstart_core::{CellularModem, GnssFix, HalError, LinkKind, LinkPolicy};
 use crate::sim7080g::Sim7080g;
 use crate::wifi_link::{WifiError, WifiLink};
 
-/// How long `power_on` waits for Wi-Fi to come up before it falls back to cellular (ms).
-const WIFI_WAIT_MS: u64 = 10_000;
-/// Poll interval while waiting for Wi-Fi (ms).
-const WIFI_POLL_MS: u64 = 250;
 /// Longest the Wi-Fi socket setup (DHCP lease, DNS) may take (ms).
 const WIFI_CONNECT_MS: u64 = 15_000;
 /// How long Wi-Fi is skipped after it failed to carry a session (ms), so the device falls
 /// back to cellular instead of retrying a Wi-Fi network that cannot reach the relay.
 const WIFI_HOLD_MS: u64 = 5 * 60_000;
+/// The same without cellular: only the time until the next try.
+const WIFI_ONLY_HOLD_MS: u64 = 30_000;
 /// Failed handshakes over Wi-Fi in a row before Wi-Fi is put on hold.
 const WIFI_MAX_STRIKES: u8 = 2;
 /// Longest time between two keepalives over Wi-Fi (ms): home routers drop an idle UDP mapping
@@ -47,17 +45,47 @@ pub struct DualLink<'a, U, P, D, I> {
     wifi_hold_until: Option<Instant>,
     /// Failed handshakes over Wi-Fi in a row.
     wifi_strikes: u8,
+    /// The main loop knows that Wi-Fi is up.
+    wifi_told: bool,
+    /// `false`: the SIM side is never tried, and the modem only looks for satellites.
+    has_cellular: bool,
 }
 
 impl<'a, U, P, D, I> DualLink<'a, U, P, D, I> {
-    pub fn new(modem: Sim7080g<'a, U, P, D, I>, wifi: WifiLink) -> Self {
+    pub fn new(modem: Sim7080g<'a, U, P, D, I>, wifi: WifiLink, has_cellular: bool) -> Self {
         Self {
             modem,
             wifi,
             policy: LinkPolicy::new(),
             wifi_hold_until: None,
             wifi_strikes: 0,
+            wifi_told: false,
+            has_cellular,
         }
+    }
+
+    fn wifi_usable(&self) -> bool {
+        self.wifi.is_up() && !self.wifi_held()
+    }
+
+    /// Wi-Fi is down: its return is news. Without cellular it also ends a hold. With cellular it
+    /// does not: a network that comes and goes without the relay behind it would block cellular.
+    fn forget_wifi(&mut self) {
+        self.wifi_told = false;
+        if !self.has_cellular {
+            self.wifi_hold_until = None;
+            self.wifi_strikes = 0;
+        }
+    }
+
+    /// Fails when the session goes over Wi-Fi, and that is gone.
+    fn check_wifi(&mut self) -> Result<(), HalError> {
+        if self.policy.active_link_ok(self.wifi.is_up()) {
+            return Ok(());
+        }
+        self.policy.on_down();
+        self.forget_wifi();
+        Err(HalError::ModemError)
     }
 
     fn wifi_held(&self) -> bool {
@@ -65,13 +93,20 @@ impl<'a, U, P, D, I> DualLink<'a, U, P, D, I> {
     }
 
     fn hold_wifi(&mut self) {
-        println!("link: wifi on hold for 5 min");
-        self.wifi_hold_until = Some(Instant::now() + Duration::from_millis(WIFI_HOLD_MS));
+        let hold_ms = if self.has_cellular {
+            WIFI_HOLD_MS
+        } else {
+            WIFI_ONLY_HOLD_MS
+        };
+        println!("link: wifi on hold for {} s", hold_ms / 1_000);
+        self.wifi_hold_until = Some(Instant::now() + Duration::from_millis(hold_ms));
         self.wifi_strikes = 0;
     }
+}
 
+#[cfg(feature = "bench")]
+impl<U: Read + Write, P: OutputPin, D: OutputPin, I: I2c> DualLink<'_, U, P, D, I> {
     /// Whether the modem's eDRX-off command was refused at power-on.
-    #[cfg(feature = "bench")]
     pub fn edrx_disable_failed(&self) -> bool {
         self.modem.edrx_disable_failed()
     }
@@ -85,19 +120,9 @@ where
     I: I2c,
 {
     async fn power_on(&mut self) -> Result<(), HalError> {
-        // Give a Wi-Fi join that is still in progress a short chance before paying for a
-        // cellular attach.
-        let use_wifi = !self.wifi_held();
-        let mut waited = 0;
-        while use_wifi && !self.wifi.is_up() && waited < WIFI_WAIT_MS {
-            Timer::after(Duration::from_millis(WIFI_POLL_MS)).await;
-            waited += WIFI_POLL_MS;
-        }
-        if use_wifi && self.wifi.is_up() {
-            // GNSS is optional: a silent modem never fails the Wi-Fi link.
-            if self.modem.power_on_gnss_only().await.is_err() {
-                println!("link: modem not ready for GNSS");
-            }
+        if self.wifi_usable() {
+            // Wi-Fi carries the session, so the modem rests. A fix switches it on for itself.
+            let _ = self.modem.power_off().await;
             if self.wifi.connect(WIFI_CONNECT_MS).await.is_ok() {
                 self.policy.on_connected(LinkKind::Wifi);
                 println!("link: wifi (heap free {} B)", esp_alloc::HEAP.free());
@@ -105,6 +130,10 @@ where
             }
             self.wifi.disconnect_socket();
             self.hold_wifi();
+        }
+        if !self.has_cellular {
+            self.policy.on_down();
+            return Err(HalError::ModemError);
         }
         match self.modem.power_on().await {
             Ok(()) => {
@@ -130,10 +159,7 @@ where
     }
 
     async fn udp_send(&mut self, data: &[u8]) -> Result<(), HalError> {
-        if !self.policy.active_link_ok(self.wifi.is_up()) {
-            self.policy.on_down();
-            return Err(HalError::ModemError);
-        }
+        self.check_wifi()?;
         match self.policy.active() {
             Some(LinkKind::Wifi) => self.wifi.udp_send(data).await.map_err(|e| {
                 self.policy.on_down();
@@ -146,10 +172,7 @@ where
     }
 
     async fn udp_recv(&mut self, buf: &mut [u8]) -> Result<usize, HalError> {
-        if !self.policy.active_link_ok(self.wifi.is_up()) {
-            self.policy.on_down();
-            return Err(HalError::ModemError);
-        }
+        self.check_wifi()?;
         match self.policy.active() {
             Some(LinkKind::Wifi) => self.wifi.udp_recv(buf).await.map_err(|e| {
                 self.policy.on_down();
@@ -165,7 +188,24 @@ where
     }
 
     fn no_sim(&self) -> bool {
-        self.modem.no_sim()
+        !self.has_cellular || self.modem.no_sim()
+    }
+
+    async fn set_wifi(&mut self, on: bool) {
+        self.wifi.set_on(on).await;
+        if !on && self.policy.active() == Some(LinkKind::Wifi) {
+            self.policy.on_down();
+        }
+    }
+
+    fn take_link_up(&mut self) -> bool {
+        if !self.wifi.is_up() {
+            self.forget_wifi();
+            return false;
+        }
+        let up = self.wifi_usable();
+        let was_told = core::mem::replace(&mut self.wifi_told, up);
+        up && !was_told
     }
 
     fn metered(&self) -> bool {

@@ -20,6 +20,8 @@
 //!   tenths of a degree C, default `250`)
 //! - `RSTART_WIFI_SSID`, `RSTART_WIFI_PASS` (only with the dev-only `wifi-dev` feature, where
 //!   both are required; WPA2-Personal)
+//! - `RSTART_CELLULAR` (`on`, the default, or `off`: never tries the SIM card. Only with
+//!   `wifi-dev`)
 //!
 //! Every key, the device id, the APN and the relay host are required, and neither verifying
 //! key may be the placeholder. Only a `bench` build may go without them: it uses placeholders
@@ -107,19 +109,28 @@ macro_rules! print_unset {
     };
 }
 
-/// Wi-Fi network name for the dev-only uplink (`wifi-dev`); required at build time.
+/// Wi-Fi network name for the dev-only uplink. `build.rs` requires it.
 #[cfg(feature = "wifi-dev")]
-pub const RSTART_WIFI_SSID: &str = match option_env!("RSTART_WIFI_SSID") {
-    Some(v) => v,
-    None => panic!("wifi-dev build requires the RSTART_WIFI_SSID env var"),
+pub const RSTART_WIFI_SSID: &str = env!("RSTART_WIFI_SSID");
+
+/// The network's WPA2 key as 64 hex digits, which `build.rs` makes from `RSTART_WIFI_PASS`.
+#[cfg(feature = "wifi-dev")]
+pub const WIFI_KEY_HEX: &str = env!("RSTART_WIFI_KEY_HEX");
+
+/// `false`: the SIM card is never tried, and only Wi-Fi reaches the relay.
+pub const HAS_CELLULAR: bool = match option_env!("RSTART_CELLULAR") {
+    None => true,
+    Some(v) => match v.as_bytes() {
+        b"on" => true,
+        b"off" => false,
+        _ => panic!("RSTART_CELLULAR must be on or off"),
+    },
 };
 
-/// Wi-Fi WPA2 passphrase for the dev-only uplink (`wifi-dev`); required at build time.
-#[cfg(feature = "wifi-dev")]
-pub const RSTART_WIFI_PASS: &str = match option_env!("RSTART_WIFI_PASS") {
-    Some(v) => v,
-    None => panic!("wifi-dev build requires the RSTART_WIFI_PASS env var"),
-};
+const _: () = assert!(
+    HAS_CELLULAR || cfg!(feature = "wifi-dev"),
+    "RSTART_CELLULAR=off needs the wifi-dev feature: the car build has no other link"
+);
 
 /// Cellular APN, named by the SIM card's provider.
 pub const RSTART_APN: &str = required!("RSTART_APN", "internet");
@@ -283,6 +294,9 @@ pub fn print_settings() {
     );
     if HS_CAN_LISTEN_ONLY {
         println!("engine bus: listen only, no remote start");
+    }
+    if !HAS_CELLULAR {
+        println!("cellular: off, Wi-Fi only");
     }
     #[cfg(feature = "bench")]
     print_unset!(

@@ -4,9 +4,9 @@
 #   scripts/check.sh              everything
 #   scripts/check.sh host         tests, simulator scenarios, lints and format on the Mac
 #   scripts/check.sh firmware     type-checks the bench, car, Wi-Fi and test builds
-#   scripts/check.sh image        builds the car image, checks that it fits its update slot and
-#                                 names itself the car build, and prints what RAM it needs
-#   scripts/check.sh ram          builds the bench and the car image and prints what RAM each needs
+#   scripts/check.sh image        builds the car and the Wi-Fi image, checks that each fits its
+#                                 update slot and names its build, and prints what RAM it needs
+#   scripts/check.sh ram          builds the bench, car and Wi-Fi image and prints what RAM each needs
 #   scripts/check.sh audit        looks for known vulnerabilities in the dependencies
 #
 # Nothing here flashes a board or contacts the live relay. The firmware builds use a published
@@ -69,6 +69,8 @@ firmware() {
   esp_cargo check --release --quiet
   step "firmware: Wi-Fi development build"
   esp_cargo check --release --quiet --features wifi-dev
+  # The build of its bench checks.
+  esp_cargo check --release --quiet --features bench,wifi-dev
   step "firmware: test builds"
   esp_cargo check --release --quiet \
     --features test-hb-starve,test-single-path,test-crank-cap-3s,test-run-cap-30s
@@ -94,18 +96,29 @@ ram() {
   step "firmware: RAM of the car build"
   esp_cargo build --release --quiet
   show_ram
+  step "firmware: RAM of the Wi-Fi development build"
+  esp_cargo build --release --quiet --features wifi-dev
+  show_ram
 }
 
 image() {
+  step "firmware: Wi-Fi development image size"
+  esp_cargo build --release --quiet --features wifi-dev
+  check_image wifi-dev
   step "firmware: car image size"
   esp_cargo build --release --quiet
+  check_image car
+}
+
+# Whether the last build fits its update slot and names itself the build `$1`.
+check_image() {
   local out size marked
   out="$(mktemp -d)"
   espflash save-image --chip esp32s3 --flash-size 16mb "$ELF" "$out/image.bin" >/dev/null
   size="$(wc -c < "$out/image.bin" | tr -d ' ')"
-  marked="$(grep -ac "RSTART-BUILD:car" "$out/image.bin" || true)"
+  marked="$(grep -ac "RSTART-BUILD:$1" "$out/image.bin" || true)"
   rm -r "$out"
-  echo "image $size bytes, slot $SLOT_BYTES bytes, car build marker on $marked lines"
+  echo "image $size bytes, slot $SLOT_BYTES bytes, $1 build marker on $marked lines"
   show_ram
   ((size <= SLOT_BYTES && marked > 0))
 }

@@ -25,6 +25,7 @@ pub mod net;
 pub mod ntc;
 pub mod offline_log;
 pub mod ota;
+mod parked_radio;
 pub mod power_gps;
 pub mod restarts;
 mod session;
@@ -63,6 +64,7 @@ pub use offline_log::{
     AlertPushResult, BootAnchor, GapFlag, LogError, MemFlash, MemFlashError, OfflineLog,
 };
 pub use ota::{ChunkOutcome, OtaManager, OtaState};
+pub use parked_radio::{ParkedRadioFacts, ParkedRadioPolicy};
 pub use power_gps::{
     distance_meters_e7, BatteryGuardian, BatteryTier, ParkedGpsManager, StoredFix,
 };

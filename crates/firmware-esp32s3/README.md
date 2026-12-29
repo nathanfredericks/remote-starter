@@ -20,7 +20,7 @@ Run all commands below in `crates/firmware-esp32s3`. This crate is its own works
 |---|---|---|
 | Bench | `cargo +esp build --release --features bench` | USB console (`scripts/bench.py`). Placeholders allowed. Never stays in the car |
 | Car | `cargo +esp build --release` | No console. Needs every key |
-| Wi-Fi development | `cargo +esp build --release --features wifi-dev` | Car build plus Wi-Fi. Bench only: the password is in the image in plain text |
+| Wi-Fi development | `cargo +esp build --release --features wifi-dev` | Car build plus Wi-Fi while parked. In the car only for a while and after [its checks](../../docs/checks.md#the-wi-fi-build-in-the-car). The key of the network is in the image in plain text |
 | Stop tests | `cargo +esp build --release --features test-...` | Never ship. Feature sets and procedure: [checks](../../docs/checks.md) |
 
 `prod-secure` is for the eFuse-protected image only ([PROVISIONING.md](PROVISIONING.md)); it does not build with `bench`, `test-*` or `wifi-dev`.
@@ -36,7 +36,8 @@ They are read at build time (`src/config.rs`). Set them as environment variables
 | `RSTART_DEVICE_ID_HEX` | 16 hex characters. Required |
 | `RSTART_DEVICE_STATIC_PRIV_HEX`, `RSTART_SERVER_STATIC_PUB_HEX`, `RSTART_BLE_CLIENT_STATIC_PUB_HEX`, `RSTART_CLIENT_VERIFYING_PUB_HEX`, `RSTART_OTA_VERIFYING_PUB_HEX` | 64 hex characters each. Required. [PROVISIONING.md](PROVISIONING.md) says how to make them |
 | `RSTART_RELAY_PORT` | Default `4141` |
-| `RSTART_WIFI_SSID`, `RSTART_WIFI_PASS` | WPA2-Personal. Required for `wifi-dev` |
+| `RSTART_WIFI_SSID`, `RSTART_WIFI_PASS` | WPA2-Personal, 2.4 GHz. Required for `wifi-dev`. A network with a sign-in page or a user name does not work |
+| `RSTART_CELLULAR` | `off`: never tries the SIM card, and only Wi-Fi reaches the relay. The modem still finds the parked place. Only with `wifi-dev`. Default `on` |
 | `RSTART_HS_CAN_LISTEN_ONLY` | `1`: the module never sends on the engine bus, for a transceiver that cannot. It then knows the engine speed and gear, but not the speed, fuel, coolant and odometer, and cannot start the engine. Default `0` |
 | `RSTART_MCP2515_CRYSTAL_HZ` | `8000000` (default) or `16000000` |
 | `RSTART_MS_CAN_BITRATE` | Body bus bit rate, default `125000` |
@@ -70,6 +71,18 @@ espflash flash --monitor --flash-size 16mb --partition-table ./partitions.csv ta
 ```
 
 Keep `--flash-size 16mb`: the log partition ends above 4 MB. Then check the boot lines and the running slot as in [checks, first flash](../../docs/checks.md#1-first-flash-board-on-usb-only-no-car-power). After an over-the-air update, a USB flash may still boot the old image, so do not skip the slot check.
+
+## Wi-Fi development build
+
+It joins one network and uses the same relay, app and commands as the car build. Cellular stays as the second way, unless `RSTART_CELLULAR=off`.
+
+- **When it searches:** after parking, after a remote run and at boot, for up to 3 minutes. Without success the radio is off for 2, 10 and then 30 minutes between searches. While driving it is off.
+- **When it stops:** 7 days after the last drive, or when the rested battery reads below 12.25 V, until the next drive on the key. The app then shows the car offline. The low-battery alert comes at 12.15 V, so with `RSTART_CELLULAR=off` it does not arrive after a slow drain. The 7 days begin again after a reset. After the deep sleep for an empty battery it stays off, and in the reduced mode after three crashes too.
+- **Remote run:** if the network is lost, the engine runs on until its time is over. The module searches all the while, so that a stop can arrive. The brake works as always.
+- **Without a working modem:** set `RSTART_CELLULAR=off`. Otherwise every try to connect waits for the modem first, for up to about 90 s, and a stop cannot arrive meanwhile.
+- **Bench supply:** without a believable battery voltage, Wi-Fi goes off after 30 minutes, and stays off after a reset too. Give the board 12.5 V. If it has gone off, wait 30 minutes at 12.5 V, then reset the board.
+- **Updates:** `rstart-ble-ota` sends only the car build. Flash this one over USB.
+- **Secrets:** the image holds the module's private key and the key of your Wi-Fi network, both readable. The key is made from the password at build time and opens that network, but does not tell the password. Never share it. Before the board leaves your hands, run `espflash erase-flash`, and make new keys for its successor.
 
 ## Board quirks
 

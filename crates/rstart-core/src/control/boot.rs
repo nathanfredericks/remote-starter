@@ -13,8 +13,8 @@ use crate::snapshot::TelemetryCadence;
 use crate::{
     BatteryGuardian, BleOtaSession, CabinSensor, CanProfileConfig, ClockSource,
     CommandAuthenticator, DataBudgetGovernor, DriveMonitor, FlashPersistence, IgnitionConfig,
-    IgnitionSupervisor, LiveStatus, NtcConfig, OtaManager, OtaState, PersistentState, StateStore,
-    TripQueue, TripSender, TripStore, VehicleCanState, WallClock,
+    IgnitionSupervisor, LiveStatus, NtcConfig, OtaManager, OtaState, ParkedRadioPolicy,
+    PersistentState, StateStore, TripQueue, TripSender, TripStore, VehicleCanState, WallClock,
 };
 
 /// What differs between modules, builds and boots, but never while one runs.
@@ -137,6 +137,7 @@ impl<B: Board> Controller<B> {
             saves,
             updates,
             battery,
+            parked_radio: ParkedRadioPolicy::new(boot_ms, settings.slept_s.is_some()),
             cabin: CabinSensor::new(),
             trip_sender: TripSender::default(),
             live_status: LiveStatus::new(boot_id),

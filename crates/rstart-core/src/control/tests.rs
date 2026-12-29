@@ -42,6 +42,7 @@ mod relay_link;
 mod saves;
 mod sending;
 mod updates;
+mod wifi;
 
 const TICK_MS: u64 = 5;
 const SELF_TEST_MS: u64 = 3_000;

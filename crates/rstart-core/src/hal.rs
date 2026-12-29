@@ -358,8 +358,17 @@ pub trait CellularModem {
     fn metered(&self) -> bool {
         true
     }
-    /// Hears whether the handshake after [`Self::power_on`] succeeded. For a modem with a
-    /// second link, like the three below.
+    /// Switches the radio of a second link over Wi-Fi on or off, and returns once that is done.
+    /// It does not wait for the network. The caller sees to it that no output is on or comes on
+    /// meanwhile: the switching can hold the CPU for longer than a tick. For a modem with a
+    /// second link, like the five below.
+    async fn set_wifi(&mut self, _on: bool) {}
+    /// `true` once for every time that the second link has come up, so that a session can be
+    /// tried at once.
+    fn take_link_up(&mut self) -> bool {
+        false
+    }
+    /// Hears whether the handshake after [`Self::power_on`] succeeded.
     fn note_session(&mut self, _ok: bool) {}
     /// `true` when a better link than the current one is up again.
     fn should_switch(&self) -> bool {

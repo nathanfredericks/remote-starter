@@ -33,7 +33,7 @@ flowchart LR
 | `crates/rstart-ble-ota` | Mac tool for BLE updates |
 | [`ios/`](../ios/README.md) | SwiftUI app, widgets, controls, Live Activity, Siri |
 
-Outputs go through an MCP23017 port expander over I2C: relays M (master), RUN, ACC, START and the immobilizer bypass, four buttons of a spare key fob, and the cabin sensor supply. See [the wiring drawing](images/wiring.svg). A Wi-Fi uplink exists only in development builds (`wifi-dev` feature).
+Outputs go through an MCP23017 port expander over I2C: relays M (master), RUN, ACC, START and the immobilizer bypass, four buttons of a spare key fob, and the cabin sensor supply. See [the wiring drawing](images/wiring.svg). A Wi-Fi uplink exists only in development builds (`wifi-dev` feature), and is on only while parked ([when](../crates/firmware-esp32s3/README.md#wi-fi-development-build)).
 
 ### Car to relay session
 
@@ -63,7 +63,7 @@ The car gets time from the relay (`TimeSync`), from GNSS and from the value save
 | `can.rs`, `inputs.rs` | CAN decoding, OBD polling, CAN power. Brake, START wire and battery inputs |
 | `drive.rs`, `trip.rs`, `idle.rs`, `idle_queue.rs` | Key drives, trips and fill-ups, remote run accounting |
 | `power_gps.rs`, `ntc.rs`, `vbat_cal.rs`, `clock.rs` | Battery tiers and parked GNSS, cabin temperature, voltage calibration, time |
-| `net.rs`, `session.rs`, `link.rs` | Command checks, data budget, session health, link choice |
+| `net.rs`, `session.rs`, `link.rs`, `parked_radio.rs` | Command checks, data budget, session health, link choice, when Wi-Fi is on |
 | `live_status.rs`, `snapshot.rs`, `uplink.rs`, `offline_log.rs` | Status pushes, and the flash log with its sender |
 | `storage.rs`, `restarts.rs` | Saved state. Crash counting and reduced mode |
 | `ota.rs`, `ble_ota.rs`, `ble_window.rs` | Signed updates, BLE update session and window |
@@ -108,7 +108,7 @@ Know these before you rely on a rule.
 
 | Rule | Limit |
 |---|---|
-| S2 | No full tick runs during the session self-test (seconds), only the brake is read. A signature check holds the CPU, with a tick before and after. Flash writes stop the CPU, hence S3 |
+| S2 | No full tick runs during the session self-test (seconds), only the brake is read. A signature check holds the CPU, with a tick before and after. Flash writes stop the CPU, hence S3. In a `wifi-dev` build, starting and stopping the Wi-Fi radio hold it too, for a time not yet measured, so both wait until every output is off (`RelayLink::set_wifi`). A join can come with an output on: `build.rs` makes the network's key, so that the module need not compute it then |
 | S6 | **A broken or unplugged brake wire reads as released.** The pedal counts as pressed only at 250 mV or more on the pin, filtered for 20 ms |
 | S6, S7 | **START does not need a fresh Park reading.** An unknown gear (no frame for 1 s) neither refuses the start nor holds back START. Only a fresh reading other than Park is a KILL |
 | S7 | A start is accepted when the engine bus is silent and nothing was read. RPM 0 and speed 0 are required only before START |

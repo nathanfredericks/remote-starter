@@ -21,4 +21,4 @@ Report privately through GitHub: open the repository's **Security** tab and choo
 - Anyone who gets into the car can reach the spare key and the spare remote.
 - While the Bluetooth update window is open, someone in radio range may be able to crash the module. Its outputs switch off and it restarts.
 - **Never flash an image built by `scripts/check.sh`.** It trusts a published test key, so anyone can sign commands for it.
-- Bench and Wi-Fi development builds are for the bench only. Never leave one in a car.
+- Bench builds are for the bench only. Never leave one in a car. A Wi-Fi development build may stay in the car for a while, after [its checks](docs/checks.md#the-wi-fi-build-in-the-car). Anyone with the board can read the key of its Wi-Fi network.

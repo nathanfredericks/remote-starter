@@ -106,6 +106,15 @@ impl BatteryGuardian {
                 .is_some_and(|mv| mv < self.config.vbat_critical_lockout_mv)
     }
 
+    /// The battery's level after `vbat_settle_ms` of rest, as in [`Self::update`]. 0 when no
+    /// reading can be true, `None` before that.
+    pub fn rested_mv(&self) -> Option<u16> {
+        let rest = self.rest?;
+        let rested_ms = rest.window_ms.saturating_sub(rest.since_ms);
+        rest.level_mv
+            .filter(|_| rested_ms >= self.config.vbat_settle_ms)
+    }
+
     /// Returns the recommended cellular keepalive / wake interval (ms) for the current tier.
     pub const fn recommended_keepalive_ms(&self) -> u64 {
         match self.tier {

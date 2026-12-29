@@ -266,6 +266,13 @@ impl<B: Board> Journal<B> {
         log.is_some_and(|log| self.uplink.alert_holds_link(log))
     }
 
+    /// The same, but only for an alert that can be sent. One that the flash does not give out
+    /// never reaches the end of its timeout.
+    pub(super) fn sendable_alert_waits(&self) -> bool {
+        let log = self.log.as_ref();
+        self.alert_holds_link() && log.is_some_and(|log| log.peek_alert().is_some())
+    }
+
     /// Prints an error, but not the same one again and again.
     fn note<T>(&mut self, result: Result<T, LogError>, what: &str) -> Option<T> {
         if let Err(e) = result {

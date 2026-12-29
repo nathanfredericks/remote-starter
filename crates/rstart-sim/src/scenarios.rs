@@ -26,7 +26,7 @@ use sha2::{Digest, Sha256};
 use tokio::task::{yield_now, JoinHandle};
 
 use crate::ble_sim::SimMac;
-use crate::net_sim::{WallTime, WALL_UNIX};
+use crate::net_sim::{WallTime, WifiSim, WALL_UNIX};
 use crate::plant::{FobButton, PlantConfig};
 use crate::trace;
 use crate::vehicle::{
@@ -249,15 +249,16 @@ async fn run_scenario_inner(id: u8) -> Result<String, String> {
         87 => Box::pin(scenario_87_no_speed_reply_no_crank()).await,
         88 => Box::pin(scenario_88_crank_sag_after_long_park_is_no_lockout()).await,
         89 => Box::pin(scenario_89_battery_charger_is_not_a_key_drive()).await,
+        90 => Box::pin(scenario_90_wifi_instead_of_a_sim()).await,
         other => Err(format!("unknown scenario {other}")),
     }
 }
 
 /// Scenario ids run by [`run_all_scenarios`].
-pub const ALL_SCENARIO_IDS: [u8; 54] = [
+pub const ALL_SCENARIO_IDS: [u8; 55] = [
     1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 29,
     30, 31, 32, 33, 35, 37, 61, 65, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85,
-    86, 87, 88, 89,
+    86, 87, 88, 89, 90,
 ];
 
 /// Runs all automated end-to-end scenarios.
@@ -4532,6 +4533,52 @@ async fn scenario_89_battery_charger_is_not_a_key_drive() -> Result<String, Stri
 
     relay.shutdown().await;
     Ok("Battery charger at 13.8 V on a parked car: no requests, CAN off between listens; a key start is still noticed, also on a weak battery".into())
+}
+
+/// The Wi-Fi build without a SIM: drive home, park, start, lose the network and stop.
+async fn scenario_90_wifi_instead_of_a_sim() -> Result<String, String> {
+    let (relay, _, mut veh, ios_sk, _) = setup_harness(AMPLE_TTL).await;
+    let mut counter = 0;
+    let wifi = |veh: &SimVehicle| veh.net.wifi.borrow().expect("a Wi-Fi build");
+    let connected = |veh: &SimVehicle| veh.controller.link().is_up();
+    *veh.net.wifi.borrow_mut() = Some(WifiSim::default());
+    veh.reboot().await;
+    veh.tick(1_000).await;
+    check(wifi(&veh).radio_on, "searches at boot")?;
+
+    key_drive(&mut veh).await?;
+    veh.plant_mut().speed_kmh = 50;
+    veh.tick(5_000).await;
+    check(!wifi(&veh).radio_on, "the radio is off while driving")?;
+    veh.plant_mut().brake_pressed = true;
+    veh.tick(500).await;
+    veh.plant_mut().speed_kmh = 0;
+    veh.tick(500).await;
+    veh.plant_mut().brake_pressed = false;
+    veh.plant_mut().gear_park = true;
+    veh.net.set_wifi_in_reach(true);
+    key_off_and_park(&mut veh).await?;
+    wait_for(&mut veh, 20_000, "a session after parking", connected).await?;
+    let_car_sleep(&mut veh).await;
+
+    start_and_run(&relay, &mut veh, &ios_sk, &mut counter, 900).await?;
+    let switches = wifi(&veh).switches;
+    veh.net.set_wifi_in_reach(false);
+    veh.tick(240_000).await;
+    check(!connected(&veh), "no session without the network")?;
+    check(is_remote_running(&veh), "the run goes on")?;
+    veh.net.set_wifi_in_reach(true);
+    wait_for(&mut veh, 10_000, "a session in the run", connected).await?;
+    check(
+        wifi(&veh).switches == switches,
+        "the radio is not switched in a run",
+    )?;
+    let out = send_outcome(&relay, &mut veh, &ios_sk, &mut counter, Command::Stop).await?;
+    check(out == CommandOutcome::Confirmed, "stop accepted")?;
+    check(veh.plant().outputs == OutputMask::NONE, "every output off")?;
+
+    relay.shutdown().await;
+    Ok("Wi-Fi build without a SIM: radio off while driving, session after parking, remote start; the network is lost and found in the run, and the stop arrives".into())
 }
 
 #[cfg(test)]

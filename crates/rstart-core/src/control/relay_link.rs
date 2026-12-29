@@ -42,6 +42,8 @@ pub struct RelayLink<B: Board> {
     pub(super) hold: LteHold,
     /// The last attempt left the modem on, and it should be off until the next one.
     rest_due: bool,
+    /// The radio of the second link is on (development builds).
+    wifi_on: bool,
     last_receive_ms: u64,
     /// `None`: the next one goes at once.
     last_keepalive_ms: Option<u64>,
@@ -60,6 +62,7 @@ impl<B: Board> RelayLink<B> {
             budget,
             hold: LteHold::default(),
             rest_due: false,
+            wifi_on: false,
             last_receive_ms: 0,
             last_keepalive_ms: None,
             plain: [0; DATAGRAM_MAX],
@@ -87,7 +90,12 @@ impl<B: Board> RelayLink<B> {
             // A new session follows at once, with no command in progress to lose.
             self.session = None;
         }
-        let due = !self.is_up() && car.reconnect_allowed() && self.backoff.can_attempt(now_ms);
+        let may_connect = !self.is_up() && car.reconnect_allowed();
+        if may_connect && self.modem.take_link_up() {
+            // The waits were for the link that did not work.
+            self.backoff.on_success();
+        }
+        let due = may_connect && self.backoff.can_attempt(now_ms);
         if due {
             self.try_connect(car, rng).await;
         }
@@ -244,6 +252,25 @@ impl<B: Board> RelayLink<B> {
         self.backoff.on_failure(car.now_ms());
     }
 
+    /// The session goes over Wi-Fi (development builds).
+    pub(super) fn is_over_wifi(&self) -> bool {
+        self.is_up() && !self.modem.metered()
+    }
+
+    /// Switches Wi-Fi on or off (development builds), but neither with an output on nor with a
+    /// command on its way. No output can come on meanwhile: every command comes from the main
+    /// loop, which waits here.
+    pub(super) async fn set_wifi(&mut self, car: &mut Car<B>, on: bool) {
+        if on == self.wifi_on || car.outputs_busy() || self.hold.active(car.now_ms()) {
+            return;
+        }
+        if self.is_over_wifi() {
+            self.session = None;
+        }
+        self.wifi_on = on;
+        car.guard(pin!(self.modem.set_wifi(on))).await;
+    }
+
     /// Ends a session over cellular once Wi-Fi is back (development builds).
     pub(super) async fn switch_back(&mut self, car: &mut Car<B>) {
         if !self.is_up() || car.outputs_busy() || !self.modem.should_switch() {
@@ -270,6 +297,10 @@ impl<B: Board> RelayLink<B> {
     /// Before a deep sleep: the modem off, and its supply with it.
     pub(super) async fn shut_down(&mut self, car: &mut Car<B>) {
         self.session = None;
+        if self.wifi_on {
+            self.wifi_on = false;
+            car.guard(pin!(self.modem.set_wifi(false))).await;
+        }
         let _ = car.guard(pin!(self.modem.power_off())).await;
         if car.guard(pin!(self.modem.cut_supply())).await.is_err() {
             B::print(format_args!("pmu: the modem supply is still on"));

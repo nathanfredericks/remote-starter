@@ -70,9 +70,14 @@ pub(super) struct Network {
     /// The time that the satellites tell.
     pub(super) fix_unix_s: Cell<Option<u32>>,
     /// The link costs nothing, as Wi-Fi does.
-    free: Cell<bool>,
+    pub(super) free: Cell<bool>,
     max_keepalive_ms: Cell<Option<u64>>,
     pub(super) better_link: Cell<bool>,
+    /// Wi-Fi has come up, and the link was not told yet.
+    pub(super) link_up: Cell<bool>,
+    pub(super) wifi_on: Cell<bool>,
+    /// Nothing gets through with Wi-Fi off.
+    pub(super) wifi_only: Cell<bool>,
     /// What the modem was told about each handshake.
     sessions: RefCell<Vec<bool>>,
     /// The size of every datagram that got through, in both directions.
@@ -112,7 +117,8 @@ impl TestModem {
 
     async fn call_in_reach(&self, method: &'static str) -> Result<(), HalError> {
         self.call(method).await?;
-        if self.0.out_of_reach.get() {
+        let off = self.0.wifi_only.get() && !self.0.wifi_on.get();
+        if off || self.0.out_of_reach.get() {
             return Err(HalError::ModemError);
         }
         Ok(())
@@ -168,6 +174,15 @@ impl CellularModem for TestModem {
 
     fn metered(&self) -> bool {
         !self.0.free.get()
+    }
+
+    async fn set_wifi(&mut self, on: bool) {
+        let _ = self.call("set_wifi").await;
+        self.0.wifi_on.set(on);
+    }
+
+    fn take_link_up(&mut self) -> bool {
+        self.0.link_up.take()
     }
 
     fn note_session(&mut self, established: bool) {
@@ -297,6 +312,7 @@ enum Step {
     Receive,
     TakeFix,
     SwitchBack,
+    SwitchWifi,
     ShutDown,
 }
 
@@ -309,6 +325,7 @@ impl Step {
             Self::Receive => drop(module.link.receive(car).await),
             Self::TakeFix => drop(module.link.take_fix(car, 30_000).await),
             Self::SwitchBack => module.link.switch_back(car).await,
+            Self::SwitchWifi => module.link.set_wifi(car, true).await,
             Self::ShutDown => module.link.shut_down(car).await,
         }
     }
@@ -325,6 +342,7 @@ fn no_call_of_the_modem_stops_the_tick() {
         (Step::Receive, "udp_recv"),
         (Step::TakeFix, "acquire_gnss_fix"),
         (Step::SwitchBack, "release_cellular_data"),
+        (Step::SwitchWifi, "set_wifi"),
         (Step::ShutDown, "power_off"),
         (Step::ShutDown, "cut_supply"),
     ];
@@ -690,6 +708,98 @@ fn a_better_link_is_taken_at_once_but_not_with_an_output_on() {
         module.link.switch_back(&mut module.car).await;
         assert_eq!(module.network.calls_of("release_cellular_data").len(), 1);
         assert!(!module.link.is_up());
+        assert!(module.connect().await);
+    });
+}
+
+#[test]
+fn wifi_is_not_switched_with_an_output_on_or_a_command_on_its_way() {
+    block_on(async {
+        for on in [true, false] {
+            let mut module = Module::online().await;
+            module.link.set_wifi(&mut module.car, !on).await;
+            module.network.calls.take();
+
+            module.car.press(FobCommand::Lock).await;
+            module.link.set_wifi(&mut module.car, on).await;
+            run_for(&mut module.car, &module.world, 2_000).await;
+            module.link.hold.on_challenge(module.world.now_ms());
+            module.link.set_wifi(&mut module.car, on).await;
+            assert!(module.network.calls_of("set_wifi").is_empty());
+
+            module.world.clock.advance(MINUTE_MS);
+            for _ in 0..2 {
+                module.link.set_wifi(&mut module.car, on).await;
+            }
+            assert_eq!(module.network.calls_of("set_wifi").len(), 1);
+            assert_eq!(module.network.wifi_on.get(), on);
+        }
+    });
+}
+
+#[test]
+fn wifi_is_not_switched_during_a_remote_run() {
+    block_on(async {
+        let mut module = Module::in_a_remote_run().await;
+        module.link.set_wifi(&mut module.car, true).await;
+        assert!(!module.network.wifi_on.get());
+        module.end_run().await;
+        module.link.set_wifi(&mut module.car, true).await;
+        assert!(module.network.wifi_on.get());
+    });
+}
+
+#[test]
+fn switching_wifi_off_ends_only_a_session_over_it() {
+    block_on(async {
+        for over_wifi in [true, false] {
+            let mut module = Module::online().await;
+            // Switching it on changes nothing about a session over the modem.
+            module.network.free.set(false);
+            module.link.set_wifi(&mut module.car, true).await;
+            assert!(module.link.is_up());
+            module.network.free.set(over_wifi);
+            module.link.set_wifi(&mut module.car, false).await;
+            assert_eq!(module.link.is_up(), !over_wifi);
+        }
+    });
+}
+
+#[test]
+fn a_link_that_comes_up_ends_the_wait_also_in_a_remote_run() {
+    block_on(async {
+        for in_a_run in [true, false] {
+            let mut module = if in_a_run {
+                Module::in_a_remote_run().await
+            } else {
+                Module::offline().await
+            };
+            module.network.out_of_reach.set(true);
+            if in_a_run {
+                assert!(!module.connect().await);
+            } else {
+                // Into the wait of 30 minutes.
+                module.keep_connecting(20 * MINUTE_MS).await;
+            }
+            module.network.out_of_reach.set(false);
+            assert!(!module.connect().await);
+            module.network.link_up.set(true);
+            assert!(module.connect().await);
+        }
+    });
+}
+
+#[test]
+fn a_link_that_comes_up_during_a_press_is_used_after_it() {
+    block_on(async {
+        let mut module = Module::offline().await;
+        module.network.out_of_reach.set(true);
+        assert!(!module.connect().await);
+        module.network.out_of_reach.set(false);
+        module.car.press(FobCommand::Lock).await;
+        module.network.link_up.set(true);
+        assert!(!module.connect().await);
+        run_for(&mut module.car, &module.world, 2_000).await;
         assert!(module.connect().await);
     });
 }

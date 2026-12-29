@@ -27,7 +27,7 @@ A bench or test build made without your `RSTART_*` values uses placeholders and 
 |---|---|---|
 | Bench | `--features bench` | USB console. Placeholder keys allowed |
 | Car | nothing | No console. Needs the keys |
-| Wi-Fi development | `--features wifi-dev` | Also needs `RSTART_WIFI_SSID`, `RSTART_WIFI_PASS`. Never leave it in the car |
+| Wi-Fi development | `--features wifi-dev` | Also needs `RSTART_WIFI_SSID`, `RSTART_WIFI_PASS`. In the car only after [its checks](#the-wi-fi-build-in-the-car) |
 | Dry run, KILL | `--features test-kill-1s,test-single-path` | Section 4 |
 | Dry run, heartbeat | `--features test-hb-starve,test-single-path` | Section 4 |
 | First crank | `--features test-kill-1s,test-hb-starve,test-crank-cap-3s` | Sections 4 and 5 |
@@ -390,7 +390,38 @@ These values come from a 2009 Focus SE sedan and one CAN board. Check them on yo
 
 ## 9. Before the module stays in the car
 
-- Flash the car build and check the slot line as in section 1. The boot line (`python3 scripts/bench.py log`) must read `rstart firmware v1 boot, RSTART-BUILD:car`, `sense` must get no answer, and there must be no `TEST BUILD` line. **No test build or Wi-Fi build stays in the car.**
+- Flash the car build and check the slot line as in section 1. The boot line (`python3 scripts/bench.py log`) must read `rstart firmware v1 boot, RSTART-BUILD:car`, `sense` must get no answer, and there must be no `TEST BUILD` line. **No test build stays in the car.** For a Wi-Fi build the line reads `RSTART-BUILD:wifi-dev`, and the checks below come first.
 - A latched fault survives flashing. To clear it: flash the bench build, `clear`, fix the cause, flash the car build again.
 - All fuses back, all test jumpers out, spare F1 fuses in the car. Never fit a larger F1.
 - Do not burn production eFuses until everything has worked for a long time. It cannot be undone. See [PROVISIONING.md](../crates/firmware-esp32s3/PROVISIONING.md).
+
+### The Wi-Fi build in the car
+
+It bridges a time without cellular. All other sections apply to it too. None of this has been tried on a board.
+
+In the parked car, before you build:
+
+| Check | Do | Expect | If not |
+|---|---|---|---|
+| Network | Join it with a laptop where the module will sit | One password, no sign-in page or user name, 2.4 GHz, better than -70 dBm | Below -80 dBm it is unreliable. It cannot use a sign-in page |
+| Relay | From that laptop send UDP to your relay on port 4141, then on 443 | It arrives and the answer comes back | If only 443 works, forward it to 4141 at the relay and build with `RSTART_RELAY_PORT=443`. If neither works, this build is no use there |
+
+On the bench, with `--features bench,wifi-dev`, 12.5 V and your relay. If no `wifi:` line comes at boot, see "Bench supply" in the [firmware README](../crates/firmware-esp32s3/README.md#wi-fi-development-build):
+
+| Check | Do | Expect | If not |
+|---|---|---|---|
+| Join and commands | Boot. Then status and lock from the app, with no car wire connected | `link: wifi`. The command arrives | Read the `wifi:` lines |
+| Safety gap | `sense` right after `wifi: joined` of the first join, then after the radio went on and off a few times (`wifi: start took`, `wifi: off`) | Longest supervisory gap below 50 ms. **Above 500 ms the heartbeat stops** | **Do not put it in the car** |
+| Memory | Leave the access point off overnight, longer if you can. The radio goes on and off every 33 minutes | `heap free` in the `wifi: off` lines does not keep falling | Do not leave it in the car |
+| Radio off while in use | 10 times: join, send a command, then let a (simulated) key drive switch the radio off, and end the drive | After the next `wifi: joined` there is always a `link: wifi` | Do not leave it in the car |
+| Wrong password, network lost and found, relay stopped and started | One after the other | No restart. It connects again by itself | Find the cause |
+| Lost during a run | Switch the access point off during a (simulated) remote run, then on again | The run goes on, the session comes back, and Stop arrives | Do not use remote start |
+| Current | Meter in the 12 V lead: joined, searching, radio off | Written down. The estimate is 17 mA when joined | Work out how long your battery lasts |
+| Overnight soak | As in section 2 | As in section 2 | |
+
+In the car:
+
+- Calibrate the battery voltage first. An error of 0.3 V makes the 12.25 V limit useless.
+- Begin with the F1 and F_BOX fuses out, so that the module cannot crank: status, lock and unlock for a few days. Fit them only where the sections above say so.
+- Until you have measured the current, unplug the module when the car will stand for more than 5 days.
+- Go back to the car build once cellular works.

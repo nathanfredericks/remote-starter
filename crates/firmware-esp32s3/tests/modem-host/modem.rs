@@ -1,16 +1,27 @@
-//! The SIM7080G driver against a fake modem, in simulated time.
+//! The SIM7080G driver against a fake modem, and the Wi-Fi link around it, in simulated time.
 #![allow(dead_code)]
 
 // The driver prints with `esp_println::println!`; here that is the standard macro.
 extern crate self as esp_println;
 pub use std::println;
+// The Wi-Fi link prints how much of the firmware's heap is free.
+extern crate self as esp_alloc;
+pub static HEAP: Heap = Heap;
+pub struct Heap;
+impl Heap {
+    pub fn free(&self) -> usize {
+        0
+    }
+}
 
 #[path = "../../src/axp2101.rs"]
 mod axp2101;
+#[path = "../../src/link.rs"]
+mod link;
 #[path = "../../src/sim7080g.rs"]
 mod sim7080g;
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::future::{poll_fn, Future};
 use std::rc::Rc;
@@ -24,6 +35,7 @@ use embedded_io_async::{ErrorKind, ErrorType, Read, Write};
 use rstart_core::{CellularModem, GnssFix, HalError};
 
 use axp2101::{Axp2101, AXP2101_ADDR};
+use link::DualLink;
 use sim7080g::{ModemConfig, ModemTimingConfig, Sim7080g};
 
 /// What happens to the reply of a command that starts with `prefix`, `times` times.
@@ -286,6 +298,16 @@ impl<F: FnMut(bool)> OutputPin for Pin<F> {
 
 /// The driver on a new fake modem. The tests share one simulated clock, so each holds the lock.
 fn driver() -> (MutexGuard<'static, ()>, Shared, impl CellularModem) {
+    concrete_driver()
+}
+
+type Driver<P, D> = Sim7080g<'static, Uart, P, D, Pmu>;
+
+fn concrete_driver() -> (
+    MutexGuard<'static, ()>,
+    Shared,
+    Driver<impl OutputPin, impl OutputPin>,
+) {
     static CLOCK: Mutex<()> = Mutex::new(());
     let clock = CLOCK.lock().unwrap_or_else(|e| e.into_inner());
     let modem = Shared::default();
@@ -464,6 +486,10 @@ fn a_sim_put_in_later_ends_the_report_of_a_missing_one() {
     assert!(!driver.no_sim());
 }
 
+/// A position north of the equator and west of Greenwich.
+const FIX_REPLY: &str = "\r\n+CGNSINF: 1,1,20260115123456.000,44.647612,-63.580634,25.400,0.00,\
+                         0.00,1,,1.2,1.5,0.9,,12,8,,,38,,\r\n\r\nOK\r\n";
+
 /// The position that the driver reports when the modem answers `AT+CGNSINF` with `reply`.
 fn position(reply: &'static str) -> Option<GnssFix> {
     let (_clock, modem, mut driver) = driver();
@@ -476,15 +502,13 @@ fn position(reply: &'static str) -> Option<GnssFix> {
 
 #[test]
 fn a_position_keeps_its_signs_its_accuracy_and_its_time() {
-    let north_west = "\r\n+CGNSINF: 1,1,20260115123456.000,44.647612,-63.580634,25.400,0.00,0.00,\
-                      1,,1.2,1.5,0.9,,12,8,,,38,,\r\n\r\nOK\r\n";
     let expected = GnssFix {
         lat_e7: 446_476_120,
         lon_e7: -635_806_340,
         acc_m: 6,
         utc_unix_s: Some(1_768_480_496),
     };
-    assert_eq!(position(north_west), Some(expected));
+    assert_eq!(position(FIX_REPLY), Some(expected));
 
     // The sign of less than one degree, and all seven digits. An HDOP of 12.3 is 61 m.
     let south_east = "\r\n+CGNSINF: 1,1,20260115123456.000,-0.1234567,0.5,25.400,0.00,0.00,\
@@ -595,4 +619,212 @@ fn a_full_receive_buffer_does_not_spoil_the_next_command() {
     run(driver.power_on()).unwrap();
     modem.borrow_mut().to_driver.extend([0; 2048]);
     assert_eq!(run(driver.udp_recv(&mut [0; 64])), Ok(0));
+}
+
+/// Stands in for `src/wifi_link.rs`, which needs the radio.
+mod wifi_link {
+    use super::*;
+
+    #[derive(Debug, Clone, Copy)]
+    pub enum WifiError {
+        NotUp,
+        Timeout,
+        Dns,
+        Send,
+    }
+
+    #[derive(Default)]
+    pub struct Air {
+        pub is_on: Cell<bool>,
+        /// Joined, and with an address.
+        pub is_up: Cell<bool>,
+        /// The name server does not know the relay.
+        pub no_relay: Cell<bool>,
+        pub sent: Cell<usize>,
+    }
+
+    pub struct WifiLink(pub Rc<Air>);
+
+    impl WifiLink {
+        pub async fn set_on(&mut self, on: bool) {
+            self.0.is_on.set(on);
+        }
+        pub fn is_up(&self) -> bool {
+            self.0.is_up.get()
+        }
+        pub async fn connect(&mut self, _timeout_ms: u64) -> Result<(), WifiError> {
+            if self.0.no_relay.get() {
+                return Err(WifiError::Dns);
+            }
+            Ok(())
+        }
+        pub async fn udp_send(&mut self, _data: &[u8]) -> Result<(), WifiError> {
+            self.0.sent.set(self.0.sent.get() + 1);
+            Ok(())
+        }
+        pub async fn udp_recv(&mut self, _buf: &mut [u8]) -> Result<usize, WifiError> {
+            Ok(0)
+        }
+        pub fn disconnect_socket(&mut self) {}
+    }
+}
+
+fn dual_link(
+    has_cellular: bool,
+) -> (
+    MutexGuard<'static, ()>,
+    Shared,
+    Rc<wifi_link::Air>,
+    impl CellularModem,
+) {
+    let (clock, modem, driver) = concrete_driver();
+    let air = Rc::<wifi_link::Air>::default();
+    let link = DualLink::new(driver, wifi_link::WifiLink(air.clone()), has_cellular);
+    (clock, modem, air, link)
+}
+
+#[test]
+fn without_cellular_no_sim_is_waited_for() {
+    let (_clock, modem, _air, mut link) = dual_link(false);
+    let began = Instant::now();
+    assert!(run(link.power_on()).is_err());
+    assert_eq!(began.elapsed().as_millis(), 0);
+    assert!(link.no_sim(), "the modem rests at once");
+    assert!(!modem.borrow().running);
+}
+
+#[test]
+fn without_cellular_the_modem_still_finds_the_place() {
+    let (_clock, modem, air, mut link) = dual_link(false);
+    air.is_up.set(true);
+    assert_eq!(run(link.power_on()), Ok(()));
+    modem
+        .borrow_mut()
+        .fault("AT+CGNSINF", Some(FIX_REPLY), usize::MAX);
+    assert!(run(link.acquire_gnss_fix(30_000)).unwrap().is_some());
+    assert!(!modem.borrow().running, "and it is off again");
+    assert_eq!(run(link.udp_send(b"x")), Ok(()));
+    assert_eq!(air.sent.get(), 1);
+}
+
+#[test]
+fn a_modem_left_on_goes_off_once_wifi_carries_the_session() {
+    let (_clock, modem, air, mut link) = dual_link(true);
+    assert_eq!(run(link.power_on()), Ok(()));
+    assert!(modem.borrow().running && link.metered());
+    air.is_up.set(true);
+    assert!(link.should_switch());
+    run(link.release_cellular_data());
+    assert_eq!(run(link.power_on()), Ok(()));
+    assert!(!modem.borrow().running && !link.metered());
+}
+
+#[test]
+fn every_return_of_wifi_is_told_once() {
+    let (_clock, _modem, air, mut link) = dual_link(false);
+    assert!(!link.take_link_up());
+    air.is_up.set(true);
+    assert!(link.take_link_up());
+    assert!(!link.take_link_up());
+    assert_eq!(run(link.power_on()), Ok(()));
+
+    // Back before anyone asked for a new session, but seen by the one that was lost.
+    air.is_up.set(false);
+    assert!(run(link.udp_recv(&mut [0; 8])).is_err());
+    air.is_up.set(true);
+    assert!(link.take_link_up());
+
+    air.is_up.set(false);
+    assert!(!link.take_link_up());
+    air.is_up.set(true);
+    assert!(link.take_link_up());
+}
+
+#[test]
+fn wifi_that_does_not_know_the_relay_rests_and_is_then_told_again() {
+    let (_clock, _modem, air, mut link) = dual_link(false);
+    air.is_up.set(true);
+    air.no_relay.set(true);
+    assert!(link.take_link_up());
+    assert!(run(link.power_on()).is_err());
+    assert!(!link.take_link_up());
+    air.no_relay.set(false);
+    assert!(run(link.power_on()).is_err(), "on hold");
+    MockDriver::get().advance(Duration::from_secs(30));
+    assert!(link.take_link_up());
+    assert_eq!(run(link.power_on()), Ok(()));
+}
+
+#[test]
+fn switching_wifi_off_ends_its_session() {
+    let (_clock, _modem, air, mut link) = dual_link(false);
+    run(link.set_wifi(true));
+    assert!(air.is_on.get());
+    air.is_up.set(true);
+    assert_eq!(run(link.power_on()), Ok(()));
+    run(link.set_wifi(false));
+    assert!(!air.is_on.get());
+    assert!(link.metered());
+    assert!(run(link.udp_send(b"x")).is_err());
+}
+
+/// The router restarts, and the network is there before the internet. A stop may be waiting.
+#[test]
+fn a_new_wifi_link_ends_the_hold_of_the_last_one() {
+    let (_clock, _modem, air, mut link) = dual_link(false);
+    air.is_up.set(true);
+    assert!(link.take_link_up());
+    for _ in 0..2 {
+        assert_eq!(run(link.power_on()), Ok(()));
+        link.note_session(false);
+    }
+    assert!(!link.take_link_up());
+    air.is_up.set(false);
+    assert!(!link.take_link_up());
+    air.is_up.set(true);
+    assert!(link.take_link_up());
+    assert_eq!(run(link.power_on()), Ok(()));
+}
+
+#[test]
+fn wifi_that_comes_and_goes_without_the_relay_does_not_block_cellular() {
+    let (_clock, _modem, air, mut link) = dual_link(true);
+    for _ in 0..2 {
+        air.is_up.set(true);
+        assert!(link.take_link_up());
+        assert_eq!(run(link.power_on()), Ok(()));
+        assert!(!link.metered());
+        link.note_session(false);
+        air.is_up.set(false);
+        assert!(!link.take_link_up());
+    }
+    air.is_up.set(true);
+    assert!(!link.take_link_up());
+    assert_eq!(run(link.power_on()), Ok(()));
+    assert!(link.metered());
+}
+
+#[test]
+fn switching_wifi_off_leaves_a_cellular_session_alone() {
+    let (_clock, _modem, _air, mut link) = dual_link(true);
+    assert_eq!(run(link.power_on()), Ok(()));
+    run(link.set_wifi(false));
+    assert!(link.metered());
+    assert_eq!(run(link.udp_send(b"x")), Ok(()));
+}
+
+#[test]
+fn wifi_that_does_not_reach_the_relay_gives_way_to_cellular_for_a_while() {
+    let (_clock, _modem, air, mut link) = dual_link(true);
+    air.is_up.set(true);
+    for _ in 0..2 {
+        assert_eq!(run(link.power_on()), Ok(()));
+        assert!(!link.metered());
+        link.note_session(false);
+        assert!(run(link.udp_send(b"x")).is_err());
+    }
+    assert_eq!(run(link.power_on()), Ok(()));
+    assert!(link.metered() && !link.should_switch());
+    MockDriver::get().advance(Duration::from_secs(300));
+    assert!(link.should_switch());
 }

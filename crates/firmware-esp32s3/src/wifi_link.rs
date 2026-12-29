@@ -1,25 +1,31 @@
 //! Dev-only Wi-Fi station uplink (feature `wifi-dev`): joins the network named by
-//! `RSTART_WIFI_SSID` / `RSTART_WIFI_PASS`, gets an address by DHCP and carries the relay's
+//! `RSTART_WIFI_SSID`, gets an address by DHCP and carries the relay's
 //! UDP datagrams. Never ships: the feature cannot be combined with `prod-secure`.
 //!
-//! [`init`] spawns two tasks (the Wi-Fi join/rejoin loop and the network stack runner) and
-//! returns a [`WifiLink`] that the main loop uses like a datagram modem: `connect`, then
-//! `udp_send` / `udp_recv` (non-blocking), `disconnect_socket` to start over.
+//! [`init`] spawns two tasks (the radio with its join/rejoin loop, and the network stack runner)
+//! and returns a [`WifiLink`]. The main loop switches the radio on with `set_on`, and then uses the
+//! link like a datagram modem: `connect`, then `udp_send` / `udp_recv` (non-blocking),
+//! `disconnect_socket` to start over.
 
 use core::task::Poll;
 
 use embassy_executor::Spawner;
 use embassy_futures::poll_once;
+use embassy_futures::select::select;
 use embassy_net::dns::DnsQueryType;
 use embassy_net::udp::{PacketMetadata, UdpSocket};
 use embassy_net::{
     Config as NetConfig, IpAddress, IpEndpoint, Ipv4Address, Runner, Stack, StackResources,
 };
-use embassy_time::{with_timeout, Duration, Timer};
+use embassy_sync::blocking_mutex::raw::CriticalSectionRawMutex;
+use embassy_sync::signal::Signal;
+use embassy_time::{with_timeout, Duration, Instant, Timer};
+use esp_hal::peripherals::WIFI;
 use esp_println::println;
-use esp_radio::wifi::sta::StationConfig;
+use esp_radio::wifi::sta::{ScanMethod, StationConfig};
 use esp_radio::wifi::{
-    AuthenticationMethodConfig, Config, ControllerConfig, Interface, WifiController,
+    AuthenticationMethodConfig, Config, ControllerConfig, Interface, PowerSaveMode, WifiController,
+    WifiError as WifiDriverError,
 };
 use static_cell::StaticCell;
 
@@ -31,6 +37,16 @@ const META_SLOTS: usize = 4;
 const SEND_TIMEOUT_MS: u64 = 1_000;
 /// Longest the DNS lookup of the relay host may take.
 const DNS_TIMEOUT_MS: u64 = 5_000;
+/// The country whose radio rules apply.
+const COUNTRY: &[u8; 2] = b"CA";
+/// 15 dBm. More than 16 dBm makes some boards fail to join.
+const TX_POWER_QUARTER_DBM: i8 = 60;
+/// Longest a join may take, the scan of every channel included.
+const JOIN_TIMEOUT: Duration = Duration::from_secs(20);
+/// Longest the end of a join that took too long may take.
+const DISCONNECT_TIMEOUT: Duration = Duration::from_secs(2);
+const AFTER_LOSS: Duration = Duration::from_secs(1);
+const BETWEEN_JOINS: Duration = Duration::from_secs(5);
 
 /// Why a [`WifiLink`] call failed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -60,30 +76,17 @@ pub struct WifiLink {
     stack: Stack<'static>,
     socket: UdpSocket<'static>,
     relay: Option<IpEndpoint>,
+    /// Without its task the radio stays off.
+    has_task: bool,
 }
 
-/// Bring up the Wi-Fi driver and the IP stack and spawn their tasks. Needs the heap from
-/// `ble_driver::init_heap` to be set up first. The join starts at once and repeats after
-/// every loss.
-pub fn init(spawner: &Spawner, wifi: esp_hal::peripherals::WIFI<'static>) -> WifiLink {
-    let station = StationConfig::default()
-        .with_ssid(
-            config::RSTART_WIFI_SSID
-                .try_into()
-                .expect("wifi: SSID too long"),
-        )
-        .with_authentication(AuthenticationMethodConfig::Wpa2Personal(
-            config::RSTART_WIFI_PASS
-                .try_into()
-                .expect("wifi: password too long"),
-        ));
-    let controller = WifiController::new(
-        wifi,
-        ControllerConfig::default().with_initial_config(Config::Station(station)),
-    )
-    .expect("wifi: controller init failed");
-    // PowerSaveMode::None is the default; the link stays awake for the 250 ms polling.
+/// What [`WifiLink::set_on`] asks of [`wifi_task`], and the task's answer once it is done.
+static WANTED: Signal<CriticalSectionRawMutex, bool> = Signal::new();
+static DONE: Signal<CriticalSectionRawMutex, ()> = Signal::new();
 
+/// Spawns the tasks of the radio and of the IP stack. The radio stays off until
+/// [`WifiLink::set_on`]. Its driver takes its memory from the heap of `ble_driver::init_heap`.
+pub fn init(spawner: &Spawner, wifi: WIFI<'static>) -> WifiLink {
     let seed = {
         let rng = esp_hal::rng::Rng::new();
         (u64::from(rng.random()) << 32) | u64::from(rng.random())
@@ -95,10 +98,16 @@ pub fn init(spawner: &Spawner, wifi: esp_hal::peripherals::WIFI<'static>) -> Wif
         seed,
     );
 
-    match wifi_task(controller) {
-        Ok(token) => spawner.spawn(token),
-        Err(_) => println!("wifi: join task did not start"),
-    }
+    let has_task = match wifi_task(wifi) {
+        Ok(token) => {
+            spawner.spawn(token);
+            true
+        }
+        Err(_) => {
+            println!("wifi: radio task did not start");
+            false
+        }
+    };
     match net_task(runner) {
         Ok(token) => spawner.spawn(token),
         Err(_) => println!("wifi: net task did not start"),
@@ -115,24 +124,87 @@ pub fn init(spawner: &Spawner, wifi: esp_hal::peripherals::WIFI<'static>) -> Wif
         stack,
         socket,
         relay: None,
+        has_task,
     }
 }
 
+/// Owns the radio for the life of the program. It starts and stops it only when asked to, because
+/// both hold the CPU, and with it the safety tick.
 #[embassy_executor::task]
-async fn wifi_task(mut controller: WifiController<'static>) {
+async fn wifi_task(mut wifi: WIFI<'static>) {
     loop {
-        match controller.connect_async().await {
-            Ok(_) => {
-                println!("wifi: joined");
-                let _ = controller.wait_for_disconnect_async().await;
-                println!("wifi: lost");
-                Timer::after(Duration::from_secs(1)).await;
-            }
+        if !WANTED.wait().await {
+            DONE.signal(());
+            continue;
+        }
+        let began = Instant::now();
+        let radio = start_radio(wifi.reborrow());
+        println!("wifi: start took {} ms", began.elapsed().as_millis());
+        DONE.signal(());
+        let radio = match radio {
+            Ok(radio) => radio,
+            // The next request to switch it on tries again.
             Err(e) => {
-                println!("wifi: join failed: {:?}", e);
-                Timer::after(Duration::from_secs(5)).await;
+                println!("wifi: start failed: {:?}", e);
+                continue;
+            }
+        };
+        // The end of this drops the radio, which switches it off.
+        let until_unwanted = async {
+            while WANTED.wait().await {
+                DONE.signal(());
+            }
+        };
+        select(stay_joined(radio), until_unwanted).await;
+        println!("wifi: off (heap free {} B)", esp_alloc::HEAP.free());
+        DONE.signal(());
+    }
+}
+
+/// The radio, with the network set but not joined.
+fn start_radio(wifi: WIFI<'_>) -> Result<WifiController<'_>, WifiDriverError> {
+    // 64 hex digits are the key itself. From a password the driver would compute it at the first
+    // join, which can come with an output on, and hold up the safety tick for about a second.
+    let key = config::WIFI_KEY_HEX.try_into()?;
+    let station = StationConfig::default()
+        .with_ssid(config::RSTART_WIFI_SSID.try_into()?)
+        .with_authentication(AuthenticationMethodConfig::Wpa2Personal(key))
+        // A large network has many access points of one name: the strongest, not the first one found.
+        .with_scan_method(ScanMethod::AllChannels);
+    let mut radio = WifiController::new(
+        wifi,
+        ControllerConfig::default()
+            .with_country_info(*COUNTRY)
+            .with_static_rx_buf_num(4)
+            .with_dynamic_rx_buf_num(8)
+            .with_dynamic_tx_buf_num(8)
+            .with_initial_config(Config::Station(station)),
+    )?;
+    // Asleep between the beacons. A datagram for the car waits for the next one.
+    radio.set_power_saving(PowerSaveMode::Minimum)?;
+    // Every start resets it to 5 dBm.
+    radio.set_max_tx_power(TX_POWER_QUARTER_DBM)?;
+    Ok(radio)
+}
+
+/// Joins the network, again after every loss.
+async fn stay_joined(mut radio: WifiController<'_>) {
+    loop {
+        match with_timeout(JOIN_TIMEOUT, radio.connect_async()).await {
+            Ok(Ok(_)) => {
+                println!("wifi: joined, {} dBm", radio.rssi().unwrap_or(0));
+                let _ = radio.wait_for_disconnect_async().await;
+                println!("wifi: lost");
+                Timer::after(AFTER_LOSS).await;
+                continue;
+            }
+            Ok(Err(e)) => println!("wifi: join failed: {:?}", e),
+            Err(_) => {
+                println!("wifi: join timed out");
+                let _ = with_timeout(DISCONNECT_TIMEOUT, radio.disconnect_async()).await;
             }
         }
+        Timer::after(BETWEEN_JOINS).await;
     }
 }
 
@@ -142,6 +214,19 @@ async fn net_task(mut runner: Runner<'static, Interface>) {
 }
 
 impl WifiLink {
+    /// Switches the radio on or off, and returns once that is done. It holds the CPU meanwhile,
+    /// so no output may be on. The join follows in the background.
+    pub async fn set_on(&mut self, on: bool) {
+        if !on {
+            self.disconnect_socket();
+        }
+        if self.has_task {
+            DONE.reset();
+            WANTED.signal(on);
+            DONE.wait().await;
+        }
+    }
+
     /// `true` while the station is associated and holds an IPv4 configuration.
     pub fn is_up(&self) -> bool {
         self.stack.is_link_up() && self.stack.is_config_up()

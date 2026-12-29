@@ -9,7 +9,8 @@
 #   cargo +esp build --release
 #
 # Development build with the Wi-Fi uplink: the car build plus Wi-Fi, so the same variables are
-# required, and RSTART_WIFI_SSID and RSTART_WIFI_PASS as well. Never stays in the car.
+# required, and RSTART_WIFI_SSID and RSTART_WIFI_PASS as well. In the car only for a while, and
+# only after its checks (docs/checks.md, "The Wi-Fi build in the car").
 #   cargo +esp build --release --features wifi-dev
 #
 # `prod-secure` is for the eFuse-protected image only (PROVISIONING.md): the car build that no
@@ -44,8 +45,8 @@ test-single-path = ["bench"]
 test-crank-cap-3s = ["bench"]
 # The session ends 30 s after START is released.
 test-run-cap-30s = ["bench"]
-# Dev-only Wi-Fi station uplink (src/wifi_link.rs). Never ships: needs RSTART_WIFI_SSID and
-# RSTART_WIFI_PASS at build time, prints a banner at boot and fails to build with `prod-secure`.
+# Dev-only Wi-Fi station uplink (src/wifi_link.rs), on only while parked. Needs RSTART_WIFI_SSID
+# and RSTART_WIFI_PASS at build time, prints a banner at boot and fails to build with `prod-secure`.
 wifi-dev = ["dep:embassy-net", "esp-radio/wifi", "esp-radio/coex"]
 
 [dependencies]
@@ -81,6 +82,8 @@ esp-bootloader-esp-idf = { version = "0.6.0", features = ["esp32s3"] }
 
 [build-dependencies]
 ed25519-dalek = { version = "2.1", default-features = false }
+pbkdf2 = { version = "0.12", default-features = false, features = ["hmac"] }
+sha1 = { version = "0.10", default-features = false }
 
 [profile.dev]
 opt-level = "s"
