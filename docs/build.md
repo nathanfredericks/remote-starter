@@ -2,6 +2,8 @@
 
 How to build the module, check your car and install it. The firmware and hardware were designed for a 2009 Ford Focus SE sedan with an automatic transmission. The app and relay server are generic.
 
+**This guide is for the Waveshare ESP32-S3-SIM7670G-4G board, version 2.** For the LilyGO T-SIM7080G-S3, use [the guide on the main branch](https://github.com/nathanfredericks/remote-starter/blob/main/docs/build.md). The pins differ.
+
 ## 1. Read this first
 
 A remote starter runs an engine with nobody watching. A mistake can injure or kill someone, start a fire or damage the car.
@@ -11,7 +13,7 @@ A remote starter runs an engine with nobody watching. A mistake can injure or ki
 - **There is no hood switch.** The module can start the engine while someone has their hands in the engine bay. Unplug the module before anyone works on the car.
 - **A key is hidden in the car.** The immobilizer bypass box holds a coded spare key. This weakens theft protection, and that key itself starts the car. Your insurer may care.
 - **12 V can start a fire.** A car battery delivers hundreds of amps into a short. Fuse every lead as described. Never fit a bigger fuse than the sizing rule allows.
-- **It has not been run in a car.** The software passes its tests on a computer. The pass values here for car power, the fob, the sense leads, the CAN (controller area network) buses and the first start are expected values, not proven ones. The cryptography has not been independently reviewed.
+- **It has not been run in a car, and not on the Waveshare board either.** The software passes its tests on a computer. What this guide says about the Waveshare board comes from the maker's drawings. The pass values here for car power, the fob, the sense leads, the CAN (controller area network) buses and the first start are expected values, not proven ones. The cryptography has not been independently reviewed.
 
 Do not build this if any of these is true:
 
@@ -36,7 +38,7 @@ Rules while you build:
 
 ![Wiring overview](images/wiring.svg)
 
-1. A LilyGO ESP32-S3 board with LTE and GPS talks to your phone through your own relay server.
+1. A Waveshare board with an ESP32-S3, LTE and GPS talks to your phone through your own relay server.
 2. It plugs into the OBD port for power and for the two CAN buses of the car.
 3. It listens to the body bus (doors, locks) and never transmits on it.
 4. It listens to the engine bus and also sends requests on it (engine speed, road speed, fuel).
@@ -45,7 +47,7 @@ Rules while you build:
 7. A spare key fob inside the module locks, unlocks, opens the trunk and sounds the panic alarm.
 8. An I/O expander switches everything. A heartbeat circuit resets it, and so turns every output off, if the firmware stops.
 9. The firmware can also reset it at once (KILL). Pressing the brake is a KILL.
-10. Three perfboards (power, logic, driver), the CAN boards and the LilyGO board make up the module.
+10. Three perfboards (power, logic, driver), the CAN boards and the Waveshare board make up the module.
 
 The software design is in [architecture.md](architecture.md).
 
@@ -55,59 +57,150 @@ The software design is in [architecture.md](architecture.md).
 
 | Part | Qty | Notes |
 | --- | --- | --- |
-| LilyGO T-SIM7080G-S3 (ESP32-S3, 16 MB flash, 8 MB PSRAM) | 1 | The module marking must not end in R8V or R16V (GPIO 47 and 48 run at 1.8 V on those). No 18650 cell |
+| Waveshare ESP32-S3-SIM7670G-4G, version 2 (ESP32-S3R8, 16 MB flash, 8 MB PSRAM) | 1 | "VER 2.0" is printed on its back. Version 1 does not work with this firmware. Buy no 18650 cell and no camera |
 | MCP23017 I/O expander, DIP package | 1 | |
 | 5 V buck converter module (TPS54360 class) | 1 | 4.75 to 5.25 V out from 12 V. Input capacitor rated 35 V or more, 63 V preferred |
-| SN65HVD230 CAN transceiver board | 2 | |
+| SN65HVD230 CAN transceiver board | 2 | 3.3 V type. The printed case takes boards of 28 x 10 mm |
 | MCP2515 CAN controller board (with TJA1050) | 1 | Firmware default is an 8 MHz crystal |
 | KY-028 thermistor board | 1 | Cabin temperature |
 | Automotive relay, 12 V 40 A SPDT (blades 30, 85, 86, 87, 87a) | 4 | Coil about 60 to 100 ohm |
 | Spare factory key fob | 1 | Sits inside the module |
 | Key-in-box bypass box with loop, and a spare coded key | 1 | A box triggered by grounding its black lead |
-| LTE antenna and GPS antenna | 1 each | |
+| LTE antenna with an IPEX1 plug | 1 | The printed case has a place for a sticker of 110 x 20 mm with a lead of 120 mm or more. A small antenna is fine for the first tests |
+| Active GPS antenna, 3 to 5 V, with an SMA plug | 1 | |
+| Adapter from IPEX1 to SMA | 1 | For the GPS antenna. A thin lead (under 2 mm), 150 mm or longer |
 | OBD-II plug kit (shell, spring, 16-pin insert) | 1 | |
-| SIM card | 1 | Its provider names the APN (access point name), which the firmware needs as `RSTART_APN` |
+| Nano SIM card | 1 | The plan must allow LTE Cat 1 where you live, with roaming if the card needs it. Its provider names the APN (access point name), which the firmware needs as `RSTART_APN` |
 
 ### Components
 
-9 IRLZ44N N-channel MOSFETs (output channels). 3 AO3401A P-channel MOSFETs, SOT-23 (heartbeat, CAN power, cabin sensor power). 8 1N4007 diodes (2 heartbeat, 4 relay coils, 1 bypass, 1 fob supply). 2 SR560 diodes or similar 5 A Schottky (reverse polarity, 5 V back-feed). 3 1.5KE20CA two-way surge clamps (12 V input, START sense, brake sense). Resistors: 9 of 100 ohm, 2 of 1 kohm, 1 of 4.7 kohm, 15 of 10 kohm, 1 of 51 kohm, 1 of 470 kohm, 6 of 100 kohm. Capacitors: 5 of 100 nF, 3 of 10 uF electrolytic, 1 of 1000 uF electrolytic.
+9 IRLZ44N N-channel MOSFETs (output channels). 3 AO3401A P-channel MOSFETs, SOT-23 (heartbeat, CAN power, cabin sensor power). 8 1N4007 diodes (2 heartbeat, 4 relay coils, 1 bypass, 1 fob supply). 2 SR560 diodes or similar 5 A Schottky (reverse polarity, 5 V back-feed). 3 1.5KE20CA two-way surge clamps (12 V input, START sense, brake sense). Resistors: 9 of 100 ohm, 2 of 1 kohm, 3 of 4.7 kohm, 15 of 10 kohm, 1 of 51 kohm, 1 of 470 kohm, 6 of 100 kohm. Two more of 100 ohm for a test. Capacitors: 5 of 100 nF, 3 of 10 uF electrolytic, 1 of 1000 uF electrolytic.
+
+Two of the 4.7 kohm resistors are for the I2C lines. Two of 10 kohm do as well, but use the same value for both.
 
 A diode's band marks the cathode. An electrolytic capacitor's striped leg is negative; fitted backwards it can burst. The 1.5KE20CA works either way round.
 
 ### Wire and hardware
 
-Three 5 x 7 cm perfboards. 14 AWG stranded copper wire for the heavy leads (12 AWG also works). About 2.1 m of copper Ethernet patch cable, not CCA (copper-clad aluminium), for the OBD, sensor and sense leads. Thin hookup wire. Three inline blade-fuse holders for F2, F1 and F_BOX; F1's holder must have copper leads. 3 A fuses and your F1 rating (section 6), with spares. One 2-pin screw terminal, heat-shrink, glue-lined heat-shrink butt connectors (blue 16-14 AWG, yellow 12-10 AWG), zip ties, foam strip, electrical tape, aluminium foil, jumper wires. For a passive GPS antenna with a short cable, about 70 cm of TV coax; or an active antenna with an IPEX1 to SMA adapter.
+Three 5 x 7 cm perfboards. 14 AWG stranded copper wire for the heavy leads (12 AWG also works). About 2.1 m of copper Ethernet patch cable, not CCA (copper-clad aluminium), for the OBD, sensor and sense leads. Thin hookup wire. Three inline blade-fuse holders for F2, F1 and F_BOX; F1's holder must have copper leads. 3 A fuses and your F1 rating (section 6), with spares. One 2-pin screw terminal, heat-shrink, glue-lined heat-shrink butt connectors (blue 16-14 AWG, yellow 12-10 AWG), zip ties, foam strip, electrical tape, thin sleeving, aluminium foil, jumper wires. The printed case needs its own bolts, nuts and foam. Its guide lists them.
 
 ### Tools
 
-Multimeter (DC volts, ohms, continuity, diode test), soldering iron, solder, wick or pump, flush cutters, wire stripper, butt-connector crimper with colour dies, heat gun, two sewing pins, fuse puller, wheel chocks, trim tool, 7 mm and 10 mm sockets, household thermometer, USB-C data cable, ELM327-type OBD adapter, and a computer with this repository and `espflash`.
+Multimeter (DC volts, ohms, continuity, diode test), calipers if you print the case, soldering iron, solder, wick or pump, flush cutters, wire stripper, butt-connector crimper with colour dies, heat gun, two sewing pins, fuse puller, wheel chocks, trim tool, 7 mm and 10 mm sockets, household thermometer, USB-C data cable, ELM327-type OBD adapter, and a computer with this repository and `espflash`.
 
-## 4. Pins
+### Order of work
 
-### LilyGO board
+Each step must pass before the next one. A step that fails is much easier to find while little is connected.
 
-The number is the GPIO (general-purpose input/output) number. The header label is what is printed on the board.
+1. [Look at the Waveshare board](#look-at-it-before-you-plug-it-in), set its switches and measure it. If you print the case, measure one CAN board too. Print the parts for them only after that.
+2. [Test the bare board on USB](#test-it-before-you-solder). Solder nothing to it before it has passed.
+3. Take its [battery holder](#take-the-battery-holder-off) off.
+4. Build the power board, the logic board, the driver board with the relays, the fob, the sense inputs, the CAN boards and the cabin sensor (section 5). Solder the wires to the Waveshare board as you go.
+5. Make the OBD cable and the leads (section 6).
+6. Do the [meter check](#58-meter-check-before-power), then the USB tests in [checks.md](checks.md).
+7. Test in the car with only the OBD plug in. No other lead touches the car.
+8. Put everything in the case (section 8).
+9. Check your car (section 9), then install (section 10).
 
-| Pin | Header label | Function |
+## 4. The Waveshare board
+
+### Look at it before you plug it in
+
+Do all of this with nothing connected to the board.
+
+1. Turn it over and find "VER 2.0". If it is not there, stop: this guide and the firmware are only for version 2.
+2. Set the four small switches on the back, CAM, HUB, 4G and USB, to **OFF**. Set the slide switch at the edge to OFF.
+3. Put no battery in the holder, no camera in its socket and no SD card in its slot. The module uses the same pins.
+4. Ignore the maker's sheet where it says to fit a battery or to switch these switches on.
+5. Measure these, on ohms. If a value looks too low, swap the probes. The higher reading counts.
+
+| Measure | Pass | If not |
 | --- | --- | --- |
-| 1 | CAM_SCK | I2C clock (SCL) to the expander |
-| 2 | CAM_SDA | I2C data (SDA) to the expander |
-| 8 | CAM_MCLK | START sense (analog) |
-| 9 | CAM_D9 | Brake sense (analog) |
-| 10 | CAM_D8 | Battery sense (analog) |
-| 11 | CAM_D7 | Engine bus transmit, 500 kbit/s |
-| 13 | CAM_D6 | Engine bus receive |
-| 14 | CAM_D2 | MCP2515 SCK |
-| 16 | CAM_VSYNC | Cabin sensor (analog input, never driven) |
-| 17 | CAM_HREF | MCP2515 SI |
-| 18 | CAM_RESET | MCP2515 SO |
-| 21 | CAM_D5 | Heartbeat, toggled at 20 Hz |
-| 43 | | Leave unconnected |
-| 44 | RXD | CAN power switch, low is on |
-| 47 | CAM_D3 | MCP2515 CS |
-| 48 | CAM_D4 | KILL: an input, or driven low to kill. Never driven high |
+| 5V to GND, and 3V3 to GND | Not near 0 ohm | Stop. The board has a short |
+| IO1 to GND | Not about 67 kohm | About 67 kohm: this board has an extra part (R86) on the I2C clock. Stop |
+| IO4 to 3V3 | Much more than 10 kohm | **About 10 kohm: stop. A resistor there (R38) could keep the outputs on when the firmware hangs** |
+| IO5 to 3V3, and IO6 to 3V3 | Much more than 10 kohm | Stop. The cabin sensor or the heartbeat would not work as designed |
 
-The board itself uses other pins for its power chip and modem. The firmware sets the power chip for 3.3 V on the I2C pull-ups and no cell charging.
+If you print the case, measure the board now. The page "Measure, then print" of the [case guide](../hardware/enclosure-v2/assembly-instructions.pdf) says what and how much is allowed.
+
+### Switches
+
+| Switch | Set to | Why |
+| --- | --- | --- |
+| CAM | OFF | It powers a camera. There is none |
+| HUB | OFF | Only if your computer finds no port: HUB ON, with 4G OFF |
+| 4G | OFF | The firmware switches the modem itself. With 4G ON it cannot switch it off |
+| USB | OFF | It would join the modem's own USB to the USB-C socket |
+| Slide switch at the edge | OFF | It joins the battery holder to the board |
+
+**Never have HUB and 4G ON together. That puts 5 V on a pin of the ESP32 and can destroy it.** Check the switches again before every first plug-in and before the board goes into the case.
+
+### Pins
+
+![The holes of the Waveshare board](images/waveshare-pins.svg)
+
+Hold the board with the parts side toward you and the Wi-Fi antenna at the top. L is the left row, R the right row. Count from the antenna end. From the back, left and right are swapped, so always read the name beside the hole.
+
+IO4 is GPIO 4 of the ESP32, and so on. "Other end" names the signal. In brackets is the hole on the boards in the photos: the letter is printed on the board, and the rows count from the top of the photo. On your own boards go by the signal.
+
+| Signal | Hole | Count | Other end |
+| --- | --- | --- | --- |
+| 3.3 V | 3V3 | L1 | 3V3 of the logic board (A2) |
+| Ground | GND | L3 | GND of the logic board (A17) |
+| **KILL** | **IO4** | L4 | Expander pin 18 (W13). An input, or driven low to kill. Never driven high |
+| Cabin sensor | IO5 | L5 | Cabin sensor circuit (V16). Analog, never driven |
+| **Heartbeat** | **IO6** | L6 | 1 kohm of the heartbeat circuit (A7). Toggled at 20 Hz |
+| MCP2515 SO | IO7 | L10 | MCP2515 board, SO |
+| START sense | IO8 | L11 | START sense circuit (D10). Analog |
+| Brake sense | IO9 | L12 | Brake sense circuit (I15). Analog |
+| Battery sense | IO10 | L13 | Battery divider on the power board (power D7). Analog |
+| Engine bus transmit | IO11 | L14 | Engine CAN board, TX. 500 kbit/s |
+| MCP2515 SI | IO12 | L15 | MCP2515 board, SI |
+| Engine bus receive | IO13 | L16 | Engine CAN board, RX |
+| MCP2515 SCK | IO14 | L17 | MCP2515 board, SCK |
+| 5 V | 5V | L18 | SR560 number 2 on the power board, band end (power E12) |
+| Ground | GND | L19 | GND of the power board (power W9) |
+| MCP2515 CS | IO41 | R4 | MCP2515 board, CS |
+| CAN power switch | IO39 | R6 | Gate of the CAN power switch (X8). Low is on |
+| I2C data (SDA) | IO42 | R9 | Expander pin 13 (O15) |
+| I2C clock (SCL) | IO1 | R10 | Expander pin 12 (O14) |
+
+**Leave every other hole empty, above all VBAT.** The board uses some of those pins itself, for the modem and the serial chip.
+
+The cabin sensor sits between KILL and the heartbeat on purpose. A driven signal there could defeat both stops if solder joined two holes.
+
+### Voltage limits
+
+- **3.3 V is the most that any IO hole can take.** Never put 5 V on one, or on the MCP2515 and CAN boards: their signals go straight to the ESP32.
+- The 5V hole gets its power only from the power board, through SR560 number 2, and only after the buck output test in 5.1 has passed.
+- On car power with USB out, the 5V hole must read at least 4.6 V with the modem off and at least 4.5 V with it on. The board's own regulator is made for 4.5 V or more.
+- Leave SR560 number 2 in. Without it USB would feed the buck converter.
+- The board does not separate USB power from the 5V hole. When you need both, plug in USB first, then OBD. After a test with USB out: unplug OBD, plug in USB, then plug in OBD. Otherwise the computer may refuse the port.
+
+### Test it before you solder
+
+Do the [bare-board test](checks.md#bare-board-test-before-any-soldering) now. The board must find the SIM, the network, your relay and its position. **If it cannot, send it back.** After you solder to it or take the battery holder off, that is hardly possible.
+
+### Take the battery holder off
+
+The printed case has no room for the holder: the CAN boards go there. In another case it may stay, empty. This step cannot be undone.
+
+1. Check that the board has passed its bare-board test. Unplug it. No battery is in the holder.
+2. Find the two gold contacts, one at each end. Cut each where it leaves the plastic, with small cutters. Do not pry against the board.
+3. Lift the holder off. A small peg sits in a hole of the board.
+4. Cut down what is left. Nothing may stand more than 3 mm above the back.
+5. Check that the two flat metal pads do not beep to each other. Then cover both with insulating tape. The one marked + can be live when the board has power.
+
+You should see a flat back and two covered pads. If the holder does not lift, stop and look for metal that still holds it. If a pad has come loose, do not power the board.
+
+### Solder the wires
+
+1. Label both ends of each wire. KILL and the heartbeat are easy to swap.
+2. Push each wire in **from the back** and solder it on the parts side. Trim the end to 1.5 mm or less.
+3. Begin with both grounds, then 3.3 V. Solder 5 V only after the buck output test. Then the rest of the left row, then the right row. The CAN wires come last.
+4. Lay the wires flat on the back. The printed case leaves 3 mm for them.
+
+You should see each wire in the hole with its name, and no solder between two holes. If not, take that wire out before you plug anything in. Then do the [meter check](#58-meter-check-before-power).
 
 ### MCP23017 (address 0x20)
 
@@ -129,7 +222,7 @@ The names in the second column match the bench commands. A firmware test reads t
 
 Wire the rest of the chip like this. Put the notch up; pin 1 is top left. Count down the left side and up the right.
 
-Pin 9 (VDD): 3V3, with 100 nF to GND at the chip. Pins 10, 15, 16, 17: GND. Pin 12 (SCL): GPIO 1. Pin 13 (SDA): GPIO 2. Pin 18 (RESET): heartbeat circuit output and GPIO 48. Pin 4 (port B bit 3): cabin sensor power switch gate, low is on. Pins 2, 3, 6, 7, 8, 11, 14, 19, 20, 28: nothing.
+Pin 9 (VDD): 3V3, with 100 nF to GND at the chip. Pins 10, 15, 16, 17: GND. Pin 12 (SCL): GPIO 1. Pin 13 (SDA): GPIO 42. Each of these two also has a resistor to 3V3 (5.2). Pin 18 (RESET): heartbeat circuit output and GPIO 4. Pin 4 (port B bit 3): cabin sensor power switch gate, low is on. Pins 2, 3, 6, 7, 8, 11, 14, 19, 20, 28: nothing.
 
 ## 5. The boards
 
@@ -147,10 +240,10 @@ In order from OBD pin 16:
 
 1. F2, 3 A, in an inline holder on a screw terminal. Everything on the 12 V side is behind it. Do not fit a bigger fuse: the OBD lead is thin wire. The stretch from OBD pin 16 to F2 is protected only by the car's own fuse, so sleeve it and secure it against chafing.
 2. A 1.5KE20CA from the fused line to GND.
-3. Battery divider: 470 kohm from the fused line to a node called VBAT, 51 kohm from VBAT to GND, 100 nF from VBAT to GND. VBAT goes to GPIO 10. Use these exact values; the firmware assumes them.
+3. Battery divider: 470 kohm from the fused line to a node called VBAT, 51 kohm from VBAT to GND, 100 nF from VBAT to GND. VBAT goes to GPIO 10, **not** to the hole that is marked VBAT. Use these exact values; the firmware assumes them.
 4. SR560 number 1 in series, band toward the output. After it the rail is PROT_12V.
 5. PROT_12V goes to pin 86 of all four relays and to the buck's VIN. The buck's GND to GND; if your board has separate input and output GND pads, join both. Leave EN open.
-6. Buck VOUT: 1000 uF and 10 uF to GND (stripes to GND). Then SR560 number 2, band toward the LilyGO 5 V pad. **Do not connect the 5 V pad until the buck output test passes.**
+6. Buck VOUT: 1000 uF and 10 uF to GND (stripes to GND). Then SR560 number 2, band toward the 5V hole of the Waveshare board. **Do not connect the 5V hole until the buck output test passes.**
 7. OBD pin 4 to module GND. At install a second wire goes from module GND to a chassis bolt.
 
 | Test | Pass |
@@ -159,14 +252,12 @@ In order from OBD pin 16:
 | 12 V on the input (OBD cable in the car, or a fused bench supply): PROT_12V | About 0.5 V below the supply |
 | Buck output, before SR560 number 2 | 4.75 to 5.25 V |
 
-If the buck output fails, never connect the LilyGO board.
+If the buck output fails, never connect the Waveshare board.
 
-Then connect SR560 number 2 to the 5 V pad and GND to GND, and flash the board (section 7). No cell and no SIM yet.
+Then connect SR560 number 2 to the 5V hole (L18) and GND to GND (L19). The board still has the bench build from its [bare-board test](checks.md#bare-board-test-before-any-soldering).
 
-- `help` prints a line that starts `commands: sense`. If the computer cannot see the board, hold BOOT while you plug in USB, and try another cable.
-- The first start-up text shows `offline log: 0 alerts, 0 records held` and `state: alert epoch N (saved)`. N goes up by 1 at each reset. `state store unreadable`: on a first install only, erase and flash again (section 7).
-- GPIO 1 and GPIO 2 read 3.2 to 3.4 V.
-- On car power the 5 V pad reads about 4.4 to 5.0 V.
+- `help` prints a line that starts `commands: sense`. If the computer cannot see the board, try another cable. Then unplug it, set HUB to ON with 4G OFF, and try again.
+- On car power, with USB out, the 5V hole reads at least 4.6 V while the modem is off and at least 4.5 V while it is on. If it is lower, check F2 and its holder first: a loose fuse contact is a common cause. Then make the 5 V and ground wires shorter or thicker.
 
 ### 5.2 Logic board: expander and heartbeat
 
@@ -174,13 +265,15 @@ Then connect SR560 number 2 to the 5 V pad and GND to GND, and flash the board (
 
 ![Logic board](images/logic-board.jpg)
 
-The heartbeat circuit holds the expander's RESET pin high only while GPIO 21 toggles. With RESET low, every output is off. The sense circuits (5.5) also go on this board.
+The photo does not show the two I2C resistors described below. This board needs them.
+
+The heartbeat circuit holds the expander's RESET pin high only while GPIO 6 toggles. With RESET low, every output is off. The sense circuits (5.5) also go on this board.
 
 "Node X" and "node H" are two junctions. C1 and C2 are the two 10 uF capacitors.
 
 | From | Through | To | Note |
 | --- | --- | --- | --- |
-| T-SIM GPIO 21 | 1 kohm, then C1 | Node X | C1's + leg toward X |
+| Waveshare hole IO6 (GPIO 6) | 1 kohm, then C1 | Node X | C1's + leg toward X |
 | X | D1, 1N4007 | 3V3 | Band on 3V3. **Never to GND:** H then stays near 0.9 V and RESET never falls |
 | H | D2, 1N4007 | X | Band on X |
 | H | 100 kohm | 3V3 | |
@@ -189,13 +282,26 @@ The heartbeat circuit holds the expander's RESET pin high only while GPIO 21 tog
 | AO3401A gate | | H | |
 | AO3401A drain | 4.7 kohm | Expander pin 18 | |
 | Expander pin 18 | 100 kohm | GND | |
-| Expander pin 18 | direct | GPIO 48 | KILL |
+| Expander pin 18 | direct | Waveshare hole IO4 (GPIO 4) | KILL |
 
 - AO3401A, marking up: pin 1 gate (bottom left), pin 2 source (bottom right), pin 3 drain (top). Check the datasheet for your part.
 - Solder a fine stranded wire to each leg. Stiff offcuts break the legs.
 - Diode test after soldering: red on drain and black on source reads 500 to 800. Reversed reads open. Gate to either leg reads open both ways.
 - Keep node H clear of every other leg and wire. A short there can stop the cut-off.
 - Keep 3V3 away from the driver MOSFET gate wires. 3V3 touching one turns that output on.
+
+**The two I2C resistors.** The Waveshare board has no pull-up resistors on these two lines. Without them the expander may not answer, and then nothing switches on. Use 4.7 kohm, or 10 kohm, for both.
+
+1. Solder one from 3V3 to expander pin 12 (SCL) and one from 3V3 to pin 13 (SDA). On the board in the photo their place is the solder side: one from P11 to O14, one from N11 to O15. Look first whether that spot is free.
+2. First check these holes on that board. P11 and N11 are 3.3 V and beep to A2. N12 and P12 beside them are ground and beep to A17. So put sleeving over all four legs.
+3. For the printed case they must lie flat, 3 mm or less.
+
+| Test, with everything unplugged | Pass |
+| --- | --- |
+| Ohms, pin 12 to 3V3 and pin 13 to 3V3 | The value of your resistor, or a little less |
+| Continuity, pin 12 to pin 13, and each to GND | No beep |
+
+A voltage reading does not prove them. The ESP32 pulls both lines to about 3.3 V by itself, only too weakly.
 
 | Command | Pass |
 | --- | --- |
@@ -282,7 +388,7 @@ Trunk and panic work only with the key out, OFF or in ACC. If the alarm will not
 
 The module reads the brake wire and the START wire through two identical circuits:
 
-Car wire, then 100 kohm (5 cm from the car end of the lead), then a thin lead to the logic board. On the board: a 1.5KE20CA from that lead to GND, then 100 kohm from the lead to the GPIO (8 for START, 9 for brake), then 10 kohm and 100 nF from the GPIO to GND.
+Car wire, then 100 kohm (5 cm from the car end of the lead), then a thin lead to the logic board. On the board: a 1.5KE20CA from that lead to GND, then 100 kohm from the lead to the GPIO (8 for START, 9 for brake, holes IO8 and IO9), then 10 kohm and 100 nF from the GPIO to GND.
 
 12 V on the wire gives about 0.57 V at the pin. START reads high from about 3.15 V on the wire, the brake from about 5.25 V.
 
@@ -306,7 +412,7 @@ Then on car power, with the leads still not joined to any car wire, hold a jumpe
 
 ![MCP2515 board before the changes](images/can-board.jpg)
 
-Power switch: AO3401A source to 3V3, gate to GPIO 44, 10 kohm from gate to 3V3. The drain is the 3V3_CAN rail that feeds all three CAN boards. Test it over USB before the boards go on:
+Power switch: AO3401A source to 3V3, gate to GPIO 39, 10 kohm from gate to 3V3. The drain is the 3V3_CAN rail that feeds all three CAN boards (W9, W10, W11 and V11 on the pictured logic board). Test it over USB before the boards go on:
 
 | Test | Pass |
 | --- | --- |
@@ -317,30 +423,89 @@ Power switch: AO3401A source to 3V3, gate to GPIO 44, 10 kohm from gate to 3V3. 
 | `can on` (lasts 2 minutes) | 3V3_CAN about 3.3 V |
 | `can off` | Near 0 V within about 1 minute. A short blip every 5 s is normal |
 
-Change the boards:
+**Get the two SN65HVD230 boards ready.** They look the same, so write Engine on one and Body on the other.
 
-- **MCP2515 board:** read the crystal (8 or 16 MHz). Cut the TJA1050 legs at the body and remove the chip. Its pad 4 is RX; leave pad 1 empty. Power the board from 3V3_CAN only, **never 5 V**: its SPI outputs go straight to the ESP32.
-- **Both SN65HVD230 boards:** remove the 120 ohm termination resistor. CANH to CANL reads about 120 ohm before, and about 40 to 50 kohm or open after. Chip pin 8 (Rs) to GND must read about 0 ohm; if not, add a wire. The car's buses are already terminated. The module must add no termination.
+1. For the printed case, take off the screw terminal and the pin header of both. Cut the black plastic apart and pull one pin at a time, so that the copper rings stay on. Clear the holes with solder wick.
+2. Pull the yellow cap off its two pins, on both boards, and throw it away. It switches on a 120 ohm resistor, and the car's buses already have theirs. If your boards have no such cap, unsolder the 120 ohm resistor.
+3. Before any wire is on, measure CANH to CANL. Pass: well above 120 ohm, or open. About 120 ohm: the resistor is still connected.
+4. Measure leg 8 of the chip to GND. Pass: about 0 ohm. If it reads about 10 kohm, bridge the small resistor marked 103 with solder. With 10 kohm there the board sends too slowly for the engine bus.
 
-All three boards take power from 3V3_CAN and GND.
+**Get the MCP2515 board ready.**
 
-- **SN65HVD230 number 1 (engine bus):** D (CTX or TX) to GPIO 11. R (CRX or RX) to GPIO 13. CANH to OBD 6, CANL to OBD 14.
-- **SN65HVD230 number 2 (body bus):** D to its own VCC, so it can never transmit. R to the MCP2515 board's TJA1050 pad 4. CANH to OBD 3, CANL to OBD 11.
-- **MCP2515 board:** SCK to GPIO 14, SI to GPIO 17, SO to GPIO 18. CS to GPIO 47, plus 10 kohm from CS to 3V3_CAN. Leave INT and the screw terminal unused.
+1. Read the crystal: 8 or 16 MHz.
+2. Cut the legs of the TJA1050 at its body and remove the chip. You need its pad 4. It is the last one in the row of four that starts at pin 1. In the photo that should be the pad at the top left. Proof: it beeps to leg 2 of the MCP2515 chip. Leave pad 1 empty.
+3. Solder 10 kohm from CS to VCC.
+4. For the printed case, take the pin header off. The wires go straight into the holes.
 
-OBD pin 5 (signal ground) goes only to the two SN65HVD230 GND pins, which join module GND at that same point.
+**Wire them** with wires of about 20 cm. Before you solder a bus wire, find its OBD pin by beeping to the plug, never by colour. Pins 3 and 11 are a live bus of the car, so cover the ends until you use them.
+
+| Hole | Engine board | Body board |
+| --- | --- | --- |
+| 3.3V | 3V3_CAN (W9 or W10) | 3V3_CAN (V11) |
+| GND | Module GND (J17) | Module GND (L17) |
+| TX (also D or CTX) | Waveshare **IO11**, but only after the send test below | Its own 3.3V hole, with a short wire. **It must never send** |
+| RX (also R or CRX) | Waveshare **IO13** | Pad 4 of the removed TJA1050 on the MCP2515 board |
+| CANH | OBD 6 | OBD 3 |
+| CANL | OBD 14 | OBD 11 |
+
+| MCP2515 hole | Goes to |
+| --- | --- |
+| VCC | 3V3_CAN (W11). **Never 5 V** |
+| GND | Module GND (F17) |
+| SO | Waveshare **IO7** |
+| SI | Waveshare **IO12** |
+| SCK | Waveshare **IO14** |
+| CS | Waveshare **IO41**. The 10 kohm from CS to VCC stays |
+| INT and the screw terminal | Nothing |
+
+If one of these ground holes is full on your board, use any other that beeps to GND.
 
 The body bus defaults are 125 kbit/s and an 8 MHz crystal. Change them with `RSTART_MS_CAN_BITRATE` and `RSTART_MCP2515_CRYSTAL_HZ`. A wrong crystal value looks like a sleeping bus.
 
-Test after the OBD cable (section 6) is built. In the car, engine idling on the key, P, parking brake on, outdoors: `can on`, then `sense`. Pass: an engine RPM value, and frame counts above zero on both buses.
+**Prove that the engine board can send.** A board with a dead output still receives, and can still pass a self-test. Only a voltage under load shows it. Do this before its TX wire is on IO11.
+
+1. **Take the OBD plug out of the car.** This test would block the car's engine bus.
+2. Plug in USB. Join CANH and CANL of the engine board through two 100 ohm resistors side by side. That makes 50 ohm.
+3. Join the TX hole to GND with a jumper wire. The board now sends all the time while it has power.
+4. Type `can on`. Within two minutes, measure DC volts across the resistors.
+5. Type `can off`. Take the jumper off, then the resistors. Then solder TX to IO11.
+
+You should see **1.5 V or more**. If not, first check that the board has 3.3 V and that the jumper touches. Then replace the board. If TX is already on IO11, take that wire off first: a jumper to GND would short the pin.
+
+Then test over USB: `can on` prints `body bus: MCP2515 answers`. It prints this line only when the answer changes, so it may have come at boot. If it says `no answer`, check SO, SI, SCK and CS.
+
+Test the buses after the OBD cable (section 6) is built. In the car, engine idling on the key, P, parking brake on, outdoors: `can on`, then `sense`. Pass: an engine RPM value, and frame counts above zero on both buses.
 
 ### 5.7 Cabin sensor
 
-3V3 to AO3401A source. Gate to expander pin 4, with 10 kohm from gate to 3V3. Drain to KY-028 +. KY-028 GND to module GND. DO is not used. KY-028 A to GPIO 16 through 1 kohm, with 100 nF from GPIO 16 to GND.
+3V3 to AO3401A source. Gate to expander pin 4, with 10 kohm from gate to 3V3. Drain to KY-028 +. KY-028 GND to module GND. DO is not used. KY-028 A to GPIO 5 through 1 kohm, with 100 nF from GPIO 5 to GND.
 
-Pin order varies between boards; read the labels. Before wiring, + to A reads about 8 to 15 kohm at room temperature and falls when you breathe on the bead. If A to GND reads far above 10 kohm, the board has no resistor: solder 10 kohm from A to GND across the pins at the sensor. It then reads a little under 10 kohm. Pass: `sense` shows a temperature within 2 C of a household thermometer. The Wi-Fi build does not read this sensor.
+Pin order varies between boards; read the labels. Before wiring, + to A reads about 8 to 15 kohm at room temperature and falls when you breathe on the bead. If A to GND reads far above 10 kohm, the board has no resistor: solder 10 kohm from A to GND across the pins at the sensor. It then reads a little under 10 kohm. Pass: `sense` shows a temperature within 2 C of a household thermometer.
 
 Thermistors differ. The firmware assumes that yours measures 10 kohm at 25.0 C. To set it for your sensor, do this before wiring it: leave the board next to the thermometer, warm or cool both until + to A reads 10.0 kohm, and note the temperature. Do not touch the bead while you measure. Build with `RSTART_NTC_REF_C_X10` set to that temperature in tenths of a degree, for example `230` for 23.0 C. The reading is only shown to you. No safety rule uses it.
+
+### 5.8 Meter check before power
+
+Do this after you have soldered to the Waveshare board, and again after any later change. USB, OBD and all fuses are out. Use the beep, or ohms where the table gives a number.
+
+| Measure | Pass |
+| --- | --- |
+| Each wire, from the Waveshare hole to its other end | Beep |
+| Each used hole to the holes beside it | No beep |
+| Above all 5V to IO14 | No beep. A bridge would put 5 V on the ESP32 |
+| IO4 to IO5, to 3V3 and to GND | No beep. IO4 is KILL |
+| IO5 to IO6 | No beep |
+| IO1 to IO21, IO1 to IO42, and IO42 to IO2 | No beep |
+| 5V to GND, and 3V3 to GND | Not near 0 ohm |
+| Expander pin 12 to 3V3, and pin 13 to 3V3 | The value of your I2C resistors, or a little less |
+| Expander pin 12 to pin 13, and each to GND | No beep |
+| Leg 8 of each SN65HVD230 chip to GND | About 0 ohm |
+| 3.3V to GND on each CAN board | Not near 0 ohm |
+| The two pads of the battery holder | Covered with tape |
+
+If a line differs, plug nothing in. Look for solder between two holes, or for a wire in the hole beside the right one.
+
+Then do the USB tests in [checks.md](checks.md#3-board-checks-on-usb). **Three of them must pass before the module gets power from the car: `hb stop`, `kill` and the [crash test](checks.md#2-do-these-first).** `hb stop` must also pass while the cabin sensor is on.
 
 ## 6. OBD cable, bypass box, fuses and leads
 
@@ -350,7 +515,7 @@ About 50 cm of Ethernet cable into the plug insert. Read the pin numbers moulded
 
 Orange and white-orange to pin 16 (+12 V). Green to pin 4 (chassis ground). White-green to pin 5 (signal ground). Blue to pin 6 and white-blue to pin 14 (engine bus high and low). Brown to pin 3 and white-brown to pin 11 (body bus high and low).
 
-Pass: each pin beeps to its wire, no neighbouring pins beep, and pins 4 and 5 are not joined at the plug. The body bus pins (3 and 11) are Ford's; check your car.
+Pass: each pin beeps to its wire, no neighbouring pins beep, and pins 4 and 5 are not joined at the plug. Inside the module both go to module GND. On the pictured power board they share one hole (A10). The body bus pins (3 and 11) are Ford's; check your car.
 
 ### Bypass box
 
@@ -407,9 +572,11 @@ A wrong beep means wrong 30 or 87 wiring. **Take both fuses out afterwards.** Be
 
 Build, configure and flash by following the [firmware README](../crates/firmware-esp32s3/README.md). Device keys are covered in [PROVISIONING.md](../crates/firmware-esp32s3/PROVISIONING.md).
 
+- The build command for this board is `cargo +esp waveshare`, with `--features bench` for the bench build. **`cargo +esp build` without more words builds for the LilyGO board.**
+- **Never flash an image or a backup of the other board.** Nothing checks this over USB. The first boot line must end in `RSTART-BOARD:waveshare`.
 - Use the **bench** build for every test in section 5 and until the checks tell you to change it. No bench or test build stays in the car. A Wi-Fi build may for a while, after [its checks](checks.md#the-wi-fi-build-in-the-car).
 - Before the first flash of a board that held other data, erase the two data partitions as the firmware README shows. **Never erase a module in service:** it wipes the command counter, latched faults, trips and the offline log.
-- The module feeds 3.3 V to the GPS antenna during a search, as the active antenna sold with the LilyGO board needs. Never fit an antenna that reads near 0 ohm from centre to shield.
+- By the maker's drawing, the board feeds 3.3 V to the GPS antenna all the time, not only during a search. The firmware cannot switch it off. Never fit an antenna that reads near 0 ohm from centre to shield, and do not crush its lead.
 - **Do not burn production eFuses** until everything has worked for a long time. It locks the chip for good.
 
 ## 8. Case
@@ -423,8 +590,10 @@ Bench tests need no case. **Do not install the bare boards in a car.** They need
 
 `hardware/enclosure-v2` holds such a case: two halves, 170 x 96 x 72 mm, in PETG, bolted behind the knee plate. It fits the boards, wire lengths and car listed in its [measurements](../hardware/enclosure-v2/MEASUREMENTS.md). Measure yours before you print. Fit and strength were checked on a computer. Heat, vibration and antenna reception have not been tested in the car.
 
-- [assembly-instructions.pdf](../hardware/enclosure-v2/assembly-instructions.pdf): nuts, boards, cables and mounting.
+- [assembly-instructions.pdf](../hardware/enclosure-v2/assembly-instructions.pdf): measuring, printing, nuts, boards, cables and mounting. It is only about the case, so finish the soldering and the USB tests first.
 - [drilling-template.pdf](../hardware/enclosure-v2/drilling-template.pdf): the four holes in the knee plate. Print it at 100%.
+
+**Do not close the case until the module has passed the car tests with only the OBD plug in.** Before the Waveshare board goes in, fit the SIM, both antenna leads and tape over their plugs, and check that all its switches are OFF. You cannot reach them, or BOOT and RESET, afterwards.
 
 To make the print files you need Python 3.12 and, for `plates.py`, PrusaSlicer on a Mac with the Prusa MINI profiles. They go to `print/`:
 
@@ -433,8 +602,12 @@ cd hardware/enclosure-v2
 python3.12 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 .venv/bin/python concept.py
-.venv/bin/python plates.py
+.venv/bin/python plates.py 1 2 3 4 5
+RSTART_CASE_BOARD=waveshare .venv/bin/python concept.py
+RSTART_CASE_BOARD=waveshare .venv/bin/python plates.py 6
 ```
+
+The halves and most clamps are the same for both boards. Plate 6 makes `waveshare-parts`, the supports and clamps for the Waveshare board. Plate 5 makes `extra-can-parts`. Print these two only after you have measured your boards. From plate 4, `printer-4-clamps`, leave out the two controller clamps and the plain relay clamp. No real Waveshare board had been measured when these parts were drawn.
 
 ## 9. Check your car
 
@@ -512,7 +685,7 @@ The car-specific values are in `CanProfileConfig` and `IgnitionConfig` in `crate
 
 ## 10. Install
 
-Do sections 5, 6 and 9 of this guide and sections 0 to 3 of [checks.md](checks.md) first. F1 and F_BOX are empty.
+Do sections 4 to 6 and 9 of this guide and sections 0 to 3 of [checks.md](checks.md) first, including [the car tests with only the OBD plug](checks.md#in-the-car-with-only-the-obd-plug). The module is in its closed case. F1 and F_BOX are empty.
 
 ### Splices
 
@@ -527,21 +700,27 @@ No soldering in the car. Use crimped, glue-lined heat-shrink butt connectors: bl
 
 ### Antennas
 
-LTE: beside the case or inside its lid, away from relays and metal. GPS patch: flat, white side up, under the dash top near the windshield. To lengthen a patch with at least 4 cm of cable, splice about 70 cm of coax: centre to centre, braid to braid, each joint splinted so it cannot bend. Solder only copper braid. Pass: the outer ring of the small connector beeps to the far braid, and centre to braid does not beep. Or use an active 3 to 5 V antenna with a longer lead. It needs an IPEX1 to SMA adapter.
+Plug both leads in before the board goes into the case: LTE on the socket MAIN, the GPS adapter on the socket GNSS. Press each straight down until it clicks. The socket at the Wi-Fi end stays empty.
+
+- **LTE:** beside the case, or on the printed antenna block behind it, 2 cm or more from metal where you can.
+- **GPS:** lead only the thin lead of the adapter through the slot of the case. The gold SMA joint stays outside, because it is too thick for the slot. Leave about 10 cm of thin lead outside in a loose loop. Screw the antenna on with your fingers and wrap the joint in tape: it is bare metal.
+- Lay the GPS antenna where it sees the sky through the glass, for example under the dash top near the windshield. Tie its own thick cable to the OBD cable, so that a pull never reaches the board. Never put a zip tie on a thin lead.
+
+Reception in the closed case has not been tested.
 
 ### Steps
 
 1. Disconnect the battery negative. Wait 5 minutes before you work under the column.
-2. Mount the module where nothing can fall into the pedals or steering, above the lower dash edge and not on the column. On the 2009 sedan this was designed for, there may be room behind the metal knee plate; never mount it between the plastic panel and the plate. Do not drill or alter that plate. Pad and tie the module so it cannot move.
+2. Mount the module where nothing can fall into the pedals or steering, above the lower dash edge and not on the column. The printed case is made for the space behind the metal knee plate of the 2009 sedan and is held by four M3 bolts through it. Mark the four holes with [drilling-template.pdf](../hardware/enclosure-v2/drilling-template.pdf), look behind the metal, then drill 3 mm first and 4.3 mm after. The plate may protect your knees in a crash, so make no other hole in it, and do not cut or bend it. Never mount the module between the plastic panel and the plate. With another case, fix it so that it cannot move.
 3. Module GND to a bare chassis bolt: a stranded wire loop under the bolt with a washer.
 4. Splice the brake wire.
 5. Splice constant (holder already in the lead, fuse out), RUN, ACC and START. Fix F1 where the driver can reach it, just below the dash edge.
 6. Bypass box: coded key taped inside, loop round the ignition barrel, red to the F_BOX lead, black to the BYPASS lead. Keep the box clear of steering parts.
-7. Route the antennas.
+7. Route the antennas and their leads away from the pedals, the steering column and the airbags.
 8. Put the cabin sensor in open cabin air, 30 cm or more from the module, away from vents and sun.
 9. Reconnect the battery with the module's OBD cable unplugged. Pass: the car starts on the key, the theft light is normal, the brake lamps work, the keyring fob works. If the theft light stays on, take the loop off the barrel and retry.
 10. Read the stored fault codes again and compare. A new code, especially a U (network) code: stop.
-11. Plug in the module. Zip-tie the cable, not the plug, about 15 cm back.
+11. Check that the 3 A fuse is in F2. Plug in the module. Zip-tie the cable, not the plug, about 15 cm back.
 12. From the driver's seat, check that you can reach the OBD plug, F1 and the emergency-stop fuse with one hand.
 
 Keep other coded keys away from the barrel while you drive. A second key close by can stop the car from starting.
@@ -574,7 +753,8 @@ The immobilizer does not stop an engine that is already running. After any remot
 - The current on RUN, ACC and START, the right F1 rating, and the constant wire's voltage during a crank.
 - How the body bus wakes after a long sleep, and whether powering the CAN boards wakes a sleeping bus.
 - How long panic lasts, and whether unlock or trunk stops it.
-- The module's parked current. The estimate is 15 to 30 mA, high enough to drain a battery over a long park. Unplug it for long parks until you have measured it.
+- The module's parked current. The estimate is 20 to 40 mA, and [checks.md](checks.md#6-in-the-car) allows about 3 mA for a normal battery. **Unplug the OBD cable for every long park until you have measured it.** The modem never sleeps while the module is awake, and the GPS antenna takes current all the time.
+- Everything about the Waveshare board in practice: the modem with your SIM, its supply while it sends, whether two replies arrive joined, and reception in the closed case.
 - Anything about another model year, body, engine, trim or market.
 
-The module gets no direct answer from the car when it presses the fob. It learns the lock state only from the body bus. Without that board it knows its own last press, and that the engine bus woke since. It cannot tell whether the horn is sounding.
+The module gets no direct answer from the car when it presses the fob. It learns the lock state only from the body bus. Without the body bus boards it knows its own last press, and that the engine bus woke since. It cannot tell whether the horn is sounding.
