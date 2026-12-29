@@ -8,8 +8,10 @@
 //! stays off for [`OFF_MS`], because a module whose supply has not fallen far enough may not start.
 //!
 //! # Commands
-//! - The APN is stored in the modem and used at the attach. It is written only when it differs,
-//!   with the radio off.
+//! - The APN is stored in the modem and used at the attach. Users report firmware that puts another
+//!   one in its place while the SIM card starts, so the driver looks at it after that. It is written
+//!   only when it differs, with the radio off but the SIM card on (`AT+CFUN=4`): after `AT+CFUN=0`
+//!   the card would start again.
 //! - Data: `AT+CIPRXGET=1`, `AT+NETOPEN`, `AT+CDNSGIP`, `AT+CIPOPEN`. A result line can come before
 //!   or after the `OK`.
 //! - Received data stays in the modem until `AT+CIPRXGET=2,0,<max>` asks for it, so no datagram
@@ -74,6 +76,10 @@ const LOCAL_PORT: u16 = 50_000;
 
 /// Says that data has come.
 const NOTICE: &[u8] = b"+CIPRXGET: 1,0\r\n";
+
+/// Say that the data connection or the socket is gone. A read alone does not tell: in SIMCom's
+/// example, one from a socket that is not open ends in "No data" as well.
+const LOST: [&[u8]; 2] = [b"+CIPEVENT: NETWORK CLOSED", b"+IPCLOSE: 0,"];
 
 #[derive(Copy, Clone)]
 enum Power {
@@ -153,16 +159,20 @@ impl<'a, U: Read + Write, S: OutputPin> Sim7670g<'a, U, S> {
 
     /// From a started modem to an open socket, however often it is called.
     async fn open_data(&mut self) -> Result<(), HalError> {
-        // Without a SIM the modem may refuse this, and the SIM is what must be reported then.
+        // The SIM card may need this. An attempt that ended in `set_apn` leaves the radio off.
         let _ = self
-            .set_apn()
+            .switch_radio_on()
             .await
-            .inspect_err(failed("setting the APN (AT+CGDCONT)"));
+            .inspect_err(failed("switching the radio on (AT+CFUN)"));
         let sim = self.at.wait_sim_ready().await?;
         if sim != SimState::Ready {
             self.no_sim = sim == SimState::Absent;
             return Err(HalError::ModemError);
         }
+        let _ = self
+            .set_apn()
+            .await
+            .inspect_err(failed("setting the APN (AT+CGDCONT)"));
         if let Err(e) = self.at.wait_attached().await {
             failed("network attach (AT+CGATT?)")(&e);
             self.print_registration().await;
@@ -193,7 +203,6 @@ impl<'a, U: Read + Write, S: OutputPin> Sim7670g<'a, U, S> {
     }
 
     /// Stores the APN if the modem has another one, with the radio off so that the attach uses it.
-    /// Then switches the radio on, in case it is not, also after an attempt that ended in here.
     async fn set_apn(&mut self) -> Result<(), HalError> {
         let med_ms = self.at.cfg.timing.at_medium_timeout_ms;
         let apn = self.at.cfg.apn;
@@ -207,11 +216,19 @@ impl<'a, U: Read + Write, S: OutputPin> Sim7670g<'a, U, S> {
                 .is_some_and(|start| start.eq_ignore_ascii_case(wanted))
         });
         if !is_stored {
-            self.at.send_at(b"AT+CFUN=0", RADIO_MS).await?;
+            self.at.send_at(b"AT+CFUN=4", RADIO_MS).await?;
             let mut cmd: StackBuf<96> = StackBuf::new();
             let _ = write!(cmd, "AT+CGDCONT=1,\"IP\",\"{apn}\"");
-            self.at.send_at(cmd.as_bytes(), med_ms).await?;
+            let written = self.at.send_at(cmd.as_bytes(), med_ms).await;
+            self.switch_radio_on().await?;
+            written?;
         }
+        Ok(())
+    }
+
+    /// Switches the radio and the SIM card on, unless they are.
+    async fn switch_radio_on(&mut self) -> Result<(), HalError> {
+        let med_ms = self.at.cfg.timing.at_medium_timeout_ms;
         let n = self.at.send_at(b"AT+CFUN?", med_ms).await?;
         if !contains_bytes(&self.at.rx_buf[..n], b"+CFUN: 1") {
             self.at.send_at(b"AT+CFUN=1", RADIO_MS).await?;
@@ -312,8 +329,9 @@ impl<'a, U: Read + Write, S: OutputPin> Sim7670g<'a, U, S> {
         Ok(())
     }
 
-    /// Counts the [`NOTICE`]s that wait on the UART, and takes them.
-    async fn take_notices(&mut self) -> usize {
+    /// Takes what waits on the UART and counts the [`NOTICE`]s in it. An error when the modem said
+    /// that the connection is [`LOST`].
+    async fn take_notices(&mut self) -> Result<usize, HalError> {
         let quiet_ms = self.at.cfg.timing.drain_quiet_ms;
         let mut len = 0;
         while len < self.at.rx_buf.len() {
@@ -323,10 +341,13 @@ impl<'a, U: Read + Write, S: OutputPin> Sim7670g<'a, U, S> {
             self.at.rx_buf[len] = byte;
             len += 1;
         }
-        self.at.rx_buf[..len]
-            .windows(NOTICE.len())
-            .filter(|w| *w == NOTICE)
-            .count()
+        let waiting = &self.at.rx_buf[..len];
+        if LOST.iter().any(|lost| contains_bytes(waiting, lost)) {
+            self.relay = None;
+            return Err(HalError::ModemError);
+        }
+        let notices = waiting.windows(NOTICE.len()).filter(|w| *w == NOTICE);
+        Ok(notices.count())
     }
 
     /// Reads the reply to `AT+CIPRXGET=2` up to the data: how many bytes follow, and how many the
@@ -493,7 +514,7 @@ impl<U: Read + Write, S: OutputPin> CellularModem for Sim7670g<'_, U, S> {
         if self.relay.is_none() {
             return Err(HalError::ModemError);
         }
-        let notices = self.take_notices().await;
+        let notices = self.take_notices().await?;
         // Always the most there can be: a shorter read would cut a datagram in two.
         let mut cmd: StackBuf<32> = StackBuf::new();
         let _ = write!(cmd, "AT+CIPRXGET=2,0,{READ_MAX}");

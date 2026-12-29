@@ -70,7 +70,12 @@ struct FakeModem {
     /// Survives a power-off, unlike all below.
     stored_apn: String,
     apn_writes: usize,
-    radio_on: bool,
+    /// The APN that the modem stores itself whenever the SIM card starts.
+    sim_apn: Option<&'static str>,
+    /// When the SIM card will be ready, if it is not.
+    sim_ready_at: Option<Instant>,
+    /// `<fun>` of `AT+CFUN`: 0 is all off, 1 is on, and 4 is on without the radio.
+    radio: u8,
     /// The APN of the last attach.
     attached_with: Option<String>,
     /// The network takes it.
@@ -85,6 +90,8 @@ struct FakeModem {
     joins: bool,
     input: Option<Send>,
     prompt_delay: Duration,
+    /// Every reply comes in two parts, the second one later: how many bytes are in the first.
+    split_at: Option<usize>,
     /// Bytes that a send leaves out.
     shortfall: usize,
     /// Where each datagram went, and what was in it.
@@ -122,7 +129,9 @@ impl Default for FakeModem {
             hung: false,
             stored_apn: "test".into(),
             apn_writes: 0,
-            radio_on: true,
+            sim_apn: None,
+            sim_ready_at: None,
+            radio: 1,
             attached_with: None,
             has_coverage: true,
             cpin: "+CPIN: READY\r\n\r\nOK",
@@ -133,6 +142,7 @@ impl Default for FakeModem {
             joins: false,
             input: None,
             prompt_delay: Duration::from_millis(0),
+            split_at: None,
             shortfall: 0,
             sent: Vec::new(),
             gnss_on: false,
@@ -170,8 +180,7 @@ impl FakeModem {
                 let at = now + Duration::from_millis(after_ms);
                 self.later.push((at, format!("\r\n{line}\r\n")));
             }
-            self.radio_on = true;
-            self.attach();
+            self.sim_ready_at = Some(now + Duration::from_millis(3_000));
             return;
         }
         if was_running {
@@ -183,6 +192,7 @@ impl FakeModem {
             cut_while_running: self.cut_while_running,
             stored_apn: std::mem::take(&mut self.stored_apn),
             apn_writes: self.apn_writes,
+            sim_apn: self.sim_apn,
             has_coverage: self.has_coverage,
             cpin: self.cpin,
             sent: std::mem::take(&mut self.sent),
@@ -208,7 +218,26 @@ impl FakeModem {
     }
 
     fn attach(&mut self) {
-        self.attached_with = self.radio_on.then(|| self.stored_apn.clone());
+        let can_attach = self.radio == 1 && self.sim_ready_at.is_none();
+        self.attached_with = can_attach.then(|| self.stored_apn.clone());
+    }
+
+    fn set_radio(&mut self, radio: u8) {
+        if self.radio == 0 && radio != 0 {
+            self.sim_ready_at = Some(Instant::now() + Duration::from_millis(900));
+        }
+        self.radio = radio;
+        self.attach();
+    }
+
+    fn start_sim_if_due(&mut self) {
+        if self.sim_ready_at.is_some_and(|at| Instant::now() >= at) {
+            self.sim_ready_at = None;
+            if let Some(apn) = self.sim_apn {
+                self.stored_apn = apn.into();
+            }
+            self.attach();
+        }
     }
 
     fn is_attached(&self) -> bool {
@@ -251,6 +280,7 @@ impl FakeModem {
 
     fn command(&mut self, cmd: &str) {
         self.commands.push(cmd.into());
+        self.start_sim_if_due();
         let fault = self
             .faults
             .iter_mut()
@@ -289,6 +319,11 @@ impl FakeModem {
             }
             self.to_driver.extend(noise);
         }
+        if let Some(at) = self.split_at {
+            let rest = String::from_utf8(reply.split_off(at.min(reply.len()))).unwrap();
+            let at = Instant::now() + Duration::from_millis(50);
+            self.later.push((at, rest));
+        }
         self.to_driver.extend(reply);
     }
 
@@ -320,18 +355,23 @@ impl FakeModem {
                 self.stops_at = Some(Instant::now() + STOP_TIME);
                 "OK".into()
             }
-            "AT+CFUN=0" | "AT+CFUN=1" => {
-                self.radio_on = cmd.ends_with('1');
-                self.attach();
+            "AT+CFUN=1" | "AT+CFUN=4" => {
+                self.set_radio(cmd[8..].parse().unwrap());
                 "OK".into()
             }
-            "AT+CFUN?" => format!("+CFUN: {}\r\n\r\nOK", u8::from(self.radio_on)),
+            "AT+CFUN=0" => {
+                self.set_radio(0);
+                "+SIMCARD: NOT AVAILABLE\r\n\r\nOK".into()
+            }
+            "AT+CFUN?" => format!("+CFUN: {}\r\n\r\nOK", self.radio),
             // Context 11 is there to be mistaken for context 1.
             "AT+CGDCONT?" => format!(
                 "+CGDCONT: 1,\"IP\",\"{}\",\"0.0.0.0\",0,0,,,,\r\n\
                  +CGDCONT: 11,\"IP\",\"test\",\"0.0.0.0\",0,0,,,,\r\n\r\nOK",
                 self.stored_apn
             ),
+            "AT+CPIN?" if self.radio == 0 => "+CME ERROR: 13".into(),
+            "AT+CPIN?" if self.sim_ready_at.is_some() => "+CME ERROR: 14".into(),
             "AT+CPIN?" => self.cpin.into(),
             "AT+CGATT?" => format!("+CGATT: {}\r\n\r\nOK", u8::from(self.is_attached())),
             "AT+CEREG?" if self.is_attached() => "+CEREG: 0,5\r\n\r\nOK".into(),
@@ -394,13 +434,11 @@ impl FakeModem {
     }
 
     fn read(&mut self, max: usize) -> Vec<u8> {
-        if !self.socket_open {
-            return b"\r\n+IP ERROR: No active client\r\n\r\nERROR\r\n".into();
-        }
         if self.joins {
             let all: Vec<u8> = self.inbox.drain(..).flatten().collect();
             self.inbox.extend((!all.is_empty()).then_some(all));
         }
+        // Also without a socket, as in SIMCom's example.
         let Some(first) = self.inbox.front_mut() else {
             return b"\r\n+IP ERROR: No data\r\n\r\nERROR\r\n".into();
         };
@@ -611,14 +649,42 @@ fn a_matching_apn_is_not_written_again() {
 }
 
 #[test]
+fn an_apn_that_the_modem_replaces_when_the_sim_starts_is_put_right() {
+    let (_clock, modem, mut driver) = driver();
+    modem.borrow_mut().sim_apn = Some("other");
+    for power_ons in 1..=2 {
+        assert_eq!(run(driver.power_on()), Ok(()));
+        assert_eq!(modem.borrow().stored_apn, "test");
+        assert_eq!(modem.borrow().apn_writes, power_ons);
+        run(driver.power_off()).unwrap();
+    }
+}
+
+#[test]
+fn an_apn_that_cannot_be_stored_does_not_leave_the_radio_off() {
+    let (_clock, modem, mut driver) = driver();
+    modem.borrow_mut().stored_apn = "other".into();
+    let error = Some("\r\nERROR\r\n");
+    modem.borrow_mut().fault("AT+CGDCONT=", error, 1);
+    assert!(run(driver.power_on()).is_err());
+    assert_eq!(modem.borrow().radio, 1);
+}
+
+#[test]
+fn a_modem_that_starts_with_its_radio_and_sim_off_gets_both_on() {
+    let (_clock, modem, mut driver) = driver();
+    modem.borrow_mut().radio = 0;
+    assert_eq!(run(driver.power_on()), Ok(()));
+}
+
+#[test]
 fn an_attempt_that_ends_with_the_radio_off_does_not_leave_it_off() {
     let (_clock, modem, mut driver) = driver();
     modem.borrow_mut().stored_apn = "other".into();
-    modem.borrow_mut().fault("AT+CFUN=1", None, 0);
     let error = Some("\r\nERROR\r\n");
     modem.borrow_mut().fault("AT+CFUN=1", error, 1);
     assert!(run(driver.power_on()).is_err());
-    assert!(!modem.borrow().radio_on);
+    assert_eq!(modem.borrow().radio, 4);
     assert_eq!(run(driver.power_on()), Ok(()));
 }
 
@@ -629,9 +695,6 @@ const NOT_INSERTED: &str = "+CME ERROR: 10";
 fn power_on_with_sim(cpin: &'static str) -> (bool, bool, Duration) {
     let (_clock, modem, mut driver) = driver();
     modem.borrow_mut().cpin = cpin;
-    // The modem may refuse the APN without a SIM.
-    let refused = Some("\r\n+CME ERROR: 10\r\n");
-    modem.borrow_mut().fault("AT+CGDCONT?", refused, usize::MAX);
     let is_on = run(driver.power_on()).is_ok();
     let took = modem.borrow().starts_at.unwrap().elapsed();
     (is_on, driver.no_sim(), took)
@@ -838,6 +901,28 @@ fn a_datagram_that_looks_like_a_reply_is_received_whole() {
 }
 
 #[test]
+fn a_reply_may_pause_after_any_of_its_bytes() {
+    let data = b"a\r\nOK\r\nb\r\n\r\nERROR\r\n";
+    let longest = "\r\n+CGNSSINFO: \r\n\r\nOK\r\n".len() + FIX.len();
+    for split_at in 0..=longest {
+        let (_clock, modem, mut driver) = connected();
+        modem.borrow_mut().split_at = Some(split_at);
+        modem.borrow_mut().cgnssinfo = FIX;
+        modem.borrow_mut().cgpsinfo = POSITION;
+        modem.borrow_mut().stored_apn = "other".into();
+        assert_eq!(run(driver.power_on()), Ok(()), "{split_at}");
+        modem.borrow_mut().arrive(data);
+        assert_eq!(received(&mut driver), Ok(data.to_vec()), "{split_at}");
+        assert_eq!(received(&mut driver), Ok(vec![]), "{split_at}");
+        assert_eq!(run(driver.udp_send(data)), Ok(()), "{split_at}");
+        assert_eq!(modem.borrow().sent[0].1, data);
+        assert!(run(driver.acquire_gnss_fix(1_000)).unwrap().is_some());
+        assert_eq!(run(driver.power_off()), Ok(()));
+        assert_off(&modem);
+    }
+}
+
+#[test]
 fn datagrams_that_the_modem_keeps_apart_are_received_one_by_one() {
     let (_clock, modem, mut driver) = connected();
     for data in [&b"first"[..], b"second", b"third"] {
@@ -917,6 +1002,19 @@ fn receiving_fails_once_the_network_is_lost_and_the_next_attempt_works() {
     assert_eq!(modem.borrow().commands.len(), asked, "known by now");
     assert_eq!(run(driver.power_on()), Ok(()));
     assert_eq!(received(&mut driver), Ok(vec![]));
+
+    // Only the socket is gone.
+    modem.borrow_mut().say("\r\n+IPCLOSE: 0,1\r\n");
+    assert_eq!(received(&mut driver), Err(HalError::ModemError));
+    assert_eq!(run(driver.power_on()), Ok(()));
+
+    // The line got lost, but the error is not that of an empty buffer.
+    modem.borrow_mut().lose_network();
+    modem.borrow_mut().to_driver.clear();
+    let closed = Some("\r\n+IP ERROR: Network not opened\r\n\r\nERROR\r\n");
+    modem.borrow_mut().fault("AT+CIPRXGET=2", closed, 1);
+    assert_eq!(received(&mut driver), Err(HalError::ModemError));
+    assert_eq!(run(driver.power_on()), Ok(()));
 
     // A send finds out as well, and the one after it opens a new socket.
     modem.borrow_mut().lose_network();
