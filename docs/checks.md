@@ -1,6 +1,8 @@
 # Checks before you trust this software
 
-The software passes its tests on a computer. It has not been run in a car, and its cryptography has not been independently reviewed. Nothing below is proven until you do it on your own board and in your own car (designed for a 2009 Ford Focus SE sedan, automatic). Do the sections in order. Once is enough, on the version that goes into the car.
+**These checks are for the Waveshare ESP32-S3-SIM7670G-4G board, version 2.** For the LilyGO T-SIM7080G-S3, use [the checks on the main branch](https://github.com/nathanfredericks/remote-starter/blob/main/docs/checks.md).
+
+The software passes its tests on a computer. It has not been run in a car, nothing has run on the Waveshare board, and its cryptography has not been independently reviewed. Nothing below is proven until you do it on your own board and in your own car (designed for a 2009 Ford Focus SE sedan, automatic). Do the sections in order. Once is enough, on the version that goes into the car.
 
 **GATE: no real crank by the module until every dry stop run in section 4 has passed.**
 
@@ -13,20 +15,31 @@ Rules for every step on the car:
 
 **If a result differs, at any step: stop, save the log, find the cause. Do not go on.** An "If not" cell adds to this rule.
 
-Words used here: the **expander** is the MCP23017 chip that switches the outputs, and its pin 18 is its `/RESET` line. The **relay**, when it means a server, is your relay server. **M** is the master relay. **RUN**, **ACC** (accessory) and **START** are the ignition feeds the module drives. **Heartbeat** is the firmware pulse that must continue for any relay to stay on. **KILL** is the line (GPIO 48) that forces every relay off. **CAN** (Controller Area Network) is the car's data bus. See [architecture.md](architecture.md) and [build.md](build.md) for wiring and fuse names.
+Words used here: the **expander** is the MCP23017 chip that switches the outputs, and its pin 18 is its `/RESET` line. The **relay**, when it means a server, is your relay server. **M** is the master relay. **RUN**, **ACC** (accessory) and **START** are the ignition feeds the module drives. **Heartbeat** is the firmware pulse that must continue for any relay to stay on. **KILL** is the line (GPIO 4, hole IO4) that forces every relay off. **CAN** (Controller Area Network) is the car's data bus. See [architecture.md](architecture.md) and [build.md](build.md) for wiring and fuse names.
 
 ## 0. Builds, tools and the relay
 
 Run cargo and `espflash` in `crates/firmware-esp32s3`, with the Xtensa linker on `PATH` (see `esp_tools` in `scripts/check.sh`). Flash any build with the command in section 1, "Flash and first boot", step 1.
 
+**Always name the board when you build.** `cargo +esp waveshare` builds for this board. `cargo +esp build --release` builds for the LilyGO. Both write the same file, so the last build is the one you flash. Nothing checks the board when you flash over USB: **never flash an image or a backup of the other board.**
+
 Bench console commands in this file, such as `sense`, `hb stop` or `out m on`, are typed from the repository root as `python3 scripts/bench.py <command>`, for example `python3 scripts/bench.py hb stop`. `python3 scripts/bench.py log` shows the log of any build; the other commands need a `bench` or `test-*` build.
+
+`bench.py` finds the board by itself, as `/dev/cu.usbmodem*` or `/dev/cu.wchusbserial*`. If it says that it found more than one port, add `--port <path>` with one of the names it prints. `--wait <seconds>` sets how long it shows the answer. It talks at 921600 baud. After a reset, the ESP32's own first lines come at 115200, so they look like nonsense. That is normal.
+
+Two commands exist only for this board. Both answer `busy` while the modem connects or searches for satellites. Then try again later.
+
+| Command | What it does |
+|---|---|
+| `modem volts` | Prints the supply voltage that the modem measures. The modem must be on |
+| `modem dns` | Asks a public name server two questions at once, in two ways, and prints for each whether the replies arrive joined. It takes about 10 s and needs a relay session, which it interrupts |
 
 A bench or test build made without your `RSTART_*` values uses placeholders and cannot talk to your relay. Set them for every check that involves the relay or the app. A car or Wi-Fi build fails without `RSTART_APN`, `RSTART_RELAY_HOST`, `RSTART_DEVICE_ID_HEX`, `RSTART_DEVICE_STATIC_PRIV_HEX`, `RSTART_SERVER_STATIC_PUB_HEX`, `RSTART_BLE_CLIENT_STATIC_PUB_HEX`, `RSTART_CLIENT_VERIFYING_PUB_HEX` and `RSTART_OTA_VERIFYING_PUB_HEX` (see [PROVISIONING.md](../crates/firmware-esp32s3/PROVISIONING.md)).
 
-| Build | Command: `cargo +esp build --release` plus | Note |
+| Build | Command: `cargo +esp waveshare` plus | Note |
 |---|---|---|
-| Bench | `--features bench` | USB console. Placeholder keys allowed |
-| Car | nothing | No console. Needs the keys |
+| Bench | `--features bench` | Bench commands over USB. Placeholder keys allowed |
+| Car | nothing | Takes no commands over USB. Needs the keys |
 | Wi-Fi development | `--features wifi-dev` | Also needs `RSTART_WIFI_SSID`, `RSTART_WIFI_PASS`. In the car only after [its checks](#the-wi-fi-build-in-the-car) |
 | Dry run, KILL | `--features test-kill-1s,test-single-path` | Section 4 |
 | Dry run, heartbeat | `--features test-hb-starve,test-single-path` | Section 4 |
@@ -47,6 +60,17 @@ Set up the relay before the new firmware talks to it:
 
 ## 1. First flash (board on USB only, no car power)
 
+### Before the first plug-in
+
+**Do this first, not after a problem.** The full list is in [build.md](build.md#look-at-it-before-you-plug-it-in).
+
+1. The back of the board says "VER 2.0".
+2. The switches CAM, HUB, 4G and USB are OFF. The slide switch is OFF. **HUB and 4G ON together puts 5 V on a pin of the ESP32.**
+3. No battery, no camera, no SD card.
+4. The ohms checks passed. About 10 kohm from IO4 to 3V3 means stop: it would defeat the heartbeat stop.
+
+Then plug in USB. A new port should appear on the computer. If not, try another cable. If still nothing appears, unplug, set HUB to ON, keep 4G OFF, and try again.
+
 ### FIRST INSTALL ONLY: erase
 
 The erase commands in steps 3 and 4 wipe the command counter, alert number, latched faults, saved trips and the offline log. **Never run them on a module in service.**
@@ -66,12 +90,40 @@ After **every** USB flash, read the line `update: running from`. A USB flash wri
 
 | Step | Do | Expect | If not |
 |---|---|---|---|
-| 1 | `espflash flash --monitor --flash-size 16mb --partition-table ./partitions.csv target/xtensa-esp32s3-none-elf/release/firmware-esp32s3` | Boots and logs `rstart firmware v1 boot, RSTART-BUILD:bench` | Fix the command. Keep `--flash-size 16mb`: the log partition ends above 4 MB. |
+| 1 | `cargo +esp waveshare --features bench`, then `espflash flash --monitor --monitor-baud 921600 --flash-size 16mb --partition-table ./partitions.csv target/xtensa-esp32s3-none-elf/release/firmware-esp32s3` | Boots and logs `rstart firmware v1 boot, RSTART-BUILD:bench, RSTART-BOARD:waveshare` | **`RSTART-BOARD:lilygo`: unplug it and flash the right image.** Another problem: fix the command. Keep `--flash-size 16mb`: the log partition ends above 4 MB. |
 | 2 | Read the boot lines | `offline log: 0 alerts, 0 records held` and `state: alert epoch N (saved)`. N is random after an erase | `state store unreadable`: on a first install only, repeat the erase |
-| 3 | Read the settings lines | Relay host and port, APN (cellular access point name), device id, calibration, 8000000 Hz crystal, 125000 bit/s and antenna option are as intended. A bench build lists each placeholder | Rebuild |
+| 3 | Read the settings lines | Relay host and port, APN (cellular access point name), device id, battery calibration, cabin thermistor, 8000000 Hz crystal and 125000 bit/s are as intended. A bench build lists each placeholder | Rebuild |
 | 4 | Read the update line | `update: running from Some(Ota0)` | `None`: every update will be refused. Fix before anything else |
 | 5 | Press RESET twice | N rises by 1 each time | State is not being saved |
 | 6 | Power cycle | `reset reason: Some(ChipPowerOn), crashes in a row: 0` | Find the reset cause |
+| 7 | Look for a line that starts `modem: stays off, this is no version 2 board` | It is not there | This is another board. The modem will never start. Stop |
+| 8 | Flash once more without touching a button | It works | `espflash` cannot connect: hold BOOT, press RESET, let BOOT go, and flash again. Note it, because you cannot reach these buttons in the closed case |
+| 9 | `python3 scripts/bench.py log` five times, each ended with Ctrl-C | No boot text appears | Opening the port resets the board. Then never open it while an output is on, and do not go on to section 3 before that is solved |
+
+### Bare-board test, before any soldering
+
+This decides whether you keep the board. **Solder nothing to it, and leave the battery holder on, until the rows marked "Must pass" have passed.** You need a bench build with your own `RSTART_*` values, a relay that runs, your SIM and both antennas.
+
+- Unplug USB before you put the SIM or an antenna in or take it out. LTE goes on the socket MAIN, GPS on GNSS.
+- Join IO10 to GND with a jumper wire. With nothing on it, IO10 can look like an empty battery, and after 30 minutes the board may go to sleep for 4 hours. Without a jumper, press RESET before each long test. Take the jumper out before you wire the board.
+- IO8 and IO9 are open too. So the log may show a brake press or a fault of the START wire. It means nothing here. Once the module is wired, type `clear`.
+- `expander: no answer` and an expander fault are normal here, because there is no expander yet.
+
+| Test | Do | Expect | If not |
+|---|---|---|---|
+| Modem off and on | **Leave the SIM out.** Watch the log for about 8 minutes after the start | `modem: no SIM ready (AT+CPIN?); not attaching` and `modem: off, next attempt in N s`, each three times. No boot text in between | Boot text: the modem's start pulls the supply down. Try another USB port and cable. If it stays, send the board back |
+| Modem supply when off | During the last long wait of that test, 20 s or more after `modem: off`, measure DC volts from the modem's supply to GND. On the maker's drawing it is VVBAT, at the capacitors C62 and C63 | Under 0.1 V | A hung modem may then not restart. **The firmware needs a change first.** Do not use the board in the car |
+| APN | SIM in. With a temporary build that prints the answer to `AT+CGDCONT?` twice: right after the modem starts, and again when the SIM is ready | Entry 1 names your APN both times. If it changes in between, the driver puts it right, which costs a second attach | Write down both answers. The next rows show whether the driver copes |
+| **SIM. Must pass** | SIM in, LTE antenna on, restart | No line `modem: no SIM ready` | Take the SIM out, put it in again the right way round. Try a second SIM |
+| **Network. Must pass** | Watch the log for 3 minutes | No line `modem: network attach (AT+CGATT?) failed` | `modem: registration status 3`: the network refuses this SIM. Ask its provider about LTE Cat 1 and roaming. `2`: still searching. Try the other antenna, or outdoors |
+| **Relay. Must pass** | Leave it for 15 minutes | The relay shows `online: true` all the time, and `last_seen_ms_ago` starts again at least every 3 minutes | The log names the step that failed. See "Modem and relay link" in section 3 |
+| **GPS. Must pass** | Outdoors, GPS antenna on, restart | The app or the status shows the right place within a few minutes | Restart and wait again with a clear view of the sky. Check the plug on GNSS |
+| Voltage | `modem volts`, three times | 3.4 to 4.4 V. Write it down | Lower: another cable or USB port |
+| Joined replies | `modem dns`, three times | `the replies arrive apart` for "read on request" | `JOINED` there but apart for "pushed": the receive code needs a change. **`JOINED` for both: stop.** The packets would need a new format. `NO VERDICT`: try again |
+
+If a "Must pass" row still fails with a second SIM and another antenna, send the board back.
+
+If you write a temporary build that sends modem commands by hand, never send `AT+CFUN=0`. One user's SIM stayed dead after it until the power was cut.
 
 ## 2. Do these first
 
@@ -79,8 +131,8 @@ After **every** USB flash, read the line `update: running from`. A USB flash wri
 |---|---|---|---|
 | Running slot | Section 1, step 4 | Not `None` | No updates possible |
 | Update confirm and rollback | Section 7 | Confirmed by a relay packet; rolls back without one | Remote updates are not safe |
-| Crash drops outputs | Temporary build that crashes with an output on: once by panic, once by illegal load, once by stack overflow | Output drops at once. `*** PANIC:` and addresses print. Back in about 1 s. Reset reason CoreSw, crash count 1, 2, 3, then REDUCED MODE. No output comes on between reset and the boot KILL (scope or meter; `/RESET` may rise) | Safety fault. Do not connect to the car |
-| CAN rail off | `can off`; measure 3V3_CAN and GPIO 11, 14, 17, 47. Then `can on` | All near 0 V when off (a short blip about every 5 s is the parked listen). Both buses receive when on | The boards are being powered through their data pins |
+| Crash drops outputs. **Must pass before the module gets power from the car** | Temporary build that crashes with an output on: once by panic, once by illegal load, once by stack overflow | Output drops at once. `*** PANIC:` and addresses print. Back in about 1 s. Reset reason CoreSw, crash count 1, 2, 3, then REDUCED MODE. No output comes on between reset and the boot KILL (scope or meter; `/RESET` may rise) | Safety fault. Do not connect to the car |
+| CAN rail off | `can off`; measure 3V3_CAN and the holes IO11, IO12, IO14 and IO41. Then `can on` | All near 0 V when off (a short blip about every 5 s is the parked listen). Both buses receive when on | The boards are being powered through their data pins |
 | Overnight soak | Bench build with real `RSTART_*` values, with the relay, over a fitted SIM (adding `wifi-dev` instead is untried). `sense` at the start and in the morning | No restart, relay shows online, longest supervisory gap below 500 ms | Find the stall or reset |
 | Gear frame | Only possible at the first live start (section 6) | Frame `0x230` byte 0 reads `DD` in Park from the moment RUN goes on | Any other value ends every remote start |
 
@@ -88,22 +140,26 @@ After **every** USB flash, read the line `update: running from`. A USB flash wri
 
 **Do these before the module is installed. No car wire may be spliced to it, and the constant (battery) lead must not reach any car wire.** On an installed module, `out m on`, `out run on` and `out start on` can crank the engine.
 
-- Relay, fob, sense and CAN checks need 12 V power as well as USB.
+- Relay, fob and sense checks need 12 V power as well as USB. The CAN boards get their power from USB too.
 - Before the controller board is ever powered from 12 V, meter the regulator output: 4.75 to 5.25 V.
-- If the reset line does not fall on `hb stop` and on `kill`, do not go on to car power.
+- Do the [meter check](build.md#58-meter-check-before-power) first, after any soldering.
+- If the reset line does not fall on `hb stop` and on `kill`, do not go on to car power. The crash test in section 2 must have passed too.
+- When you need USB and 12 V together, plug in USB first, then OBD. After a test with USB out: unplug OBD, plug in USB, then plug in OBD.
 - A `start` on the bench is refused with `FuelUnknown` until the module has read a fuel level once. It only reaches START when the engine computer (or a CAN source standing in for it) answers 0 rpm and speed 0, and the START wire is fed and sensed. Without these, leave those rows until the module is installed and do them in section 4, after the rows "Starter fuse out" and "Fit F1 and F_BOX". Rows that need the engine to run on a remote start wait until the live starts of section 5 have passed. Never refit the starter fuse for a row in this section.
 
 ### Heartbeat, KILL, console
 
 | Do | Expect | If not |
 |---|---|---|
-| `sense`; meter on expander pin 18 | `expander: answers`, `reset line (pin 18): high`, about 3.1 V | Check expander supply, address pins, I2C wiring |
+| `sense`; meter on expander pin 18 | `expander: answers`, `reset line (pin 18): high`, about 3.1 V | Check expander supply, address pins, I2C wiring and the two [I2C resistors](build.md#52-logic-board-expander-and-heartbeat) |
 | `hb stop`, then `hb start`, five times | Pin 18 low and `expander: no answer, N ms after hb stop`, N under 3500 | Check the heartbeat capacitors and diodes. C1 becomes 1 uF |
+| `hb stop` once more with the cabin sensor on all the time: join its + to 3V3 with a jumper wire, and take that off afterwards | The same, N under 3500 | IO4 and IO5 are joined somewhere. Do not go on |
 | `hb stop` twice within 1 s | Second says `heartbeat: already stopped`; one decay time printed | |
-| `kill`, then `release` | `kill: held, the expander stopped answering after N ms`, N near 0; relays drop | `FAILED and released`: GPIO 48 to pin 18 is open |
+| `kill`, then `release` | `kill: held, the expander stopped answering after N ms`, N near 0; relays drop | `FAILED and released`: IO4 to pin 18 is open |
 | `hb stop`, wait for silence, `kill` | `held, but NOT CHECKED`. Then `release`, `hb start`, wait for `expander: answers`, `kill`: normal result | |
-| With one relay on, lift the GPIO 48 wire, `kill` (if you can) | `FAILED and released ... outputs switched off over I2C`; relay drops. `sense` while KILL is held shows the reset line as not measured | |
+| With one relay on, lift the IO4 wire, `kill` (if you can) | `FAILED and released ... outputs switched off over I2C`; relay drops. `sense` while KILL is held shows the reset line as not measured | |
 | `out m on`, `out run on`, `out acc on`, then paste `python3 scripts/bench.py --wait 0.5 out start on && python3 scripts/bench.py hb stop` | All four relays drop within 3.5 s | Do not go on |
+| `out m on`, then at once `python3 scripts/bench.py log`, Ctrl-C, and `log` again | The relay stays on until its 30 s are over. No boot text | Opening the port disturbs the board. Never open it while an output is on |
 | One normal start on the bench build (needs the preconditions above) | Self-test passes on the real expander. START drops about 500 ms after it goes on, no StartSenseFault | |
 | `python3 scripts/bench.py countdown` on the plain bench build | It refuses and sends no start | |
 
@@ -122,6 +178,14 @@ After **every** USB flash, read the line `update: running from`. A USB flash wri
 | App Unlock; during its first press paste `out off` and `out lock on` as two lines | Second says `refused: start or a fob output went off too recently; try again`; works about 0.5 s later | |
 | App Lock then Start within 1 s. Repeat with Unlock, Trunk, Lock, Start | Lock pressed in full, then Start Confirmed. Start waits for all presses, heartbeat keeps running, result reaches the app within the relay's 15 s | |
 | Cut power during a self-test, reboot | Saved command counter is that of this start | |
+
+### CAN boards on the bench
+
+| Do | Expect | If not |
+|---|---|---|
+| The send test of the engine board in [build.md](build.md#56-can-power-switch-and-can-boards): OBD plug out of the car, two 100 ohm resistors side by side from CANH to CANL, the board made to send all the time | **1.5 V or more** across the resistors | Replace the board. A self-test alone does not show this fault: a board can pass it and still send nothing |
+| Take the two resistors off. Ohms from OBD 6 to 14 | Well above 120 ohm | A resistor is still on, or the yellow cap |
+| `can on`, `sense` | `body bus: MCP2515 answers`, now or in the boot text. `can power: on` | `no answer`: check VCC, SO, SI, SCK and CS |
 
 ### Bus and fault injection (loads disconnected)
 
@@ -151,21 +215,22 @@ After **every** USB flash, read the line `update: running from`. A USB flash wri
 | 11.5 V for 30 min; raise above 13.2 V while alerts await acknowledgement | `battery: charging or recovered; not going to sleep` | |
 | Rest voltage, no CAN: send an update. Repeat above 13.2 V with no fresh speed 0 | First accepted and restarts; second refused OtaUnsafeState, pending restart waits until voltage drops | |
 | 12.3 V after a lockout, enable Bluetooth update | Radio advertises the full 5 min | |
-| Boot after a low-battery sleep | `pmu: ok`, modem comes up | |
+| Boot after a low-battery sleep | The modem comes up. This board has no power chip, so no `pmu:` line | |
 
 ### Modem and relay link (SIM fitted)
 
 | Do | Expect | If not |
 |---|---|---|
-| In turn: no antenna; wrong APN; bad relay name; wrong server key | Network attach (`AT+CGATT?`) fails; `AT+CNCFG` or `AT+CNACT` fails; `AT+CAOPEN` fails; `relay: no valid handshake reply` (relay logs the refusal) | |
+| In turn: no antenna; wrong APN; bad relay name; wrong server key | `network attach (AT+CGATT?) failed` and a `registration status`; that line or `data connection (AT+NETOPEN) failed`; `address of the relay (AT+CDNSGIP) failed`; `relay: no valid handshake reply` (relay logs the refusal) | |
 | Restart the relay; then GET status | Keepalive right after the handshake; `online: true` within seconds | |
 | During a (simulated) remote run make the relay unreachable, then reachable | Link returns during the run; a brake press during reconnect ends it; gap well below 500 ms. After a third failed attempt and the run's end: `modem: off, next attempt in N s` once | |
 | Restart a test relay, board parked with a session | `relay: no reply; starting a new session` within about 6.5 min; reconnects about 30 s later | |
-| Drop the data connection; note `AT+CARECV` and `AT+CNACT?` answers, also CARECV with no data | Session ends after about 2 s (ERROR) or 16 s (silent) | |
-| Cut modem power | DC3 at 0 V, ESP32 runs on, next attempt starts the modem (3 s off is assumed enough) | Lengthen the off time |
-| Reset only the ESP32 during a GNSS window | LTE attaches afterwards | |
-| Time `AT+CASEND` to `>`; send one with no payload | Modem leaves input mode about 5 s after the prompt; latency under 1 s (manual figure, not measured) | Change the assumption |
-| Relay sends two datagrams back to back; read `+CARECV` lengths | Record them. Whether two datagrams can arrive in one read is unknown | If they merge, the receive code needs work |
+| Drop the data connection; note what `AT+CIPRXGET=2` and `AT+NETOPEN?` answer (temporary build) | The session ends at once if the modem says `+CIPEVENT: NETWORK CLOSED` or `+IPCLOSE`, otherwise at the next thing it sends | |
+| Let the modem go off by itself: relay stopped, third failed attempt | `modem: off, next attempt in N s`. The ESP32 runs on. The modem's supply is under 0.1 V after 20 s, and the next attempt starts it | Lengthen the off time (`OFF_MS`), or switch off the ESP32's USB pins, which may feed the modem |
+| Press RESET during a GNSS window. On this board that also cuts the modem's supply | LTE attaches afterwards | |
+| Time `AT+CIPSEND` to `>` (temporary build); send one with no payload | Write down how long the modem waits for the payload. The manual does not say. Latency under 1 s | Change the assumption |
+| `modem dns`, and a relay that sends two datagrams back to back. Watch for `modem: datagrams arrived joined` | Apart. Neither manual says whether two datagrams can arrive in one read. That log line can be wrong in both directions, `modem dns` is the better proof | See "Joined replies" in the bare-board test |
+| A payload with all 256 byte values, both ways | It arrives unchanged | The modem changes some bytes. The driver needs work |
 | Send commands 30, 90 and 150 s after a keepalive (`last_seen_ms_ago`) | All arrive. The carrier idle timeout is unknown (the simulator assumes 65 s; the relay holds a command 90 s) | Shorten the keepalive (costs data and battery) |
 | Bench build with a short rekey interval (normal 24 h) | Session replaced within seconds, not during a command | |
 | No coverage, 10 min rest; measure current | Modem off when the log says so | |
@@ -175,9 +240,9 @@ After **every** USB flash, read the line `update: running from`. A USB flash wri
 | After a real 4 h low-battery sleep | A second, corrected time anchor for that boot in `log_anchors.jsonl` | |
 | Relay answers keepalives but cannot store; park after a drive | GNSS window about 90 s after the first alert send; trip has an end place | |
 | Ask for a challenge during the parked GPS fix | Answer within seconds of the fix ending, not 15 s later | |
-| Make the parked GNSS window fail (cut modem power) | GnssFault; location "may be out of date"; trip with no end fix; odometer and fuel survive a restart | |
+| Make the parked GNSS window end in an error (temporary build: on this board you cannot cut the modem's supply alone) | GnssFault; location "may be out of date"; trip with no end fix; odometer and fuel survive a restart | |
 | Start remotely, run over 2 min, reset the module | Within about 4 min of reconnect the run shows as aborted with last duration and fuel | |
-| No coverage: key off just as a connect attempt starts, where GNSS works | Trip arrives later with an end place | |
+| No coverage: key off just as a connect attempt starts, where GNSS works | Trip arrives later with an end place. A connect attempt ends after 150 s at most, and the trip waits 300 s for its place | |
 
 ### Bluetooth update window
 
@@ -191,6 +256,25 @@ After **every** USB flash, read the line `update: running from`. A USB flash wri
 | Flood with writes and handshakes for 1 min | No `memory allocation failed` panic; heap recovers | |
 
 Known limit: someone in radio range can crash the module while the window is open (a fault in the BLE library). Outputs drop and it restarts.
+
+### In the car, with only the OBD plug
+
+Do this before the case is closed and before any lead is joined to the car. **The relay leads, the sense leads and the bypass box touch nothing in the car.** The 3 A fuse is in F2. F1 and F_BOX are out. Tape the loose lead ends apart.
+
+First pass on USB: `hb stop` five times, `kill`, and the crash test of section 2. The interlock check above comes after row 4, because it needs working relays.
+
+Plug USB in first, then OBD. In a row with "USB out", unplug USB while OBD stays in. After it: unplug OBD, plug in USB, then plug in OBD.
+
+| Row | Do | Expect | If not |
+|---|---|---|---|
+| 1 | USB out. DC volts from the 5V hole to GND, modem off, then on | At least 4.6 V with the modem off, at least 4.5 V with it on | Check F2 and its holder first. Then make the 5 V and ground wires shorter or thicker. Leave SR560 number 2 in |
+| 2 | USB out, SIM and antennas in. Leave it for 15 minutes | The relay shows `online: true` all the time | The supply sags while the modem sends. See row 1 |
+| 3 | USB still out. Start the engine on the key | Still online. Later, on USB, the alert epoch N has gone up by 1 only for each restart that you caused | The board restarts when the starter turns. Find the weak supply before you go on |
+| 4 | `out m on`, then the same for run, acc and start. Then all four on and `hb stop`, as in the heartbeat table | Each relay clicks. All four drop within 3.5 s | **Do not go on** |
+| 5 | `out lock on`, `off`, then `out unlock on`, `off`. Volts at the fob | The doors answer. 2.6 to 3.1 V | Over 3.1 V: unplug at once |
+| 6 | `sense` with 12 V on the START lead, then on the brake lead, as above | START high, brake pressed, battery within 0.3 V of the meter | Fix the divider or the lead |
+| 7 | Engine idling on the key, P, parking brake on. `can on`, `sense` | An `rpm:` near the gauge, frames on both buses, no new warning light | No `rpm:` but engine frames: the board does not send. Repeat its send test. No body frames: check pad 4, crystal and bit rate |
+| 8 | Key out, lock the car, leave it for 20 minutes with the module plugged in. Then `sense` twice, one minute apart | `can power: off`, and the frame counts do not rise | The module or the car keeps the bus awake. It would drain the battery. Unplug it and find out why |
 
 ## 4. Dry KILL and heartbeat-stop runs (starter fuse out)
 
@@ -217,8 +301,8 @@ Known limit: someone in radio range can crash the module while the window is ope
 
 | Run | Build and do | Pass | If not |
 |---|---|---|---|
-| 1: KILL alone | `test-kill-1s,test-single-path`. KILL comes 1.0 s after START-on | `test: PASS, START wire dead N ms after the stop`, **N <= 1000**. START wire <= 1 V, M output 0 V | Do not crank |
-| 2: heartbeat alone | `test-hb-starve,test-single-path`. GPIO 48 stays an input | Same line, **N <= 3500**; about 600 to 3100 ms, never 0. No `test: KILL sent` | Do not crank |
+| 1: KILL alone | `test-kill-1s,test-single-path`, built with `cargo +esp waveshare --features ...`. KILL comes 1.0 s after START-on | `test: PASS, START wire dead N ms after the stop`, **N <= 1000**. START wire <= 1 V, M output 0 V | Do not crank |
+| 2: heartbeat alone | `test-hb-starve,test-single-path`. GPIO 4 stays an input | Same line, **N <= 3500**; about 600 to 3100 ms, never 0. No `test: KILL sent` | Do not crank |
 | Either run | A stop that has not acted 5 s after START-on brings in the other path | **Any fallback is a FAIL** | Do not crank |
 | Either run | `NO VERDICT` | Not a pass | Read the reason and repeat |
 | 3: both stops | `test-kill-1s,test-hb-starve,test-crank-cap-3s`, the exact build of the first crank. One `start` | All lines below, in order | Do not crank |
@@ -246,7 +330,7 @@ Starter fuse still out. Make or open any wire with the module unpowered. Several
 | Run 2, brake about 0.3 s after START-on | `NO VERDICT`; `sense` then shows `heartbeat: running`, `kill: released` | |
 | Run 2 with I2C held low, brake right after START-on | Every output off once the test ends | |
 | `test-kill-1s` with the START sense wire open | `test: NO VERDICT, the session ended before the stop`, with StartSenseFault and an `alert:` line. This latches a fault: reconnect, then `clear` | |
-| `test-kill-1s,test-single-path,test-crank-cap-3s`, GPIO 48 wire lifted after the self-test. Exception to the rule above: the module stays powered. Put the wire on a pull-off jumper beforehand, pull it by its insulation as soon as the `self-test:` line prints, and unpower the module before refitting | At about 3 s: FAIL printed, all relays drop. Then refit the wire and run `kill`, `release`: `held, the expander stopped answering` | |
+| `test-kill-1s,test-single-path,test-crank-cap-3s`, IO4 wire lifted after the self-test. Exception to the rule above: the module stays powered. Put the wire on a pull-off jumper beforehand, pull it by its insulation as soon as the `self-test:` line prints, and unpower the module before refitting | At about 3 s: FAIL printed, all relays drop. Then refit the wire and run `kill`, `release`: `held, the expander stopped answering` | |
 | `countdown`, with Ctrl-C during the lead, during the count, after `start 1`, and during a self-test | Each time `stop:` prints (`stop: Confirmed`), no further `start` | Do not use the countdown |
 | `countdown` | The computer says "crank" at least about 0.5 s before the START relay clicks | |
 
@@ -327,7 +411,7 @@ Then the live starts:
 | Bypass wake | First real start | The bypass trigger does not wake the engine bus | Every start ends StartAbandonedCarAwake just before RUN |
 | Key-off | Drive, key off, watch the log. Also brake during a remote run with no key | DrivingKey to Parked in about 6 s (if frame `0x201` keeps coming: once battery is under 13.2 V for 5 s plus confirm). Brake: Parked and UnauthorizedBrakeAbort | |
 | Parked listen | Park, module fitted. Note whether CAN goes off and the buses go quiet. Lock or unlock while asleep | Powering the boards (400 ms every 5 s) does not wake the bus; the change is seen | Set `can_parked_sample_interval_ms` to 0. This also stops the one-off listen a command asks for, so Trunk may be refused while CAN is off |
-| Sleep current | Meter (or mV over 1 Ω) in series with F2, the fuse left fitted, on a range that takes the peak current. 30 min including a modem wake | Added average <= 0.05 x battery Ah / 0.72 mA (45 Ah: about 3.1 mA). **The current estimate is 15 to 30 mA, so expect a fail** | Do not leave it plugged in for long parks until fixed |
+| Sleep current | Meter (or mV over 1 Ω) in series with F2, the fuse left fitted, on a range that takes the peak current. 30 min including a modem wake | Added average <= 0.05 x battery Ah / 0.72 mA (45 Ah: about 3.1 mA). **The estimate for this board is 20 to 40 mA, so expect a fail.** Measure again with the GPS antenna unplugged: the difference is what the antenna takes | **Unplug the OBD cable for long parks** until this is fixed |
 | Buses | `sense` with the car awake | `body bus frames: N (set for a 8000000 Hz crystal, 125000 bit/s)`, N rising; lock and door state update; RPM and speed resume within one tick after a flash erase | Check crystal, bit rate, wiring |
 | Engine speed, listen only | Bench build with `RSTART_HS_CAN_LISTEN_ONLY=1`; the boot text says `engine bus: listen only`. Idle in P on the key, `can on`, `sense` | `rpm: N` near the gauge, `speed: no reply`. Key in RUN with the engine off: `rpm: 0` | Frame `0x201` differs on your car: set `hs_id_rpm` to `None` |
 | CAN harm | Idle 10 min with the module connected; compare fault codes before and after | No new U code, no new warning lamp, no bus-off | Stop; unplug |
@@ -339,15 +423,18 @@ Then the live starts:
 | Lock press heard | MCP2515 not fitted, car asleep. Lock from the app and wait 1 min. Then, 2 min later, unlock with your own fob. Repeat with the door switch, and with a door | "Locked from the app at" and the time stays; after your own fob "Lock state unknown" within seconds | Unknown already after the press: the car takes longer than 20 s, change `own_wake_window_ms` |
 | No coverage drive | Antenna off or SIM out; drive (or simulate) across a reconnect attempt | Right start time, duration, distance quality, fuel from MAF (mass air flow); one Parked alert; safety timing and stack fine | |
 | No GPS | Drive, park without GPS, restart module | Old place marked possibly out of date; new fix tried about 15 s after parking | |
-| GPS antenna power | Meter on DC volts across the GPS socket's centre and shield, no antenna fitted. Restart the board and wait for the first search | About 3.3 V during the search, 0 V before and after | The antenna would drain the battery, or hear nothing |
-| Signal | At the mounting spot and usual parking spots: LTE attach time, GNSS fix time (timeout 30 s) | Both work | Move the antenna |
+| GPS antenna power | Meter on DC volts across the GPS socket's centre and shield, no antenna fitted. Do it before the board goes into the case | About 3.3 V all the time. By the maker's drawing the firmware cannot switch it off | 0 V: an active antenna hears nothing |
+| Signal | At the mounting spot and usual parking spots: LTE attach time, GNSS fix time (a search lasts at least 60 s with a relay session and 90 s without). With the case closed | Both work | Move the antenna |
 | History | After a later storage erase on the bench, make one trip | Shows beside older trips | |
 
 ## 7. Update over the air
 
 - Image at most 1.5 MiB (one slot). Battery at least 12.2 V. Confirm window 120 s. An update waits while a charger is connected.
 - `FIRMWARE_VERSION` is typed by hand and nothing compares it with the signed manifest: check it yourself.
-- `rstart-ble-ota` (the Bluetooth update tool, `crates/rstart-ble-ota`) sends only the car build unless you add `--allow-any-build`.
+- **Each board takes only its own updates.** The image names its board, `rstart-ble-ota` signs it for that board, and a module refuses the other board's update before it touches its storage. An image that names no board is signed for the LilyGO.
+- **Build `rstart-ble-ota` again before the first update of a Waveshare board** (`cargo build --release -p rstart-ble-ota`). An older copy signs only for the LilyGO.
+- Never give an image for one board a version number that the other board has used. The relay keeps images by number, for all cars. No code checks this rule.
+- `rstart-ble-ota` (the Bluetooth update tool, `crates/rstart-ble-ota`) sends only the car build unless you add `--allow-any-build`. It prints which board an image is for: read that line.
 - The bootloader has no rollback: an image that dies very early in boot is never rolled back, so keep USB access.
 
 | Do | Expect | If not |
@@ -355,6 +442,8 @@ Then the live starts:
 | First update; read the boot line | `Some(Ota1)` | `None`: updates are refused |
 | Bench: damage the new slot over USB before the restart. It must be the slot that is **not** running (running `Ota0`: erase one 4 KB block with `espflash erase-region 0x1C0000 0x1000`) | Old version runs, one "rolled back" alert, a second update works | |
 | Normal update over the relay | `update: OtaCompleted` only after a relay packet has arrived; an unconfirmed image sends keepalives every 20 s | |
+| Offer an update that was built and signed for the LilyGO (parked, on the bench) | Refused as `InvalidSignature`. The running image stays | Stop. Do not update remotely |
+| Watch the log when a staged update restarts the module | The modem stops first, 30 s at most, while the safety tick goes on. Then `restart: update staged`. If the key is turned meanwhile: `restart: called off, the car is in use`, and the update waits | The modem lost its supply without a clean stop, which may damage it. Find out why |
 | New image with relay unreachable or replies blocked | At 120 s OtaRolledBack and back to the old image | Do not update remotely |
 | Relay unreachable, reset 3 times within 120 s each | 4th boot prints OtaRolledBack, old version | |
 | Stage with an unacknowledged alert (restart waits up to 60 s), send OtaAbort | No restart; old version after a manual reset | |
@@ -382,15 +471,17 @@ Core names are in `crates/rstart-core/src/config.rs`; "firmware config" is `crat
 | Thermistor beta 3950 K | `ntc_b` | Compare with a thermometer at two temperatures |
 | No battery calibration | `VBAT_CALIBRATION`, firmware config | Meter and log at about 11.5, 12.6, 14.4 V; set `VBAT_CAL_*` if off by over 0.3 V |
 | Low voltage for 30 s before start refusal | `vbat_low_confirm_ms` | A chosen limit; check in cold cranking |
-| Parked current: estimate 15 to 30 mA | Not a setting | Measure it (section 6) |
+| Parked current: estimate 20 to 40 mA | Not a setting | Measure it (section 6) |
 | Signature check time: unknown | Not a setting | `sense` gap after a signed Extend |
-| Modem data-entry timeout, DC3 off time, carrier idle time: assumed | `ModemTimingConfig` in `crates/firmware-esp32s3/src/sim7080g.rs`; idle time in `crates/rstart-sim/src/net_sim.rs` | Modem table, section 3 |
+| Modem waits: 20 s off before a start, 5 s from `AT+CPOF` to the supply cut, 150 s for a connection attempt, searches of 60 and 90 s: from manuals and other users | The constants at the top of `crates/firmware-esp32s3/src/sim7670g.rs`; shared waits in `ModemTimingConfig` in `crates/firmware-esp32s3/src/at.rs` | Modem table, section 3 |
+| Carrier idle time: assumed 65 s | `crates/rstart-sim/src/net_sim.rs` | Modem table, section 3 |
+| Console at 921600 baud, so that printing does not hold up the 5 ms safety tick | `CONSOLE_BAUD` in `crates/firmware-esp32s3/src/boards/waveshare.rs` | Longest supervisory gap in `sense` |
 
 These values come from a 2009 Focus SE sedan and one CAN board. Check them on yours: MCP2515 crystal 8 MHz and body bus 125 kbit/s (firmware config), Park byte `DD`, lock bit `0x385` byte 1 bit 0x20, wake wait 10 s, quiet window 60 s (core config).
 
 ## 9. Before the module stays in the car
 
-- Flash the car build and check the slot line as in section 1. The boot line (`python3 scripts/bench.py log`) must read `rstart firmware v1 boot, RSTART-BUILD:car`, `sense` must get no answer, and there must be no `TEST BUILD` line. **No test build stays in the car.** For a Wi-Fi build the line reads `RSTART-BUILD:wifi-dev`, and the checks below come first.
+- Flash the car build and check the slot line as in section 1. The boot line (`python3 scripts/bench.py log`) must read `rstart firmware v1 boot, RSTART-BUILD:car, RSTART-BOARD:waveshare`, `sense` must get no answer, and there must be no `TEST BUILD` line. **No test build stays in the car.** For a Wi-Fi build it reads `RSTART-BUILD:wifi-dev` in the middle, and the checks below come first.
 - A latched fault survives flashing. To clear it: flash the bench build, `clear`, fix the cause, flash the car build again.
 - All fuses back, all test jumpers out, spare F1 fuses in the car. Never fit a larger F1.
 - Do not burn production eFuses until everything has worked for a long time. It cannot be undone. See [PROVISIONING.md](../crates/firmware-esp32s3/PROVISIONING.md).
@@ -406,7 +497,7 @@ In the parked car, before you build:
 | Network | Join it with a laptop where the module will sit | One password, no sign-in page or user name, 2.4 GHz, better than -70 dBm | Below -80 dBm it is unreliable. It cannot use a sign-in page |
 | Relay | From that laptop send UDP to your relay on port 4141, then on 443 | It arrives and the answer comes back | If only 443 works, forward it to 4141 at the relay and build with `RSTART_RELAY_PORT=443`. If neither works, this build is no use there |
 
-On the bench, with `--features bench,wifi-dev`, 12.5 V and your relay. If no `wifi:` line comes at boot, see "Bench supply" in the [firmware README](../crates/firmware-esp32s3/README.md#wi-fi-development-build):
+On the bench, with `cargo +esp waveshare --features bench,wifi-dev`, 12.5 V and your relay. The cabin sensor works in this build too. If no `wifi:` line comes at boot, see "Bench supply" in the [firmware README](../crates/firmware-esp32s3/README.md#wi-fi-development-build):
 
 | Check | Do | Expect | If not |
 |---|---|---|---|
