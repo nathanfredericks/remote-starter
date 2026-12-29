@@ -78,7 +78,7 @@ It joins one network and uses the same relay, app and commands as the car build.
 
 - **When it searches:** after parking, after a remote run and at boot, for up to 3 minutes. Without success the radio is off for 2, 10 and then 30 minutes between searches. While driving it is off.
 - **When it stops:** 7 days after the last drive, or when the rested battery reads below 12.25 V, until the next drive on the key. The app then shows the car offline. The low-battery alert comes at 12.15 V, so with `RSTART_CELLULAR=off` it does not arrive after a slow drain. The 7 days begin again after a reset. After the deep sleep for an empty battery it stays off, and in the reduced mode after three crashes too.
-- **Remote run:** if the network is lost, the engine runs on until its time is over. The module searches all the while, so that a stop can arrive. The brake works as always.
+- **Remote run:** if the network is lost, the engine runs on until its time is over. The module searches all the while, so that a stop can arrive. If the radio was off when the run began, it stays off until the run ends, and a stop can arrive only over cellular. The brake works as always.
 - **Without a working modem:** set `RSTART_CELLULAR=off`. Otherwise every try to connect waits for the modem first, for up to about 90 s, and a stop cannot arrive meanwhile.
 - **Bench supply:** without a believable battery voltage, Wi-Fi goes off after 30 minutes, and stays off after a reset too. Give the board 12.5 V. If it has gone off, wait 30 minutes at 12.5 V, then reset the board.
 - **Updates:** `rstart-ble-ota` sends only the car build. Flash this one over USB.
