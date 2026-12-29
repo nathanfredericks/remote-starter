@@ -1,5 +1,7 @@
 """Checks of the finished parts that concept.py does not make itself.
 
+RSTART_CASE_BOARD chooses the controller board, see layout.py.
+
     python checks.py build NAME    build one part again and list what it hits
     python checks.py plastic | closing | swing | drop | bolts     concept.py's own checks, one at a time
     python checks.py snap          how hard you must push the weakest free-standing pieces to snap them
@@ -39,7 +41,8 @@ def inside_width(shape):
 
 
 def snap(name):
-    """[(kg, height, thickness, x, y, z)] of pieces that stand alone, weakest first. Bent at their foot, between two layers."""
+    """[(kg, height, thickness, x, y, z)] of pieces that stand alone, weakest first. Bent at their foot, between two layers.
+    It takes every part as printed flat, so it says nothing about the left Waveshare clamp, which prints on its side."""
     mesh = meshed(K.load(name))
     heights = np.arange(mesh.bounds[0][2] + .3, mesh.bounds[1][2], .5)
     layers = [polygons(section(mesh, 2, z)) for z in heights]
@@ -118,7 +121,7 @@ if __name__ == "__main__":
         tangle()
     else:
         import plates
-        every = list(K.BUILD) if what == "snap" else [n for p in plates.PLATES.values() for n in p]
+        every = list(K.BUILD) if what == "snap" else [n for p in plates.PLATES.values() for n in p if plates.ours(n)]
         with ProcessPoolExecutor(3) as pool:
             for name, rows in pool.map({"snap": snap, "hang": hang}[what], [n for n in every if not names or n in names]):
                 if what == "snap":

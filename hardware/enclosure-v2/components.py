@@ -17,6 +17,7 @@ Labels tell what a solid is:
 Local directions:
   power, logic, driver  column A at the Y=70 edge, row 18 at the X=0 edge
   tsim   GPS end at Y=0, USB on the X=0 edge
+  waveshare  modem end at Y=0, USB on the far X edge, SIM on the X=0 edge. It lies with its parts down in the case
   sn     pin pads at the Y=0 edge, 3V3 at X=0
   can    3V3, GND, RX, TX at the X=0 edge, 3V3 at the high Y side. CANH and CANL at the other end
   mcp    header pads at the X=0 edge, VCC at Y=0, screw terminal at the other end
@@ -47,6 +48,9 @@ UNCONFIRMED = {
                    "where things sit along the board from the 3V3 end, and their tops. Seller's picture"),
     "usb shell": ((1.35, 9.0, 3.2), "USB-C shell: how far it sticks out (owner), width, height"),
     "usb centre z": (2.96, "board underside to the middle of the USB-C port (owner: 4.56 to its top)"),
+    "waveshare knob": (2.0, "how far the slide switch stands out past the USB edge (0.9 to 2.0)"),
+    "waveshare wires": ((1.5, 3.0), "solder ends on the parts side, and wires lying on the underside"),
+    "waveshare holder": (3.0, "what stands on the underside after the battery holder is off"),
     "tsim edge parts": ({"power switch": (2.44, 48.0, 52.5), "micro-USB": (1.0, 16.5, 24.7)},
                         "how far each sticks out past the USB edge (switch: owner, micro-USB: PHOTO), and its height"),
     "fob bare edge": ((1.5, (10.5, 9.0)), "bare band round the wired fob, and the size of the "
@@ -64,7 +68,7 @@ def _u(name):
     return UNCONFIRMED[name][0]
 
 
-PCB = {"tsim": 1.17, "logic": 1.36, "driver": 1.36, "power": 1.36, "fob": 0.90,
+PCB = {"tsim": 1.17, "waveshare": 1.6, "logic": 1.36, "driver": 1.36, "power": 1.36, "fob": 0.90,
        **_u("board thickness")}
 HEAD = max(d for d, _ in layout.HEAD.values())
 # Perfboard: hole centres from column A and row 18. Pads: 24 columns A to X and 18
@@ -79,9 +83,33 @@ NOTCH = (19.0, 6.0)                                # centred (PHOTO)
 # header end. Underneath: 3 and 4 from the ends, open in the middle.
 TSIM_TOP = {"gps": (3.3, 3.3), "header": (4.8, 4.4)}
 TSIM_UNDER = {"gps": (12.0, 3.0), "header": (6.9, 4.0)}
-USB_XYZ = (-_u("usb shell")[0], 59.2, _u("usb centre z"))   # middle of the port mouth
-BOOT_XY, LTE_XY, GPS_XY = (3.25, 33.2), (1.5, 14.0), (24.7, 1.5)
+# On both controllers: the middle of the USB port's mouth, the BOOT button and the two antenna sockets
+PORTS = {"tsim": {"usb": (-_u("usb shell")[0], 59.2, _u("usb centre z")), "boot": (3.25, 33.2), "lte": (1.5, 14.0), "gps": (24.7, 1.5)},
+         "waveshare": {"usb": (31.65, 39.62, 3.22), "boot": (27.33, 32.73), "lte": (11.15, 2.52), "gps": (22.63, 2.59)}}
 USB_PLUG = (10.16, 4.66, 14.6)                     # width, height, length
+# Waveshare board, from the maker's 3D model and the V2 drawing: x0, y0, x1, y1, height above the parts face or depth below the underside
+WAVE_TOP = {
+    "microSD socket": (8.9, 57.01, 20.4, 62.51, 3.5), "modem": (2.97, 6.31, 27.7, 30.81, 2.5), "camera connector": (7.47, 65.21, 22.97, 71.01, 2.3),
+    "diode D1": (21.95, 54.55, 24.55, 59.66, 2.15), "BOOT button": (25.08, 31.18, 29.58, 34.28, 2.05), "RESET button": (25.03, 45.18, 29.53, 48.28, 2.05),
+    "coil L1": (21.05, 49.02, 25.45, 53.02, 2.0), "flash chip": (20.8, 90.67, 25.99, 96.69, 2.0), "charger": (11.91, 47.62, 15.91, 52.72, 1.75),
+    "coil L5": (20.05, 37.71, 22.34, 40.58, 1.6), "transistors Q1, Q2": (6.64, 46.4, 9.64, 53.65, 1.3), "transistors Q6, Q8": (4.95, 75.05, 7.95, 81.26, 1.3),
+    "capacitor C113": (4.99, 100.27, 8.19, 101.89, 1.26), "transistors Q5, M2": (5.1, 81.7, 8.1, 89.0, 1.15), "transistors Q4, Q7": (15.4, 75.61, 20.26, 77.86, 1.1),
+    "diode D3": (22.89, 88.91, 25.59, 90.16, 1.1), "regulator H6": (3.74, 62.1, 8.34, 64.7, 1.7), "regulator H5": (23.22, 60.8, 25.83, 65.4, 1.7),
+    "WiFi socket": (4.95, 105.01, 8.05, 108.01, 1.25), "WiFi antenna": (12.2, 107.76, 18.2, 109.76, 1.0), "switch pins": (26.8, 48.8, 27.6, 54.6, .9),
+}
+WAVE_UNDER = {
+    "slide switch": (25.95, 47.18, 30.36, 56.28, 3.5), "speaker connector": (.1, 7.41, 5.3, 15.06, 3.4), "DIP switches": (19.45, 95.1, 26.15, 102.84, 2.4),
+    "coil L7": (4.79, 100.13, 9.19, 104.13, 2.0), "transistor Q9": (.99, 23.37, 3.99, 26.37, 1.3), "transistor Q3": (15.17, 7.4, 18.17, 10.4, 1.3),
+    "capacitors C62, C63": (.97, 28.28, 4.17, 32.49, 1.26), "chips U2, M1": (20.5, 7.37, 23.31, 13.78, 1.15), "microphone": (26.36, 30.1, 29.76, 32.7, 1.1),
+}
+WAVE_LOW = (1.0, .85)                              # everything else, on the parts face and underneath
+# Where the board is bare to its edge. On the USB side the modem's solder pads reach to 28.8
+WAVE_BARE_TOP = [(0, 0, 4.7, 6.2), (24.8, 0, 30.46, 4.2), (28.8, 6.3, 30.46, 31.1), (0, 105.4, 4.35, 110.02), (19, 105.5, 30.46, 110.02)]
+WAVE_BARE_UNDER = [(0, 0, 30.46, 7.3), (0, 105.5, 30.46, 110.02)]
+# thickness of each antenna lead and its way through the front half (layout.py's frame)
+ANTENNA_LEADS = {"gps": (1.8, [(135.2, 14.33, 27.6), (135.2, 14.33, 29.5), (144.2, 17, 30), (150, 8, 30.5), (150, -8, 31.5)]),
+                 "lte": (1.13, [(135.2, 25.81, 27.6), (135.2, 25.81, 29.5), (144.2, 20, 30), (152.6, 8, 30.5), (152.6, -8, 29.4)])}
+WAVE_ROWS, WAVE_PIN_1, WAVE_PINS = (1.26, 29.2), 104.49, 19         # header rows, and pin 1 at the WiFi end
 # Others
 SN_PADS = 3.0                                      # solder only this near the pin edge, PHOTO
 BUCK = (40, 20, 5.36, 1.0)                         # lying flat. In the case it stands on a long edge
@@ -109,7 +137,7 @@ COIL_JOINT, SPARE_JOINT = (0.5, 1.4, 18.0), (0.5, 0.5, 14.0)    # added to width
 
 F2_CORNER = MOUNTING['power'][1][2]                            # column A, row 18, no head fits
 
-_BOARD = {"tsim": "#244655", "logic": "#346858", "driver": "#305D55", "power": "#42644B",
+_BOARD = {"tsim": "#244655", "waveshare": "#2B4A6B", "logic": "#346858", "driver": "#305D55", "power": "#42644B",
           "sn": "#386C77", "can": "#2B6C9A", "mcp": "#355572", "buck": "#544E68", "fob": "#456653"}
 _PARTS, _SOLDER, _WIRE, _STEEL = "#53646E", "#9DA8AD", "#B98456", "#C1C9CA"
 _COPPER, _SHRINK, _DARK, _FOAM = "#C8804C", "#C8463C", "#303D46", "#677479"
@@ -187,6 +215,33 @@ def _can():
     return out
 
 
+def _waveshare():
+    """The Waveshare board without camera and battery holder, one box for each part. Wires go in from the underside."""
+    w, d = SIZE["waveshare"][:2]
+    pcb, (tails, wires) = PCB["waveshare"], _u("waveshare wires")
+    (x, y, z), sockets = PORTS["waveshare"]["usb"], [PORTS["waveshare"][n] for n in ("lte", "gps")]
+    _, sw, sh = _u("usb shell")
+    solids = [("USB-C shell", _box(24.05, y-sw/2, z-sh/2, x-24.05, sw, sh), _STEEL),
+              ("SIM card allowance", _box(-.3, 32.96, pcb, 15.34, 13.09, 1.37), _STEEL),
+              ("switch knob allowance", _box(30.36, 49.2, -2.46, w-30.36+_u("waveshare knob"), 5, 1.5), _DARK)]
+    for a, b in sockets:                           # plug on its socket, the lead off the end of the board and up past it
+        solids.append(("antenna plug allowance", _box(a-1.55, b-1.55, pcb, 3.1, 3.1, 3), _STEEL))
+        solids.append(("antenna lead allowance", _box(a-.6, -1.8, 3.2, 1.2, b-1.55+1.8, 1.2).fuse(_box(a-.6, -1.8, -3.5, 1.2, 1.2, 6.7)), _DARK))
+    solids += [(n, _box(x0, y0, pcb, x1-x0, y1-y0, high), _PARTS) for n, (x0, y0, x1, y1, high) in WAVE_TOP.items()]
+    solids += [(n, _box(x0, y0, -deep, x1-x0, y1-y0, deep), _PARTS) for n, (x0, y0, x1, y1, deep) in WAVE_UNDER.items()]
+    ends = WAVE_PIN_1-2.54*(WAVE_PINS-1)-.85, WAVE_PIN_1+.85
+    solids += [("solder ends allowance", _box(a-.85, ends[0], pcb, 1.7, ends[1]-ends[0], tails), _SOLDER) for a in WAVE_ROWS]
+    solids += [("wires allowance", _box(0, ends[0], -wires, w, ends[1]-ends[0], wires), _WIRE),
+               ("battery holder rest", _box(4.9, 16.49, -_u("waveshare holder"), 20.65, 77.05, _u("waveshare holder")), _DARK)]
+    top, under = WAVE_LOW
+    solids += [("component envelope", _box(0, 0, pcb, w, d, top).cut(*(_slab(*b) for b in WAVE_BARE_TOP)), _PARTS),
+               ("underside envelope", _box(0, 0, -under, w, d, under).cut(*(_slab(*b) for b in WAVE_BARE_UNDER)), _SOLDER)]
+    out = [("waveshare PCB", _box(0, 0, 0, w, d, pcb).cut(*_discs(*MOUNTING["waveshare"])), _BOARD["waveshare"])]
+    for label, shape, colour in solids:            # no two solids share room
+        out.append((f"waveshare {label}", shape.cut(*(s for _, s, _ in out)), colour))
+    return out
+
+
 def _corners(w, d, spots):
     out = []
     for end, (x, y) in spots.items():
@@ -222,8 +277,8 @@ def _bare(name):
 
 def parts(name):
     """[(label, shape, colour)] in local coordinates."""
-    if name in ("relay", "can"):
-        return _relay() if name == "relay" else _can()
+    if name in ("relay", "can", "waveshare"):
+        return {"relay": _relay, "can": _can, "waveshare": _waveshare}[name]()
     w, d, top, deep = BUCK if name == "buck" else SIZE[name]
     pcb, below = PCB[name], TSIM_SOLDER if name == "tsim" else deep
     chips = FOB_TOP if name == "fob" else top
@@ -257,14 +312,14 @@ def parts(name):
         under = under.cut(holder)
         extra.append(("tsim battery holder", holder, _DARK))
         out, sw, sh = _u("usb shell")
-        x, y, z = USB_XYZ
+        x, y, z = PORTS["tsim"]["usb"]
         extra.append(("tsim USB-C shell", _box(x, y-sw/2, z-sh/2, out, sw, sh), _STEEL))
         for part, (out, y0, y1) in _u("tsim edge parts").items():
             extra.append((f"tsim {part} allowance",
                           _box(-out, y0, pcb, out, y1-y0, top-pcb), _STEEL))
-        for label, (x, y), r, colour in (("BOOT", BOOT_XY, 1.5, "#B96E51"),
-                                         ("LTE", LTE_XY, 1.0, "#C8A36C"),
-                                         ("GPS", GPS_XY, 1.0, "#C8A36C")):
+        for label, (x, y), r, colour in (("BOOT", PORTS["tsim"]["boot"], 1.5, "#B96E51"),
+                                         ("LTE", PORTS["tsim"]["lte"], 1.0, "#C8A36C"),
+                                         ("GPS", PORTS["tsim"]["gps"], 1.0, "#C8A36C")):
             dot = _rod(2*r, (x, y, top-.2), (0, 0, 1), .2)
             upper = upper.cut(dot)
             extra.append((f"tsim {label} marker", dot, colour))
@@ -281,6 +336,8 @@ def _stood(shape):
 def _place(shape, name):
     if name == "buck":
         shape = _stood(shape)
+    if name in layout.FLIPPED:
+        shape = shape.rotate(cq.Vector(), cq.Vector(1, 0, 0), 180)
     turn, move = layout.PARTS[name][2], cq.Vector(*shift(name))
     return shape.rotate(cq.Vector(), cq.Vector(0, 0, 1), turn).translate(move)
 
@@ -291,11 +348,22 @@ def placed(name):
             for label, shape, colour in parts(layout.kind(name))]
 
 
+def antenna_leads():
+    """[(label, shape, colour)] of the Waveshare board's two antenna leads, in the front half: up past the board's modem end between the
+    clamp's arms, round the bolt heads and out through the GPS opening. The SMA joint of the GPS lead stays outside."""
+    out = []
+    for name, (dia, path) in ANTENNA_LEADS.items() if layout.BOARD == "waveshare" else ():
+        points = [cq.Vector(*p) for p in path]
+        pieces = [cq.Solid.makeSphere(dia/2, p, cq.Vector(0, 0, 1), -90, 90, 360) for p in points[1:-1]]
+        pieces += [_rod(dia, a.toTuple(), (b-a).toTuple(), (b-a).Length) for a, b in zip(points, points[1:])]
+        out.append((f"{name} lead", pieces[0].fuse(*pieces[1:]), _DARK))
+    return out
+
+
 def features():
     """Case coordinates. usb is the middle of the port mouth, buck_pads the middle
     of each pair of pads."""
-    return {"usb": to_case("tsim", *USB_XYZ), "boot": to_case("tsim", *BOOT_XY),
-            "lte": to_case("tsim", *LTE_XY), "gps": to_case("tsim", *GPS_XY),
+    return {**{k: to_case(layout.CONTROLLER, *p) for k, p in PORTS[layout.CONTROLLER].items()},
             "buck_pads": {k: to_case("buck", x, SIZE["buck"][1]-BUCK[3], y) for k, (x, y) in BUCK_PADS.items()}}
 
 
@@ -303,8 +371,8 @@ def usb_plug():
     """Plug body in case coordinates, against the port. No metal tip. The photo
     shows it stopping about 1.5 short of the port."""
     w, h, length = USB_PLUG
-    x, y, z = USB_XYZ
-    return _place(_box(x-length, y-w/2, z-h/2, length, w, h), "tsim")
+    x, y, z = PORTS[layout.CONTROLLER]["usb"]
+    return _place(_box(x if x > 0 else x-length, y-w/2, z-h/2, length, w, h), layout.CONTROLLER)
 
 
 def _hex(flats, z, height):

@@ -1,6 +1,10 @@
-"""Pictures for the building guide, in build/guide/: where the nuts slide in, what goes where in each half, the four beds.
+"""Pictures for the guides: where the nuts slide in, what goes where in each half, and for the LilyGO board the four print beds,
+for the Waveshare board its holes and how it goes in.
 
-Every picture is drawn from the finished parts (build/concept) and layout.py. Run concept.py and plates.py first.
+Every picture is drawn from the finished parts (concept.py's build folder) and layout.py. Run concept.py first, for the LilyGO board also plates.py.
+
+    python pictures.py                                  into build/guide/
+    RSTART_CASE_BOARD=waveshare python pictures.py      into build/guide-waveshare/, for assembly.py
 """
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
@@ -12,14 +16,15 @@ from PIL import Image, ImageDraw, ImageFont
 import components as C
 import concept as K
 import layout as L
+import reach
 from raster import raster
 
-OUT = Path(__file__).with_name("build") / "guide"
+OUT = Path(__file__).with_name("build") / {"lilygo": "guide", "waveshare": "guide-waveshare"}[L.BOARD]
 CELL, EDGE, HEAD = .125, 40, 110                # mm per pixel, margin and title height in pixels
 INK, SOFT, LINE = "#10202a", "#41505a", "#0c1e2a"
-PLASTIC, CLAMP, BRASS, STEEL = "#c3cbd3", "#e39aa0", "#e0a83a", "#3c4650"
-COLOUR = {"tsim": "#5b9bd5", "logic": "#5fb58a", "driver": "#4aa3a0", "can": "#8a86d6", "mcp": "#6f9fd8", "power": "#8fbf57", "fob": "#d79ad0", "buck": "#e2a765", "relay": "#8d99a6"}
-NAMES = {"tsim": "T-SIM", "logic": "Logic board", "driver": "Driver board", "can1": "Engine CAN", "can2": "Body CAN", "mcp": "MCP2515", "power": "Power board", "fob": "Spare fob", "buck": "Power converter", 
+PLASTIC, CLAMP, SUPPORT, BRASS, STEEL = "#c3cbd3", "#e39aa0", "#e6bd5c", "#e0a83a", "#3c4650"
+COLOUR = {"tsim": "#5b9bd5", "waveshare": "#5b9bd5", "logic": "#5fb58a", "driver": "#4aa3a0", "can": "#8a86d6", "mcp": "#6f9fd8", "power": "#8fbf57", "fob": "#d79ad0", "buck": "#e2a765", "relay": "#8d99a6"}
+NAMES = {"tsim": "T-SIM", "waveshare": "Waveshare board", "logic": "Logic board", "driver": "Driver board", "can1": "Engine CAN", "can2": "Body CAN", "mcp": "MCP2515", "power": "Power board", "fob": "Spare fob", "buck": "Power converter",
          **{f"relay{i + 1}": n for i, n in enumerate(L.RELAYS)}}
 BOLT = {8: "#8a5a00", 12: "#7a3fb0", 16: "#0b6fb8", 20: "#c1361c", 30: "#1c7a3e"}
 FACE = "/System/Library/Fonts/Helvetica.ttc"
@@ -31,6 +36,11 @@ def font(size, bold=False):
 
 def rgb(colour):
     return np.array([int(colour[i:i + 2], 16) for i in (1, 3, 5)], float)
+
+
+def holder(name):
+    """Colour of a loose part."""
+    return SUPPORT if "support" in name else CLAMP
 
 
 def meshed(shape):
@@ -90,7 +100,7 @@ def nuts(side):
     """One half cut open at its nut slots, with an arrow for every nut."""
     outside, inside, high = "#c1361c", "#0b6fb8", "#1c7a3e"
     level = L.LOW_NUT - .2
-    unused = {h[:2] for n in L.EMPTY for h in C.bolt_holes(n)}
+    unused = [L.low_nuts("front")[n] for n in L.EMPTY_SLOTS] if side == "front" else []
     here = [n for n in K.nuts() if n[0] == side and n[1:3] not in unused]
     low = [n for n in here if n[3] < 10]
     solids = [(meshed(cut(K.load(f"{side} half"), level)), PLASTIC)]
@@ -102,7 +112,9 @@ def nuts(side):
     img.paste(body, (EDGE + wide, HEAD + wide))
     d = ImageDraw.Draw(img)
     d.text((EDGE, 22), f"{'Front' if side == 'front' else 'Rear'} half: {len(here)} nuts", font=font(38, True), fill=INK)
-    d.text((EDGE, 68), "Cut open to show the slots. The flat face lies on the table." + (" The two slots at the lower left stay empty." if side == "front" else ""), font=font(27), fill=SOFT)
+    d.text((EDGE, 68), "Cut open to show the slots. The flat face lies on the table." + (" Two slots stay empty." if side == "front" else ""), font=font(27), fill=SOFT)
+    for x, y in unused:
+        tag(d, (EDGE + wide + x / CELL + (30 if y < 10 else -8), HEAD + wide + (L.HEIGHT - y) / CELL - 62), "Empty", 24)
     from_inside = set(L.FROM_INSIDE)
     names = {p: n for n, p in L.low_nuts(side).items()}
     for _, x, y, z, way in here:
@@ -135,20 +147,24 @@ def filled(job):
     bolts = [b for b in K.bolts() if b[0] == side and (done or b[5] not in ("CAN bar", "mcp", "fob clamp"))]
     solids = [(meshed(K.load(f"{side} half")), PLASTIC)]
     for n in parts:
-        solids += [(meshed(s), COLOUR[L.kind(n)]) for label, s, _ in C.placed(n) if "marker" not in label and "wire" not in label and "allowance" not in label or label.startswith("mcp screw")]
-    solids += [(meshed(K.load(n)), CLAMP) for n, b in K.BUILD.items() if b[2] == side and n != "antenna block" and (done or n not in late)]
+        solids += [(meshed(s), COLOUR[L.kind(n)]) for label, s, _ in C.placed(n) if "marker" not in label and "wire" not in label and "allowance" not in label and not (n == "waveshare" and label.endswith(("rest", "envelope"))) or label.startswith("mcp screw")]
+    solids += [(meshed(K.load(n)), holder(n)) for n, b in K.BUILD.items() if b[2] == side and n not in ("front half", "rear half", "antenna block") and (done or n not in late)]
+    solids += [(meshed(s), colour) for _, s, colour in C.antenna_leads() if side == "front"]
     solids += [(meshed(K.rod(x, y, seat, seat + 3, 5.4).val()), STEEL) for _, x, y, seat, _, _ in bolts]
     names = {n: ((e[0] + e[3]) / 2, (e[1] + e[4]) / 2) for n, e in ((n, L.envelope(n)) for n in parts)}
     img, d = page(view(solids), f"{'Front' if side == 'front' else 'Rear'} half, looking into it",
-                  "Held against the knee plate. Clamps are pink." if side == "front" else "With the CAN boards and the shelf on." if done else
+                  ("Held against the knee plate. Clamps are pink" + (", supports are yellow." if L.BOARD == "waveshare" else ".")) if side == "front" else "With the CAN boards and the shelf on." if done else
                   "Faces the engine. Clamps are pink. The fob clamp's two bolts come later, with the shelf.", 110)
     for n, (x, y) in names.items():
         if done and n == "fob" or done and n in ("relay3", "relay4"):
             continue                       # under the shelf and the CAN boards
         x, y = x + {"can1": 5, "can2": 5}.get(n, 0), y + {"fob": 3}.get(n, 0)      # clear of a bolt and the bar
         tag(d, spot(x, y), NAMES[n], 28)
-    if side == "front":
+    if side == "front" and L.BOARD == "lilygo":
         tag(d, spot(16.5, 14), "Empty", 26)
+    if side == "front" and L.BOARD == "waveshare":
+        for at, words in (((150, 3.5), "Antenna leads"), ((149, 34.6), "Right clamp"), ((21, 13.2), "Left clamp"), ((20, 24), "Left support")):
+            tag(d, spot(*at), words, 24)
     for _, x, y, _, long, _ in bolts:
         px, py = spot(x, y)
         d.ellipse((px - 20, py - 20, px + 20, py + 20), fill=BOLT[long], outline="white", width=3)
@@ -164,6 +180,108 @@ def filled(job):
         x += 90 + int(d.textlength(words, font=font(27)))
     img.save(OUT / f"{side}-half-{'filled' if done or side == 'front' else 'first'}.png")
     return side
+
+
+def goes_in():
+    """The front half's lower part from above and in front, with everything that holds the Waveshare board pulled apart upward."""
+    tilt, cell, deep = np.radians(48), .11, 46
+    layers = [(0, [("front half", PLASTIC)]), (34, [(n, SUPPORT) for n in K.BUILD if "support" in n]), (66, []), (92, [(n, CLAMP) for n in K.BUILD if n.startswith("waveshare clamp")])]
+    solids = []
+    for lift, names in layers:
+        for n, colour in names:
+            shape = K.load(n)
+            solids.append((shape.intersect(K.box(-1, -1, -1, L.WIDTH + 1, deep, 60).val()) if n == "front half" else shape, colour, lift))
+    solids += [(s, COLOUR["waveshare"] if "PCB" in n else c, 66) for n, s, c in C.placed("waveshare") if not any(w in n for w in ("allowance", "envelope", "rest"))]
+    held = [b for b in K.bolts() if b[5].startswith("controller")]
+    solids += [(K.rod(x, y, seat - long, seat, 3).union(K.rod(x, y, seat, seat + 3.1, 5.4)).val(), STEEL, 116) for _, x, y, seat, long, _ in held]
+    c, s = np.cos(tilt), np.sin(tilt)
+
+    def flat(x, y, z):
+        return x + 3, y * c + z * s + 2, z * c - y * s
+
+    meshes = []
+    for shape, _, lift in solids:
+        m = meshed(shape)
+        meshes.append(trimesh.Trimesh(np.c_[flat(*(m.vertices + (0, 0, lift)).T)], m.faces, process=False))
+    high, top = raster(meshes, L.WIDTH + 6, 138, cell)
+    solid = np.where(top < 0, -60, high)
+    slope = np.gradient(solid, cell)
+    light = np.clip((1 + .35 * slope[0] - .25 * slope[1]) / np.sqrt(1 + slope[0] ** 2 + slope[1] ** 2), 0, 1.2)[..., None]
+    out = np.full((*top.shape, 3), 255.0)
+    for n, (_, colour, _) in enumerate(solids):
+        on = top == n
+        out[on] = rgb(colour) * (.62 + .38 * light[on])
+    edge = np.zeros(top.shape, bool)
+    edge[1:] |= (abs(np.diff(solid, axis=0)) > .8) | (np.diff(top, axis=0) != 0)
+    edge[:, 1:] |= (abs(np.diff(solid, axis=1)) > .8) | (np.diff(top, axis=1) != 0)
+    out[edge] = rgb(LINE)
+    body = Image.fromarray(np.clip(out, 0, 255).astype("uint8")[::-1])
+    img = Image.new("RGB", (body.width + 2 * EDGE, body.height + HEAD + 20), "white")
+    img.paste(body, (EDGE, HEAD))
+    d = ImageDraw.Draw(img)
+    d.text((EDGE, 22), "How the Waveshare board goes in", font=font(38, True), fill=INK)
+    d.text((EDGE, 68), "Pulled apart. The USB hole faces you. Everything goes straight down, from 1 to 3.", font=font(27), fill=SOFT)
+
+    def at(x, y, z):
+        u, v, _ = flat(x, y, z)
+        return EDGE + u / cell, HEAD + body.height - v / cell
+
+    for _, x, y, seat, long, _ in held:
+        px, py = at(x, y, seat + 116 + 3)
+        d.ellipse((px - 74, py - 16, px - 30, py + 28), fill=BOLT[long], outline="white", width=3)
+        d.text((px - 52, py + 6), str(long), font=font(25, True), fill="white", anchor="mm")
+    for x, y in L.SUPPORT_BOLTS:
+        arrow(d, at(151, y, 34 + 17), (1, 0), "#c1361c")
+    d.text(at(151, 19.3, 34 + 17), "2 nuts", font=font(26, True), fill="#c1361c", anchor="lm")
+    for where, words in (((58, 24, 34 + 12), "1  Supports"), ((79, 21, 66 + 24), "2  Board, parts side down"), ((79, 21, 92 + 26), "3  Clamps and bolts"), ((66, 24, 4), "Front half")):
+        tag(d, at(*where), words, 30)
+    for where, words in (((22, 22, 34 + 17), "Left"), ((145, 20, 34 + 22), "Right"), ((24, 13, 92 + 28), "Left"), ((150, 33, 92 + 27), "Right"), ((40, 21, 66 + 24), "WiFi end"), ((123, 21, 66 + 24), "Modem end")):
+        tag(d, at(*where), words, 24, bold=False)
+    img.save(OUT / "board-goes-in.png")
+    return "board goes in"
+
+
+# what each hole of the Waveshare board gets. A new wire: True
+HOLES = {
+    "3V3": ("3.3 V, from logic A2", False), "GND": ("Ground, from logic A17", False), "IO4": ("KILL, from logic W13", False), "IO5": ("Cabin sensor, from logic V16", False),
+    "IO6": ("Heartbeat, from logic A7", False), "IO7": ("MCP2515, SO", True), "IO8": ("START sense, from logic D10", False), "IO9": ("Brake sense, from logic I15", False),
+    "IO10": ("Battery sense, from power D7", False), "IO11": ("Engine CAN board, TX", True), "IO12": ("MCP2515, SI", True), "IO13": ("Engine CAN board, RX", True),
+    "IO14": ("MCP2515, SCK", True), "5V": ("5 V, from power E12", False), "GNDb": ("Ground, from power W9", False),
+    "IO41": ("MCP2515, CS", True), "IO39": ("CAN switch, from logic X8", False), "IO42": ("SDA, from logic O15", False), "IO1": ("SCL, from logic O14", False),
+}
+
+
+def holes():
+    """The Waveshare board's two rows of holes, parts side facing the reader and WiFi end up, with what goes where."""
+    pitch, left, right, top = 50, 640, 1150, 330
+    moved, new, none = "#0b6fb8", "#b4530a", "#9aa4ac"
+    img = Image.new("RGB", (1790, top + 19 * pitch + 160), "white")
+    d = ImageDraw.Draw(img)
+    d.text((EDGE, 22), "The holes of the Waveshare board", font=font(38, True), fill=INK)
+    d.text((EDGE, 68), "Parts side facing you, WiFi end up. The names are printed beside the holes. Gray holes stay empty.", font=font(27), fill=SOFT)
+    x = EDGE
+    for colour, words in ((moved, "13 wires that move from the old board"), (new, "6 new wires")):
+        d.rectangle((x, 118, x + 28, 146), fill=colour)
+        d.text((x + 40, 132), words, font=font(27), fill=INK, anchor="lm")
+        x += 90 + int(d.textlength(words, font=font(27)))
+    d.rounded_rectangle((left - 40, 190, right + 40, img.height - 30), 40, fill="#dbe8f4", outline=LINE, width=3)
+    d.rectangle((left - 43, img.height - 70, right + 43, img.height), fill="white")
+    d.text(((left + right) / 2, 235), "WiFi antenna", font=font(26), fill=SOFT, anchor="mm")
+    d.text(((left + right) / 2, img.height - 145), "USB-C is further down,", font=font(26), fill=SOFT, anchor="mm")
+    d.text(((left + right) / 2, img.height - 108), "on the right edge", font=font(26), fill=SOFT, anchor="mm")
+    for row, x, side in ((reach.WAVE_LEFT, left, -1), (reach.WAVE_RIGHT, right, 1)):
+        for i, name in enumerate(row):
+            y = top + i * pitch
+            words, fresh = HOLES.get(name, ("", False))
+            colour = none if not words else new if fresh else moved
+            d.ellipse((x - 15, y - 15, x + 15, y + 15), fill="white", outline=colour, width=8 if words else 4)
+            label = name.rstrip("bcd") if name.startswith(("GND", "3V3")) else name
+            d.text((x - side * 28, y), label, font=font(27, bool(words)), fill=INK if words else SOFT, anchor="lm" if side < 0 else "rm")
+            if words:
+                d.line((x + side * 18, y, x + side * 62, y), fill=colour, width=5)
+                d.text((x + side * 72, y), words, font=font(28, True), fill=colour, anchor="rm" if side < 0 else "lm")
+    img.save(OUT / "waveshare-holes.png")
+    return "holes"
 
 
 def can_boards():
@@ -246,5 +364,9 @@ def beds(pictures):
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
     with ProcessPoolExecutor(2) as pool:
-        print(*pool.map(nuts, ("front", "rear")), *pool.map(filled, (("front", True), ("rear", False), ("rear", True))), pool.submit(can_boards).result())
-        beds(list(pool.map(bed, BEDS)))
+        jobs = [pool.submit(nuts, "front"), pool.submit(nuts, "rear"), *(pool.submit(filled, j) for j in (("front", True), ("rear", False), ("rear", True))), pool.submit(can_boards)]
+        if L.BOARD == "waveshare":
+            jobs += [pool.submit(goes_in), pool.submit(holes)]
+        else:
+            beds(list(pool.map(bed, BEDS)))
+        print(*(j.result() for j in jobs))

@@ -3,6 +3,8 @@
 Every part is drawn in the frame of its own half, the way it prints: outer face down, nothing overhanging.
 Not for printing yet. The detailed step adds pocket tapers, labels and the final check of every measurement.
 
+Each controller board (layout.BOARD) has its own build folder, so a check never reads the other board's parts.
+
     python concept.py [name ...]    builds the parts and checks them against the electronics
 """
 from concurrent.futures import ProcessPoolExecutor
@@ -21,7 +23,7 @@ X, Y, COVER, RING, HOLE, STEP = L.WIDTH, L.HEIGHT, L.COVER, L.RING, L.BOLT_HOLE,
 RIGHT, TOP = X - W, Y - W                  # inner faces of the walls
 STOP = SEAT + 1.0                          # stops beside a perfboard end below its top face
 CLAMP_AT = 26.6                            # top of the posts beside the relay clamp, below the relays so that the clamp presses on them
-OUT = Path(__file__).with_name("build") / "concept"
+OUT = Path(__file__).with_name("build") / {"lilygo": "concept", "waveshare": "concept-waveshare"}[L.BOARD]
 
 
 def box(x0, y0, z0, x1, y1, z1):
@@ -312,32 +314,100 @@ def tsim_clamp(i):
     return joined(solids + feet, [head, rod(x, y, 0, 40, HOLE)])
 
 
+def open_corner(x, y):
+    """A bolt hole open toward the corner column of the case, so that no thin plastic is left between the two."""
+    return [rod(x, y, 0, 40, HOLE), box(0, 0, 0, x, y + HOLE / 2, 40), box(0, 0, 0, x + HOLE / 2, y, 40)]
+
+
+def wave_support_left():
+    """Carries the Waveshare board's WiFi end. It stands on the empty CAN shelf and reaches back over the stop of the logic board. Prints as drawn."""
+    back = L.PARTS["waveshare"][3]
+    face = back - C.PCB["waveshare"]
+    solids = [box(12.7, 4.5, CAN, 28.2, 16.4, 17.5), box(24, 9, CAN, 28.2, 16.4, face), box(16, 16.3, CAN, 28.2, 34.2, 17.5),
+              box(16, 33.2, CAN, 28.2, 39.2, face), box(16, 33.2, CAN, 23.7, 39.2, back), box(23.7, 37.2, CAN, 28.2, 39.2, back)]
+    slope = cq.Workplane("YZ").polyline([(34.2, 0), (34.2, 13.4), (40.2, 19.4), (40.2, 0)]).close().extrude(40)
+    return joined(solids, [slope, box(24.5, 0, 0, 30, 9, 17.6), *open_corner(*L.WAVE_BOLTS[0])])
+
+
+def wave_clamp_left():
+    """Holds the low corner of the WiFi end, with a lip that takes the pull of a USB plug. Prints on its Y 15.5 side, so the seat of the bolt head is a wall and hangs over nothing."""
+    back, seat, top = L.PARTS["waveshare"][3], L.WAVE_BOLT[0], 28.5
+    solids = [box(12.7, 4.5, 17.75, 23.7, 15.5, top), box(23.6, 4.5, back, 28, 15.5, top), box(23.6, 4.5, 22.75, 28, 6.2, top)]
+    return joined(solids, [box(0, 0, seat, 19.2, 10.9, 40), *open_corner(*L.WAVE_BOLTS[0])])
+
+
+def beside_leads(z0, z1):
+    """Bevels in the two inner corners beside the antenna leads. They leave 3 of plastic round the nuts and bolts there."""
+    corners = [(136.4, 13), (140, 13), (140, 16.2), (139.4, 16.2), (136.4, 13.4)], [(136.4, 24.4), (140, 24.4), (140, 22.4), (139.4, 22.4), (136.4, 24)]
+    return [cq.Workplane().polyline(c).close().extrude(z1 - z0).translate((0, 0, z0)) for c in corners]
+
+
+def wave_support_right():
+    """Carries the Waveshare board's modem end and the edge beside the USB port. It stands on the floor. Prints as drawn.
+    Beside the modem the rail touches only the outer 1.4 of the board: next to it are the modem's solder pads."""
+    face, low = L.PARTS["waveshare"][3] - C.PCB["waveshare"], 19
+    solids = [box(139.4, 4.5, F, 150.1, 34.2, face), box(136.4, 4.5, F, 150.1, 13.4, face), box(136.4, 24, F, 150.1, 34.2, face),
+              box(130.1, 4.5, F, 137, 11.5, face), box(126.8, 4.5, F, 131, 11.5, low),
+              box(103.5, 4.5, F, 126.9, 11.5, low), box(103.5, 4.5, F, 126.9, 7.9, face),
+              box(128.1, 33.2, F, 139.5, 39.2, face), box(136.4, 30, F, 139.5, 34, face), *beside_leads(F, face)]
+    cuts = [c for x, y in L.SUPPORT_BOLTS for c in (rod(x, y, 0, 40, HOLE), nut_slot("support", x, y, L.SUPPORT_NUT, ((1, 0), 150.1 - x + 1)))]
+    return joined(solids, cuts)
+
+
+def wave_clamp_right():
+    """Holds both corners of the modem end and stops it on three sides. The antenna leads come up between its arms. Prints upside down."""
+    back, seat, top, low = L.PARTS["waveshare"][3], L.WAVE_BOLT[0], L.SUPPORT_BOLT[0], 22.75
+    solids = [box(154.4, 12.8, 19.5, 165.5, 39, top), box(157.2, 12.8, low, 165.5, 39, top), box(139.4, 4.5, low, 157.3, 39, top),
+              box(136.4, 4.5, low, 140, 13.4, top), box(136.4, 24, low, 140, 39, top), box(134.3, 4.5, low, 137, 12, top), box(134.3, 28, low, 137, 39, top),
+              box(128, 4.5, back, 134.4, 12, top), box(128, 28, back, 134.4, 39, top), box(128, 4.5, low, 134.4, 6.2, top), box(128, 37.2, low, 134.4, 39, top), *beside_leads(low, top)]
+    x, y = L.WAVE_BOLTS[1]
+    r = HOLE / 2
+    head = box(x, y - 3.3, seat, X, y + 3.3, 40).union(rod(x, y, seat, 40, 6.6))
+    steps = [box(x - r, y - 3.3, seat - STEP, x + r, y + 3.3, seat), box(x - r, y - r, seat - 2 * STEP, x + r, y + r, seat)]          # as in head_recess, the other way up
+    return joined(solids, [head, *steps, *(rod(*p, 0, 40, HOLE) for p in [(x, y), *L.SUPPORT_BOLTS])])
+
+
+HOLDERS = {                                # what holds the controller board
+    "lilygo": {f"controller clamp, {n}": (partial(tsim_clamp, i), "clamps", "front") for i, n in enumerate(("left", "right"))},
+    "waveshare": {"waveshare support, left": (wave_support_left, "clamps", "front"), "waveshare support, right": (wave_support_right, "clamps", "front"),
+                  "waveshare clamp, left": (wave_clamp_left, "clamps", "front"), "waveshare clamp, right": (wave_clamp_right, "clamps", "front")},
+}
 BUILD = {                                  # name: (function, group, half)
     "front half": (front_half, "front", "front"), "rear half": (rear_half, "rear", "rear"),
     "relay clamp": (relay_clamp, "clamps", "rear"),
     **{f"board clamp, {n}": (partial(board_clamp, i), "clamps", "front") for i, n in enumerate(("logic", "middle", "driver"))},
     **{f"power clamp, {n}": (partial(power_clamp, i), "clamps", "rear") for i, n in enumerate(("lower", "upper"))},
     "fob clamp": (fob_clamp, "clamps", "rear"), "fob top clamp": (fob_top_clamp, "clamps", "rear"), "CAN bar": (can_bar, "clamps", "rear"), "shelf": (shelf, "clamps", "rear"), "buck clamp": (buck_clamp, "clamps", "rear"), "antenna block": (antenna_block, "clamps", "rear"),
-    **{f"controller clamp, {n}": (partial(tsim_clamp, i), "clamps", "front") for i, n in enumerate(("left", "right"))},
+    **HOLDERS[L.BOARD],
 }
 
 
 def nuts():
-    """(half, x, y, underside of its slot, direction it slides in from) of every nut."""
+    """(half, x, y, underside of its slot, direction it slides in from) of every nut slot in the halves."""
     out = [(side, x, y, L.LOW_NUT - L.POCKET_H, L.nut_way(n, x, y)[0]) for side in ("front", "rear") for n, (x, y) in L.low_nuts(side).items()]
     return out + [("rear", x, y, L.RIM_NUT - L.POCKET_H, L.nut_way("corner", x, y)[0]) for x, y in L.JOINTS]
 
 
 def bracket_nuts():
-    """The same for the nuts in the relay clamp and the shelf."""
-    return [("rear", *L.BAR_BOLT, L.BAR[0] - 3 - L.POCKET_H, (0, -1))] + [("rear", x, y, FOB_ROOF + 3.5 - L.NUT_T, (-1 if x < 143 else 1, 0)) for x, y in mcp_bolts()]
+    """The same for the nuts in the relay clamp, the shelf and the Waveshare board's right support."""
+    support = [("front", x, y, L.SUPPORT_NUT - L.POCKET_H, (1, 0)) for x, y in L.SUPPORT_BOLTS] if L.BOARD == "waveshare" else []
+    return [("rear", *L.BAR_BOLT, L.BAR[0] - 3 - L.POCKET_H, (0, -1))] + [("rear", x, y, FOB_ROOF + 3.5 - L.NUT_T, (-1 if x < 143 else 1, 0)) for x, y in mcp_bolts()] + support
+
+
+def fitted_nuts():
+    """The same for every nut that goes into the finished case. Some printed slots stay empty."""
+    empty = [L.low_nuts("front")[n] for n in L.EMPTY_SLOTS]
+    return [n for n in nuts() if n[1:3] not in empty] + bracket_nuts()
 
 
 def bolts():
     """(half, x, y, underside of the head, length, what it holds) of every bolt that goes in from the open side."""
     out = [("rear", *L.BAR_BOLT, L.BAR[1], 12, "CAN bar")] + [("rear", x, y, L.PARTS["mcp"][3] + C.PCB["mcp"], 8, "mcp") for x, y in mcp_bolts()]
     for kind, spots in L.CLAMPS.items():
-        out += [(L.CLAMP_SIDE[kind], x, y, *L.CLAMP_BOLT[kind], f"{kind} clamp") for x, y in spots]
+        if kind != "tsim" or L.BOARD == "lilygo":
+            out += [(L.CLAMP_SIDE[kind], x, y, *L.CLAMP_BOLT[kind], f"{kind} clamp") for x, y in spots]
+    if L.BOARD == "waveshare":
+        out += [("front", *p, *L.WAVE_BOLT, "controller clamp") for p in L.WAVE_BOLTS] + [("front", *p, *L.SUPPORT_BOLT, "controller support") for p in L.SUPPORT_BOLTS]
     return out
 
 
@@ -462,7 +532,8 @@ def bolt_check():
                 v, hit = meet(s, t)
                 if hit:
                     bad.append((round(v, 2), what, tool, n, where(hit)))
-        floor, nut = {"CAN bar": (L.envelope("relay4")[5] + .5, bracket_nuts()[0][3]), "mcp": (FOB_ROOF + .5, bracket_nuts()[1][3])}.get(what, (0, low))
+        floor, nut = {"CAN bar": (L.envelope("relay4")[5] + .5, bracket_nuts()[0][3]), "mcp": (FOB_ROOF + .5, bracket_nuts()[1][3]),
+                      "controller support": (F + .5, L.SUPPORT_NUT - L.POCKET_H)}.get(what, (0, low))
         if not floor <= seat - size <= nut - .2:
             bad.append((what, "thread ends at", round(seat - size, 2)))
     tip = 2 * RIM - L.JOINT_SINK - 30      # corner bolts, in the rear half's frame

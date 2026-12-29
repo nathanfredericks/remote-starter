@@ -1,9 +1,10 @@
 """Print files for four Prusa MINI+ printers: one 3MF project and one G-code file per printer, in print/.
 Every part also goes to print/parts/ as STL, in print position, and as STEP.
 
-Every G-code file is read back: the slicer must have no warnings, it must never pause, every nut slot must be open, big enough and covered, and it must stay on the bed. Nothing is sent to a printer.
+Every G-code file is read back: the slicer must have no warnings, it must never pause, every nut slot in the halves and in the Waveshare board's support must be open, big enough and covered, and it must stay on the bed. Nothing is sent to a printer.
 
     python plates.py [1 2 3 4 5]
+    RSTART_CASE_BOARD=waveshare python plates.py 6
 """
 from concurrent.futures import ThreadPoolExecutor
 from math import dist
@@ -44,7 +45,7 @@ FASTER = {f"{line}-extrusion-width": .55 for line in ("perimeter", "external-per
 }
 CHANGES = {1: FASTER, 2: FASTER}        # printer: settings that differ from SETTINGS
 SWITCHES = ["--no-support-material", "--no-binary-gcode", "--avoid-crossing-perimeters", "--only-retract-when-crossing-perimeters", "--wipe"]
-UPSIDE_DOWN = {"fob clamp", "buck clamp"}                     # these print on their top face
+TURN = {"fob clamp": 180, "buck clamp": 180, "waveshare clamp, right": 180, "waveshare clamp, left": -90}          # degrees about X, for what does not print as drawn
 
 # printer: {part: (left, front edge on the bed, quarter turns)}
 PLATES = {
@@ -55,8 +56,10 @@ PLATES = {
         "board clamp, driver": (69, 58, 0), "controller clamp, left": (90, 66, 0), "controller clamp, right": (117, 66, 0),
         "buck clamp": (30, 30, 0), "power clamp, upper": (72, 32, 0), "power clamp, lower": (122, 36, 0), "fob top clamp": (143, 34, 0)},
     5: {"relay clamp": (30, 95, 0), "CAN bar": (112, 95, 0), "shelf": (50, 45, 0)},             # for the CAN boards. This relay clamp takes the place of the plain one
+    6: {"waveshare support, right": (60, 95, 0), "waveshare clamp, right": (110, 95, 0), "waveshare support, left": (60, 50, 0), "waveshare clamp, left": (90, 60, 0)},
 }
-NAMES = {1: "printer-1-front-half", 2: "printer-2-rear-half", 3: "printer-3-spacers-antenna-block", 4: "printer-4-clamps", 5: "extra-can-parts"}
+NAMES = {1: "printer-1-front-half", 2: "printer-2-rear-half", 3: "printer-3-spacers-antenna-block", 4: "printer-4-clamps", 5: "extra-can-parts",
+         6: "waveshare-parts"}
 
 SPACER_BOLT = 5.75                         # plastic under the head of the M3x12 that holds a spacer on the case
 
@@ -71,6 +74,11 @@ def spacer(side):
     return trimesh.boolean.difference([block, *tools], engine="manifold")
 
 
+def ours(name):
+    """Whether this part belongs to the chosen controller board. The spacers and the plain relay clamp are not in concept.BUILD."""
+    return name in K.BUILD or name.endswith("spacer") or name == "plain relay clamp"
+
+
 def solid(name):
     return K.relay_clamp(plain=True).val() if name == "plain relay clamp" else K.load(name)
 
@@ -81,8 +89,8 @@ def mesh(name):
         m = spacer(name.split()[0])
     else:
         shape = solid(name)
-        if name in UPSIDE_DOWN:
-            shape = shape.rotate(cq.Vector(), cq.Vector(1, 0, 0), 180)
+        if name in TURN:
+            shape = shape.rotate(cq.Vector(), cq.Vector(1, 0, 0), TURN[name])
         points, faces = shape.tessellate(.01, .1)
         m = trimesh.Trimesh([p.toTuple() for p in points], faces)
     m.apply_translation(-m.bounds[0])
@@ -242,10 +250,12 @@ def check(number, layers, pauses, support=()):
     for (x0, y0, _), (x1, y1, _) in zones:
         if len(support) and (support[:, [0, 2]].min() < x0 - 1 or support[:, [0, 2]].max() > x1 + 1 or support[:, [1, 3]].min() < y0 - 1 or support[:, [1, 3]].max() > y1 + 1):
             bad.append("support outside the USB opening")
-    if number in (1, 2):
-        side = "front" if number == 1 else "rear"
-        ox, oy, _ = PLATES[number][f"{side} half"]
-        spots = [(x + ox, y + oy, z) for s, x, y, z, _ in K.nuts() if s == side]
+    holder = {1: "front half", 2: "rear half", 6: "waveshare support, right"}.get(number)
+    if holder:
+        side, nuts = ("rear" if number == 2 else "front"), (K.bracket_nuts() if number == 6 else K.nuts())
+        low, (ox, oy, _) = K.load(holder).BoundingBox(), PLATES[number][holder]
+        ox, oy = ox - low.xmin, oy - low.ymin
+        spots = [(x + ox, y + oy, z - low.zmin) for s, x, y, z, _ in nuts if s == side]
         flats = []
         for x, y, z in spots:
             inside = [v for k, v in layers.items() if z + .01 < k <= z + L.POCKET_H + .01]
@@ -291,7 +301,10 @@ def save_parts(number):
 
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
-    pick = [int(a) for a in sys.argv[1:]] or list(PLATES)
+    whole = [n for n, parts in PLATES.items() if all(map(ours, parts))]
+    pick = [int(a) for a in sys.argv[1:]] or whole
+    if not set(pick) <= set(whole):
+        raise SystemExit(f"for {L.BOARD} there are only plates {sorted(whole)}")
     with ThreadPoolExecutor(2) as pool:
         for n, facts in pool.map(make, pick):
             print(NAMES[n], json.dumps(facts), flush=True)

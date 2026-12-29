@@ -7,12 +7,18 @@ X right, Y up as installed, Z from its outer face (0) to its rim (36).
 Parts are (x, y, turn, z): lower left of the turned board, turn CCW in degrees, underside of the board.
 UNCONFIRMED in components.py marks numbers that nobody has measured.
 
+RSTART_CASE_BOARD chooses the controller board: "lilygo" (the default) or "waveshare". The printed halves are the same for both.
+
     python layout.py    prints clearances and fails if one is too small
 """
 from itertools import combinations
 from math import dist
+import os
 
 import case_plan as plan
+
+BOARD = os.environ.get("RSTART_CASE_BOARD") or "lilygo"
+CONTROLLER = {"lilygo": "tsim", "waveshare": "waveshare"}[BOARD]          # its name in every table of parts
 
 WIDTH, HEIGHT = plan.WIDTH, plan.HEIGHT
 RIM = plan.DEPTH / 2                       # each half is 36 deep
@@ -39,13 +45,19 @@ CAN_SEAT = 12.0                            # the CAN board, 3 of room for solder
 # --- parts -----------------------------------------------------------------------
 # The soldered wires decide which boards share a half (MEASUREMENTS.md). Logic and driver sit side by side, their X edges
 # together. The halves open like a book along the bottom edge: reach.py checks every wire at every angle.
+CONTROLLERS = {
+    "tsim": (43.1, 6.1, 90, 18.5),         # LilyGO: USB edge down, GPS end right. The front half is drawn from this place for both boards
+    "waveshare": (24.0, 6.5, -90, 24.1),   # parts face down, USB edge down, modem end right
+}
+FLIPPED = {"waveshare"}                    # lies with its parts toward the outer face
 FRONT = {
-    "tsim": (43.1, 6.1, 90, 18.5),         # USB edge down, GPS end right
+    CONTROLLER: CONTROLLERS[CONTROLLER],
     "logic": (12.7, 39.7, 90, SEAT),       # row 1 up, A left
     "driver": (86.9, 39.7, -90, SEAT),     # row 18 up, A right. The clamp bolts pass between the two
-    "sn": (13.45, 4.6, 180, CAN_SEAT),     # the old place of board E. Printed in the front half, empty now
+    "sn": (13.45, 4.6, 180, CAN_SEAT),     # a shelf for a CAN board, printed in the front half and empty. The Waveshare board's left support stands on it
 }
-EMPTY = {"sn"}
+EMPTY = {"sn"} | (CONTROLLERS.keys() - {CONTROLLER})
+EMPTY_SLOTS = {"lilygo": ("sn 1", "sn 2"), "waveshare": ("sn 1", "tsim clamp 1")}[BOARD]          # printed nut slots that get no nut
 # Blades up, into the open space the stiff red joint needs. 1.5 to 2 of foam between and under them,
 # squeezed to 1.2 underneath. M stays beside ACC
 RELAYS = ("RUN", "START", "ACC", "M")
@@ -60,13 +72,14 @@ RAISED = {                                 # on brackets above other parts of th
     "can2": (38.5, 25.8, 0, 31.4),         # body bus
     "mcp": (123.0, 16.2, 0, 33.0),         # MCP2515 on its own shelf above the fob, header left
 }
-PARTS = {**FRONT, **REAR, **RAISED}
+PARTS = {"tsim": CONTROLLERS["tsim"], **FRONT, **REAR, **RAISED}
 SIZE = {                                   # plan size before turning, height above and below the underside
     "power": (50, 70, 20.0, 3.0), "logic": (50, 70, 13.15, 3.0),
     "driver": (50, 70, 20.85, 3.0), "buck": (40, 6.9, 20.0, 0.0),      # the buck stands: 1.0 of solder, 5.36, some air
     "sn": (15.37, 13.5, 3.0, 2.5), "mcp": (39.47, 27.59, 11.0, 3.5),
     "can": (28.0, 10.0, 10.1, 2.0),        # SN65HVD230 with screw terminal and header taken off (seller's sizes). The yellow pins are the tallest
     "fob": (37.51, 28.95, 7.97, 3.0), "tsim": (32.9, 110.5, 7.44, 15.0),
+    "waveshare": (30.46, 110.02, 5.1, 3.5),        # without camera and battery holder
     "relay": (15.34, 25.42, 23.2, 1.2),
 }
 BARE_STRIP = 4.0                           # bare pads under the short edges of a perfboard
@@ -98,6 +111,11 @@ FOB_SEAT = 22.7                            # head seat in the fob clamp when the
 BAR_BOLT, BAR = (48.5, 7.5), (36.15, 40.15)                    # M3x12 of the bar over the two CAN boards, and the bar's faces
 CLAMP_BOLT = {"tsim": (22.7, 20), "board": (18.75, 16), "relay": (32.65, 30), "power": (18.75, 16),
               "fob": (32.65, 30), "fob top": (22.7, 20), "buck": (32.65, 30)}     # head seat, length. The fob clamp's bolts also hold the shelf
+# The Waveshare board's clamps: two M3x20 into printed slots (the shelf's second, the right T-SIM one), two M3x12 into nuts in the right support
+WAVE_BOLTS = [(15.54, 7.28), CLAMPS["tsim"][1]]
+WAVE_BOLT = (22.7, 20)
+SUPPORT_BOLTS = [(142.3, 28.2), (142.3, 10.45)]
+SUPPORT_BOLT, SUPPORT_NUT = (27.25, 12), 19.0                  # head seat and length, top of the nut slots
 ANTENNA = (5.0, -3.5, 110.0, 20.5, 15.0)   # block behind the rear face that keeps the LTE sticker off the metal: X, Y, length, height, thickness
 ANTENNA_NUTS = [(29.2, 7.0), (51.5, 7.0)]  # between the relay clamp's nuts, bolts from outside
 
@@ -128,6 +146,7 @@ def _four(x, y, pitch_x, pitch_y):
 _PERF = (PERF_HOLE, _four(2.50, SIZE["power"][1] - 2.05 - 65.7, 45.7, 65.7))
 MOUNTING = {
     "tsim": (2.0, _four((SIZE["tsim"][0] - 27.71) / 2, 2.3, 27.71, 105.59)),
+    "waveshare": (2.0, _four(2.34, 2.07, 25.78, 105.85)),
     "logic": _PERF, "driver": _PERF, "power": _PERF,
     "mcp": (3.45, _four(2.30, SIZE["mcp"][1] - 2.10 - 23.02, 35.12, 23.02)),
     "sn": (3.50, [(x, SIZE["sn"][1] - 2.68) for x in (2.38, 2.38 + 10.90)]),
@@ -135,7 +154,7 @@ MOUNTING = {
 
 
 def half(name):
-    return "front" if name in FRONT else "rear"
+    return "rear" if name in REAR or name in RAISED else "front"
 
 
 def kind(name):
@@ -148,6 +167,8 @@ def envelope(name):
     w, h, up, down = SIZE[kind(name)]
     if turn % 180:
         w, h = h, w
+    if name in FLIPPED:
+        up, down = down, up
     return x, y, z - down, x + w, y + h, z + up
 
 
@@ -156,19 +177,24 @@ def turned(x, y, degrees):
     return x * c - y * s, x * s + y * c
 
 
+def turned_on(name, x, y):
+    """A point of the board, turned the way the part lies. A flipped board turns over about its X axis first."""
+    return turned(x, -y if name in FLIPPED else y, PARTS[name][2])
+
+
 def shift(name):
     """Move that puts the turned board's lower left at its place."""
-    x, y, turn, z = PARTS[name]
+    x, y, _, z = PARTS[name]
     w, h = SIZE[kind(name)][:2]
-    corners = [turned(a, b, turn) for a in (0, w) for b in (0, h)]
+    corners = [turned_on(name, a, b) for a in (0, w) for b in (0, h)]
     return x - min(c[0] for c in corners), y - min(c[1] for c in corners), z
 
 
 def to_case(name, x, y, z=None):
     """A point of the part, in the frame of its half."""
     dx, dy, dz = shift(name)
-    x, y = turned(x, y, PARTS[name][2])
-    return (x + dx, y + dy) if z is None else (x + dx, y + dy, z + dz)
+    x, y = turned_on(name, x, y)
+    return (x + dx, y + dy) if z is None else (x + dx, y + dy, dz - z if name in FLIPPED else dz + z)
 
 
 def holes(name):
@@ -222,7 +248,7 @@ def low_nuts(side):
 
 
 def low_parts(side):
-    """name -> box of what reaches below the plastic over the low nuts. Of the T-SIM that is only its battery holder."""
+    """name -> box of what reaches below the plastic over the low nuts. Of the T-SIM that is only its battery holder, whose pocket is printed."""
     out = {n: envelope(n) for n in [*FRONT, *REAR] if half(n) == side and n != "tsim" and envelope(n)[2] < COVER}
     if side == "front":
         x0, y0, z0, x1, y1, _ = envelope("tsim")

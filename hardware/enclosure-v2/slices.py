@@ -37,7 +37,7 @@ def draw(job):
                 continue
             fill(s, "#e3b8bb" if group == "clamps" else "#c9ced6")
             fill(s.difference(opened(s, limit)).buffer(-.12).buffer(.12), "#d3202c")
-        for n in L.PARTS:
+        for n in {**L.FRONT, **L.REAR, **L.RAISED}:
             if L.half(n) != side:
                 continue
             x0, y0, a, x1, y1, b = L.envelope(n)

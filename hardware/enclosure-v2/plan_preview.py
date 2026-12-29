@@ -1,6 +1,6 @@
 """Write build/preview/plan.json for plan.html: the knee plate, the finished case with everything in it, and what is around it.
 
-Run concept.py first: the case parts come from build/concept. Everything here is in the car's frame (case_plan.py).
+Run concept.py first: the case parts come from its build folder. plan.html describes the Waveshare board (RSTART_CASE_BOARD=waveshare). Everything here is in the car's frame (case_plan.py).
 """
 import base64
 import json
@@ -19,7 +19,7 @@ import plate
 import reach
 
 OUT = Path(__file__).parent / 'build/preview/plan.json'
-NAMES = {'tsim': 'controller', 'can1': 'engine CAN board', 'can2': 'body CAN board', 'mcp': 'MCP2515', 'buck': 'power converter',
+NAMES = {'tsim': 'controller', 'waveshare': 'controller', 'can1': 'engine CAN board', 'can2': 'body CAN board', 'mcp': 'MCP2515', 'buck': 'power converter',
          'power': 'power board', 'logic': 'logic board', 'driver': 'driver board', 'fob': 'spare fob',
          **{f'relay{i + 1}': f'{n} relay' for i, n in enumerate(L.RELAYS)}}
 
@@ -65,8 +65,7 @@ def rows():
 
     for name, (_, group, side) in K.BUILD.items():
         yield {'group': 'clamps' if group == 'clamps' else 'case', 'name': name, **solid(K.load(name), side)}
-    unused = {h[:2] for n in L.EMPTY for h in C.bolt_holes(n)}
-    for side, x, y, z, _ in [n for n in K.nuts() if n[1:3] not in unused] + K.bracket_nuts():
+    for side, x, y, z, _ in K.fitted_nuts():
         yield {'group': 'nuts', 'name': 'nuts', 'color': '#c79a45', **solid(C.nut().translate(cq.Vector(x, y, z)), side)}
     for side, x, y, seat, length, _ in K.bolts():
         yield {'group': 'clamps', 'name': 'bolts', 'color': '#5c636b', **solid(down(C.bolt(length), x, y, seat), side)}
@@ -74,13 +73,15 @@ def rows():
         yield {'group': 'nuts', 'name': 'corner bolts', 'color': '#5c636b', **solid(C.bolt(30).translate(cq.Vector(x, y, L.JOINT_SINK)), 'front')}
     for n in [n for n in L.PARTS if n not in L.EMPTY]:
         for label, shape, color in C.placed(n):
-            if not any(w in label for w in ('marker', 'relay wire', 'can wires')):
+            if not any(w in label for w in ('marker', 'relay wire', 'can wires', 'waveshare wires', 'waveshare underside', 'holder rest')):
                 yield {'group': 'boards', 'name': NAMES[n], 'color': color, **solid(shape, L.half(n))}
 
     for side in ('front', 'rear'):
         for label, shape in K.keepouts(side):
-            if label.startswith(('gps', 'obd')):
+            if label.startswith(('gps', 'obd') if L.BOARD == 'lilygo' else 'obd'):
                 yield {'group': 'boards', 'name': f'{label[:3].upper()} cable', 'color': '#3b4048', **solid(shape, side)}
+    for _, shape, color in C.antenna_leads():
+        yield {'group': 'boards', 'name': 'antenna leads', 'color': color, **solid(shape, 'front')}
     x, y, long, high, thick = L.ANTENNA
     yield {'group': 'boards', 'name': 'LTE sticker', 'color': '#c8a36c', **solid(C._box(x, y + .25, -thick - .3, long, 20, .3), 'rear')}
 

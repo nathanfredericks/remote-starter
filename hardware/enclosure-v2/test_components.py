@@ -1,33 +1,37 @@
 """Check components.py and layout.py against the owner's measurements.
 
-Run: .venv/bin/python test_components.py
-The numbers are typed in again from MEASUREMENTS.md, on purpose. Shapes are checked in the part's own frame, so a new layout keeps the tests.
+Run: .venv/bin/python test_components.py, once for each controller board (RSTART_CASE_BOARD, see layout.py)
+The numbers are typed in again from MEASUREMENTS.md and the Waveshare board's 3D model, on purpose. Shapes are checked in the part's own frame, so a new layout keeps the tests.
 """
 import unittest
-from itertools import combinations
+from itertools import combinations, product
 from math import dist
 
 import components as c
+import concept
 import layout
 import reach
 
 TOL = 1e-3
 # plan size, top above and depth below the board's underside
 MEASURED = {
-    "tsim": (32.9, 110.5, 7.44, 15.0), "logic": (50, 70, 13.15, 3),
+    "tsim": (32.9, 110.5, 7.44, 15.0), "waveshare": (30.46, 110.02, 5.1, 3.5), "logic": (50, 70, 13.15, 3),
     "driver": (50, 70, 20.85, 3), "power": (50, 70, 20, 3),
     "sn": (15.37, 13.5, 3, 2.5), "mcp": (39.47, 27.59, 11, 3.5),
     "buck": (40, 20, 5.36, 1), "fob": (37.51, 28.95, 2.97+5, 3),
 }
-THICK = {"tsim": 1.17, "logic": 1.36, "driver": 1.36, "power": 1.36, "fob": 0.90}
+THICK = {"tsim": 1.17, "waveshare": 1.60, "logic": 1.36, "driver": 1.36, "power": 1.36, "fob": 0.90}
 SPACING = {
-    "tsim": (27.71, 105.59), "logic": (45.7, 65.70), "driver": (45.7, 65.70),
+    "tsim": (27.71, 105.59), "waveshare": (25.78, 105.85), "logic": (45.7, 65.70), "driver": (45.7, 65.70),
     "power": (45.7, 65.70), "sn": (10.90,), "mcp": (35.12, 23.02),
 }
+PRINTED_FRONT = 161891.55                  # volume of the front half
 # The only solids allowed past the edge of their part: which side (index in a box) and how far
 OVERHANGS = {
     "power F2 terminal allowance": (4, 2.0), "mcp screw terminal allowance": (3, 1.5),
     "tsim USB-C shell": (0, 1.35), "tsim power switch allowance": (0, 2.44), "tsim micro-USB allowance": (0, 1.0),
+    "waveshare USB-C shell": (3, 1.19), "waveshare switch knob allowance": (3, 2.0), "waveshare SIM card allowance": (0, .3),
+    "waveshare antenna lead allowance": (1, 1.8),
 }
 
 
@@ -125,6 +129,13 @@ class Parts(unittest.TestCase):
         self.free("tsim", block(0, 106.1, 1.17, 4.4, 110.5, 7.44))
         self.free("tsim", block(0, 106.5, -3, 4.4, 110.5, 0))          # not at the DC1 corner, there is solder
 
+    def test_waveshare_bare_places(self):
+        # modem end at low Y, USB edge at high X. The clamps and supports touch the board only here
+        for x0, y0, x1, y1 in ((0, 0, 4.7, 6.2), (24.8, 0, 30.46, 4.2), (28.8, 6.3, 30.46, 31.1), (0, 105.4, 4.35, 110.02), (19, 105.5, 30.46, 110.02)):
+            self.free("waveshare", block(x0, y0, 1.6, x1, y1, 6))
+        for y0, y1 in ((0, 7.3), (105.5, 110.02)):
+            self.free("waveshare", block(0, y0, -4, 30.46, y1, 0))
+
     def test_relay_blades(self):
         b = {n: box(self.solid("relay", f"relay blade {n}")) for n in ("30", "87", "87a", "85", "86")}
         # they point toward low Y, 12 long. The coppers stand 6.32 across the body
@@ -159,7 +170,8 @@ class Placed(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.placed = {n: c.placed(n) for n in layout.PARTS}
+        cls.parts = [n for n in layout.PARTS if n in {**layout.FRONT, **layout.REAR, **layout.RAISED}]          # with the chosen controller only
+        cls.placed = {n: c.placed(n) for n in cls.parts}
 
     def test_layout_has_no_problems(self):
         self.assertEqual(layout.check()[0], [])
@@ -181,8 +193,20 @@ class Placed(unittest.TestCase):
             if layout.half(n) == layout.half(m) and all(p[i] < q[i+3]-TOL and q[i] < p[i+3]-TOL for i in range(3)):
                 self.assertLess(a.intersect(b).Volume(), 1e-3, (n, l, m, k))
 
+    def test_antenna_leads_have_room(self):
+        # the leads lie in the closed case without touching plastic, a board or a bolt head of either half
+        front = [(n, concept.load(n)) for n, b in concept.BUILD.items() if b[2] == "front"]
+        front += [k for k in concept.keepouts("front") if "gps" not in k[0] and "antenna lead" not in k[0]]
+        rear = [(n, concept.load(n)) for n, b in concept.BUILD.items() if b[2] == "rear"] + concept.keepouts("rear")
+        for side, x, y, seat, _, what in concept.bolts():
+            (front if side == "front" else rear).append((what, concept.rod(x, y, seat, seat+3.1, 5.4).val()))
+        leads = c.antenna_leads()
+        self.assertEqual(len(leads), {"lilygo": 0, "waveshare": 2}[layout.BOARD])
+        for (label, lead, _), (n, s) in product(leads, front + [(n, concept.turned(s)) for n, s in rear]):
+            self.assertGreater(lead.distance(s), .2, (label, n))
+
     def test_holes(self):
-        for name in layout.PARTS:
+        for name in self.parts:
             kind, got = layout.kind(name), c.holes(name)
             if kind not in SPACING:
                 self.assertEqual(got, [], name)
@@ -209,6 +233,25 @@ class Placed(unittest.TestCase):
         b, (x, z, w, h) = box(c.usb_plug()), layout.USB
         self.assertTrue(x-w/2 < b[0] and b[3] < x+w/2 and z-h/2 < b[2] and b[5] < z+h/2)
         self.assertTrue(b[1] < 0 < b[4], "the plug goes through the bottom wall")
+
+    def test_chosen_controller_lies_in_its_place(self):
+        # LilyGO: X = 153.6 - y, Y = 6.1 + x, Z = 18.5 + z. Waveshare, parts down: X = 134.02 - y, Y = 36.96 - x, Z = 24.1 - z
+        usb, boot = {"lilygo": ((94.4, 4.75, 21.46), (120.4, 9.35)), "waveshare": ((94.4, 5.31, 20.88), (101.29, 9.63))}[layout.BOARD]
+        for want, got in ((usb, c.features()["usb"]), (boot, c.features()["boot"])):
+            for a, b in zip(want, got, strict=True):
+                self.assertAlmostEqual(a, b, delta=TOL)
+
+    def test_same_front_half_for_both_boards(self):
+        self.assertEqual(layout.envelope("tsim"), (43.1, 6.1, 3.5, 153.6, 39.0, 25.94))
+        self.assertEqual((len(concept.nuts()), layout.CLAMPS["tsim"]), (32, [(35.5, 21.0), (160.85, 21.9)]))
+        self.assertAlmostEqual(concept.front_half().val().Volume(), PRINTED_FRONT, delta=1)
+
+    def test_nuts_and_bolts(self):
+        self.assertEqual(len(concept.fitted_nuts()), {"lilygo": 34, "waveshare": 36}[layout.BOARD])
+        front = [b[4] for b in concept.bolts() if b[0] == "front"]
+        self.assertEqual({n: front.count(n) for n in (12, 16, 20)}, {12: 0 if layout.BOARD == "lilygo" else 2, 16: 6, 20: 2})
+        for side, x, y, _, _, _ in concept.bolts():               # a nut waits under every one
+            self.assertEqual(sum(n[0] == side and dist(n[1:3], (x, y)) < TOL for n in concept.fitted_nuts()), 1, (side, x, y))
 
 
 if __name__ == "__main__":
