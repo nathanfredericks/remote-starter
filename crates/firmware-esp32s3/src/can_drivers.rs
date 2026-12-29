@@ -1,13 +1,13 @@
 //! Dual-bus CAN driver (docs/build.md, "CAN power switch and CAN boards"):
-//! - **Engine bus (HS-CAN, 500 kbit/s)**: the ESP32-S3 `TWAI` controller, TX on pin D and
-//!   RX on pin R of SN65HVD230 #1. The only frames ever sent are the OBD/UDS requests from [`rstart_core::VehicleCanState`].
-//! - **Body bus (MS-CAN)**: a Microchip `MCP2515` on SPI, **receive only**. Its
-//!   transceiver (SN65HVD230 #2) has pin D tied to its own VCC, so it cannot transmit, and this driver has no transmit code
-//!   and never leaves listen-only mode (`CANCTRL = 0x60`). `INT` is not connected: the
-//!   receive status is polled.
-//! - **CAN power switch (`CAN_PWR_EN`)**: active low (AO3401A, 10 kΩ gate
-//!   pull-up, so the rail is off at reset). It switches the `3V3_CAN` rail of both
-//!   transceivers and the `MCP2515`.
+//! - **Engine bus (HS-CAN, 500 kbit/s)**: the ESP32-S3 `TWAI` controller, TX on pin D and RX on
+//!   pin R of SN65HVD230 #1. The only frames ever sent are the OBD/UDS requests from
+//!   [`rstart_core::VehicleCanState`].
+//! - **Body bus (MS-CAN)**: a Microchip `MCP2515` on SPI, **receive only**. Its transceiver
+//!   (SN65HVD230 #2) has pin D tied to its own VCC, so it cannot transmit, and this driver has
+//!   no transmit code and never leaves listen-only mode (`CANCTRL = 0x60`). `INT` is not
+//!   connected: the receive status is polled.
+//! - **CAN power switch (`CAN_PWR_EN`)**: active low (AO3401A, 10 kΩ gate pull-up, so the rail
+//!   is off at reset). It switches the `3V3_CAN` rail of both transceivers and the `MCP2515`.
 //!
 //! # Power sequencing
 //! No pin may drive an unpowered chip. Powering down stops `TWAI`, turns the output drivers

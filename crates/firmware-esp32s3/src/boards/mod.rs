@@ -11,6 +11,10 @@
 //! | `ConsolePort`, `Console`, `ConsoleRx` | Where the log goes and the bench commands come from |
 //! | `ModemPowerParts`, `ModemPower`, `Modem` | The modem, its supply and its driver |
 //! | `CabinParts`, `Cabin`, `HAS_CABIN_SENSOR` | The input of the cabin sensor |
+//!
+//! A board file also declares the drivers of the chips that only its board has. Its
+//! `Console::into_rx` must keep the sending half of a UART: dropping that disconnects the pin,
+//! and nothing would print any more.
 
 use esp_hal::gpio::AnyPin;
 

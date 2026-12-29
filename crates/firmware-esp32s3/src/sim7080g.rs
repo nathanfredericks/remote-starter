@@ -40,13 +40,14 @@ use crate::at::{
     contains_bytes, failed, find_subslice, is_error_reply, parse_fixed_u32, parse_u32, AtPort,
     ModemConfig, SimState, StackBuf, OK,
 };
-use crate::axp2101::Axp2101;
+
+use super::axp2101::Axp2101;
 
 /// Largest payload `AT+CASEND=<cid>,<datalen>` accepts (SIM7080 AT manual, 1..=1460).
 pub const MAX_UDP_PAYLOAD: usize = 1460;
 
-/// Length of the HIGH pulse on the `PWRKEY` pin, which holds the module's `PWRKEY` low through the board's
-/// NPN stage (ms; datasheet >= 1000 ms to power on).
+/// Length of the HIGH pulse on the `PWRKEY` pin, which holds the module's `PWRKEY` low through
+/// the board's NPN stage (ms; datasheet >= 1000 ms to power on).
 const PWRKEY_HOLD_MS: u64 = 1_200;
 
 /// Wait after the `PWRKEY` pulse before the first `AT` autobaud probe (ms).
@@ -114,8 +115,8 @@ where
         }
     }
 
-    /// Drives the `PWRKEY` pin HIGH for `hold_ms`, which holds the module's `PWRKEY` low through the
-    /// board's NPN stage and toggles its power state, then releases it (LOW).
+    /// Drives the `PWRKEY` pin HIGH for `hold_ms`, which holds the module's `PWRKEY` low through
+    /// the board's NPN stage and toggles its power state, then releases it (LOW).
     async fn pulse_pwrkey(&mut self, hold_ms: u64) -> Result<(), HalError> {
         self.pwrkey.set_high().map_err(|_| HalError::IoError)?;
         Timer::after(Duration::from_millis(hold_ms)).await;

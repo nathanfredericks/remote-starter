@@ -26,7 +26,6 @@
 #![no_main]
 
 mod at;
-mod axp2101;
 #[cfg(feature = "bench")]
 mod bench;
 #[cfg(feature = "bench")]
@@ -51,7 +50,6 @@ mod modem_uart;
 mod ota_storage;
 mod partitions;
 mod restarts;
-mod sim7080g;
 #[cfg(feature = "bench")]
 mod stop_tests;
 mod testbuild;

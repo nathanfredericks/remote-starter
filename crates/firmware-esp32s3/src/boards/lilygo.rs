@@ -29,11 +29,18 @@ use esp_hal::{Async, Blocking};
 use esp_println::println;
 
 use crate::at::ModemConfig;
-use crate::axp2101::{Axp2101, AXP2101_ADDR};
 use crate::inputs_adc::CABIN_SAMPLES;
 use crate::modem_uart::ModemUart;
-use crate::sim7080g::Sim7080g;
 use crate::timed_i2c::TimedI2c;
+
+// The chips that only this board has.
+#[path = "../axp2101.rs"]
+mod axp2101;
+#[path = "../sim7080g.rs"]
+mod sim7080g;
+
+use axp2101::{Axp2101, AXP2101_ADDR};
+use sim7080g::Sim7080g;
 
 pub type KillGpio = GPIO48<'static>;
 pub type HeartbeatGpio = GPIO21<'static>;
