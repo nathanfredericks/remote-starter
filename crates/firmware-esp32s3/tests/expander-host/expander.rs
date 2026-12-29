@@ -306,6 +306,22 @@ fn every_output_switches_the_pin_that_the_build_names_for_it_and_no_other() {
 }
 
 #[test]
+fn a_fob_output_with_another_one_or_with_start_never_reaches_the_chip() {
+    let _clock = CLOCK.lock().unwrap();
+    let (mut driver, bus) = new_driver(None);
+    let session = OutputMask::M | OutputMask::RUN | OutputMask::START;
+    for mask in [
+        OutputMask::LOCK | OutputMask::UNLOCK,
+        session | OutputMask::HORN,
+    ] {
+        let refused = Err(HalError::InvalidOutputMask);
+        assert_eq!(run(driver.set_outputs(mask)), refused, "{mask:?}");
+        assert_eq!(run(driver.bench_set_mask(mask)), refused, "{mask:?}");
+    }
+    assert_eq!(bus.0.borrow().transactions, 0);
+}
+
+#[test]
 fn an_output_write_that_reads_back_wrong_ends_in_kill() {
     let _clock = CLOCK.lock().unwrap();
     // After the write come the directions and the latches.
