@@ -124,7 +124,7 @@ This decides whether you keep the board. **Solder nothing to it, and leave the b
 | Voltage | `modem volts`, three times | 3.4 to 4.4 V. Write it down | Lower: another cable or USB port |
 | Joined replies | `modem dns`, three times | `the replies arrive apart` for "read on request" | `JOINED` there but apart for "pushed": the receive code needs a change. **`JOINED` for both: stop.** The packets would need a new format. `NO VERDICT`: try again |
 
-If a "Must pass" row still fails with a second SIM and another antenna, send the board back.
+If a "Must pass" row still fails with a second SIM and another antenna, send the board back. First wipe it with `espflash erase-flash`: your build holds the module's private key in readable form. If you cannot wipe it, make new keys.
 
 If you write a temporary build that sends modem commands by hand, never send `AT+CFUN=0`. One user's SIM stayed dead after it until the power was cut.
 
@@ -135,7 +135,7 @@ If you write a temporary build that sends modem commands by hand, never send `AT
 | Running slot | Section 1, step 4 | Not `None` | No updates possible |
 | Update confirm and rollback | Section 7 | Confirmed by a relay packet; rolls back without one | Remote updates are not safe |
 | Crash drops outputs. **Must pass before the module gets power from the car** | Temporary build that crashes with an output on: once by panic, once by illegal load, once by stack overflow | Output drops at once. `*** PANIC:` and addresses print. Back in about 1 s. Reset reason CoreSw, crash count 1, 2, 3, then REDUCED MODE. No output comes on between reset and the boot KILL (scope or meter; `/RESET` may rise) | Safety fault. Do not connect to the car |
-| CAN rail off | `can off`; measure 3V3_CAN and the holes IO11, IO12, IO14 and IO41. Then `can on` | All near 0 V when off (a short blip about every 5 s is the parked listen). Both buses receive when on | The boards are being powered through their data pins |
+| CAN rail off | `can off`; measure 3V3_CAN, the TX hole of the engine board, and SI, SCK and CS of the MCP2515 board. They are IO11, IO12, IO14 and IO41. Do not probe the hole IO14 itself, because 5V is beside it. Then `can on` | All near 0 V when off (a short blip about every 5 s is the parked listen). Both buses receive when on | The boards are being powered through their data pins |
 | Overnight soak | Bench build with real `RSTART_*` values, with the relay, over a fitted SIM (adding `wifi-dev` instead is untried). `sense` at the start and in the morning | No restart, relay shows online, longest supervisory gap below 500 ms | Find the stall or reset |
 | Gear frame | Only possible at the first live start (section 6) | Frame `0x230` byte 0 reads `DD` in Park from the moment RUN goes on | Any other value ends every remote start |
 
@@ -270,9 +270,9 @@ Plug USB in first, then OBD. In a row with "USB out", unplug USB while OBD stays
 
 | Row | Do | Expect | If not |
 |---|---|---|---|
-| 1 | USB out: here plug in only OBD, with the meter already on the 5V hole and GND. The modem is off for the first 20 s. Read then, and again for some minutes after that, when it is on | At least 4.6 V with the modem off, at least 4.5 V with it on | Check F2 and its holder first. Then make the 5 V and ground wires shorter or thicker. Leave SR560 number 2 in |
-| 2 | USB out, SIM and antennas in. Leave it for 15 minutes | The relay shows `online: true` all the time | The supply sags while the modem sends. See row 1 |
-| 3 | USB still out. Start the engine on the key | Still online. Later, on USB, the alert epoch N has gone up by 1 only for each restart that you caused | The board restarts when the starter turns. Find the weak supply before you go on |
+| 1 | USB out: here plug in only OBD, with the meter probes already fixed on the 5V hole (L18) and the GND hole below it (L19). A probe that touches IO14 as well puts 5 V on the ESP32. The modem is off for the first 20 s. Read then, and again for some minutes after that, when it is on | At least 4.6 V with the modem off, at least 4.5 V with it on | Check F2 and its holder first. Then make the 5 V and ground wires shorter or thicker. Leave SR560 number 2 in |
+| 2 | USB out, SIM and antennas in. Leave it for 15 minutes | The relay shows `online: true`, and `last_seen_ms_ago` starts again at least every 3 minutes. `online` alone stays true for about 20 minutes after the last message | The supply sags while the modem sends. See row 1 |
+| 3 | USB still out. Start the engine on the key | Still online, with a fresh `last_seen_ms_ago`. Later, on USB, the alert epoch N has gone up by 1 only for each restart that you caused | The board restarts when the starter turns. Find the weak supply before you go on |
 | 4 | `out m on`, then the same for run, acc and start. Then all four on and `hb stop`, as in the heartbeat table | Each relay clicks. All four drop within 3.5 s | **Do not go on** |
 | 5 | `out lock on`, `off`, then `out unlock on`, `off`. Volts at the fob | The doors answer. 2.6 to 3.1 V | Over 3.1 V: unplug at once |
 | 6 | `sense` with 12 V on the START lead, then on the brake lead, as above | START high, brake pressed, battery within 0.3 V of the meter | Fix the divider or the lead |
