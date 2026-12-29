@@ -15,7 +15,7 @@ import case_plan as plan
 import plate
 
 SCALES = np.linspace(1.025, 1.047, 3)      # the slots 134 apart (owner's tape) mean 1.047
-DRILL = 4.5
+DRILL = 4.3
 MID = 139.7 - (plan.LEFT + plan.WIDTH / 2) + 8, 112.0        # where the case frame's 0, 0 lies on the paper
 
 

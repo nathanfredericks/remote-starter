@@ -1,8 +1,8 @@
 # Measurements
 
-Everything known about the parts, in mm. The car is a 2009 Ford Focus SE sedan. The owner built the module and measured it and the car.
+For the module with the Waveshare ESP32-S3-SIM7670G-4G board. Everything known about the parts, in mm. The car is a 2009 Ford Focus SE sedan. The owner built the module and measured it and the car.
 
-Sources: C = calipers, S = 600 dpi scan, D = maker's drawing, P = read from photos, about ±0.5. The photos, scans and reports in `build/` are not in the repository.
+Sources: C = calipers, S = 600 dpi scan, D = maker's drawing or 3D model, P = read from photos, about ±0.5. The photos, scans and reports in `build/` are not in the repository.
 
 | Part | Value | Source |
 |---|---|---|
@@ -11,9 +11,9 @@ Sources: C = calipers, S = 600 dpi scan, D = maker's drawing, P = read from phot
 | Perfboard hole grid | 24 × 18 at 2.54, first hole 5.68 from the column A short edge | S |
 | Tallest part from the board's underside | power 20, logic 13.15, driver 20.85 | C |
 | Solder underneath | 3 on every board | C |
-| T-SIM | 110.5 × 32.9 × 1.17, tallest 7.44 from the underside | C, D |
-| T-SIM battery holder | 77.02 × 20.94, reaches 15.0 below the underside, centred, 25 from the header end, 8 from the GPS end | C |
-| T-SIM holes | 2.0 across, spacing 27.71 × 105.59, too small for M3 | D |
+| Waveshare board | 110.02 × 30.46 × 1.60, parts 3.5 above the parts side at most, 3.5 below the back at most, without camera and battery holder. Not measured on a real board | D |
+| Waveshare board holes | 2.0 across, spacing 25.78 × 105.85, too small for M3 | D |
+| LilyGO T-SIM7080G-S3, the board the front half was drawn for | 110.5 × 32.9 × 1.17, tallest 7.44 from the underside, battery holder 77.02 × 20.94 to 15.0 below it, 8 from the GPS end. Holes 2.0 across, spacing 27.71 × 105.59 | C, D |
 | MCP2515 | 39.47 × 27.59, 11 tall, 3.5 below. Holes 3.45, spacing 35.12 × 23.02, 2.10 and 2.50 from the long edges | C, S |
 | Older small CAN boards (two, not used) | 15.37 × 13.5, 3 tall, 2.5 below. Two holes each, 3.50, 10.90 apart, 2.68 from the long edge opposite the pins | C, S |
 | Buck | 40 × 20, 5.36 tall, 1 below, no holes | C |
@@ -26,7 +26,8 @@ Sources: C = calipers, S = 600 dpi scan, D = maker's drawing, P = read from phot
 | M3 button heads | thread 2.85, head 5.40 × 1.5. Lengths 8, 12, 16, 20, 30 of each on the label | C |
 | M3 washers | black kit 6.85 × 0.36, button head kit 7.0 × 0.5 | C |
 | Cables | OBD 6.6, TV coax 6.8, antenna leads 1.1. USB-C plug 10.16 × 4.66 × 14.6 | C |
-| Antennas | LTE sticker 110 × 20 on 120 of cable. GPS patch 25 × 25 × 6.36 on 50 of cable | C |
+| LTE sticker | 110 × 20 on 120 of cable | C |
+| GPS antenna | active, about 3 m of cable with an SMA plug, on an IPEX1 to SMA adapter lead of 150 to 200. Not measured | seller |
 
 ## What the photos settle
 
@@ -39,11 +40,6 @@ Sources: C = calipers, S = 600 dpi scan, D = maker's drawing, P = read from phot
 - **Relay blades.** Blade 30 (copper) is about 3.7 from the narrow end of the body. The two copper blades leave about 4.5 bare
   on each side. The three silver blades sit at the other end and carry the thick red heat-shrink. Put the blade 30 end down:
   up to about 16 high, retainers may reach 2 over each side of the blade face without meeting a blade or heat-shrink.
-- **T-SIM ends, top.** Small parts reach within about 2 of the GPS end, and the GPS socket reaches the edge itself.
-  Only the corners round the 2.0 holes are clear: about 3.3 × 4.4 at the GPS end, about 4.4 × 5 at the header end.
-  Clamp on four corner feet and bridge the middle.
-- **T-SIM ends, underneath.** A battery contact's solder tab starts about 2.5 from the GPS end, in the middle. The first header pads
-  start about 4.3 from the header end. Support the corners by 3 at the GPS end and 4 at the header end, open in the middle.
 - **Buck.** The underside is flat and bare except for pads within 3.5 of each short end. On top, parts reach every edge,
   so hold it down with foam on the square grey inductor, its tallest part.
 - **Fob (the original 4-button board, not the one in the module).** A bare band runs round both faces, but the outline has shallow notches, and a battery clip sits on one underside corner.
@@ -51,7 +47,33 @@ Sources: C = calipers, S = 600 dpi scan, D = maker's drawing, P = read from phot
 
 ## Bolts
 
-Everything comes from the black kit: 3 M3×8, 5 M3×12, 9 M3×16, 7 M3×20, 10 M3×30 and 34 nuts, plus 4 washers. There is no M3×10 or M3×6. `layout.py` holds the sizes.
+Everything comes from the black kit: 3 M3×8, 7 M3×12, 9 M3×16, 7 M3×20, 10 M3×30 and 36 nuts, plus 4 washers for the knee plate. There is no M3×10 or M3×6. `layout.py` holds the sizes.
+
+Not under the left bolt of the Waveshare board: a washer, 6.85 across, does not fit beside the corner column there.
+
+## The Waveshare board in the case
+
+From the maker's 3D model of version 1 and the drawing of version 2. **Only version 2 ("VER 2.0" on the back) is supported, and no real board has been measured yet.**
+
+- **Place.** It lies parts side down with the modem end to the right, X 24.0 to 134.0 and Y 6.5 to 37.0 in the front half, parts side at Z 22.5, back at Z 24.1.
+  The USB port meets the opening that is printed already. The front half was drawn for a LilyGO T-SIM7080G-S3, and its shape is the same for both boards.
+- **What holds it.** Two supports and two clamps from `print/waveshare-parts.gcode`. The left support stands on the shelf in the lower left corner, the right one on the floor.
+  M3×20 at (15.54, 7.28) and (160.85, 21.9), M3×12 at (142.3, 28.2) and (142.3, 10.45) into nuts in the right support. The heads of both M3×20 rest on little plastic (6 to 7 mm²): tighten them gently.
+- **Where it may be touched.** Both ends of the back, and on the parts side the corners and the outer 1.4 of the edge beside the modem. The modem's solder pads begin right after that.
+- **The battery holder comes off.** With it on, the board would overlap the MCP2515 by 11 and the CAN boards by 9. What is left of it may be 3 high.
+- **Wires** go in from the back. Their ends on the parts side are 1.5 at most, and on the back they lie 3 high at most.
+- **Not within reach when mounted:** SIM, antenna sockets, BOOT, RESET.
+
+Measure on the real board before printing:
+
+| What | Value to expect | Limit |
+|---|---|---|
+| Board | 110.0 × 30.45 × 1.6 | 110.4 × 30.8 |
+| USB port | middle 39.6 from the modem end, 3.22 above the back | ±0.5 |
+| Knob of the slide switch | 0.9 to 2.0 past the edge | 2.0 |
+| Bare edge beside the modem, USB side | about 1.7 | at least 1.4 |
+| SD socket, regulators H5 and H6 | 3.5 and 1.7 high | 3.5 |
+| Body of the USB plug | 10.16 × 4.66 | 12.0 × 6.2 |
 
 ## The space in the car (tape measure)
 
@@ -99,12 +121,8 @@ Rebuilt from 14 photos (nine from the driver's side, five from behind) and two L
 
 Settled (holes in parts-side letters):
 
-- **T-SIM.** Every pin is soldered or empty as in the guide. The wires stand on the parts side and leave over the edge without USB, in the half
-  away from the GPS socket. Three more leave past the antenna end. Nothing leaves over the USB edge. Solder touches or almost touches the
-  corner hole at DC1, so no metal and no pressure there.
 - **MCP2515.** No pin header: wires go straight into the holes. A bare strand repairs SO and a resistor lies along the header edge, so nothing
   may press there. The corner hole beside VCC is not clear.
-- **Small CAN boards.** Wires leave over the pad edge. Board E is on the engine bus.
 - **OBD cable.** Orange pair in A13, green pair in A10. The four bus wires are lengthened with red joints about 40 long, right at the jacket.
   After the joints both pairs are blue and white/blue.
 - **Driver board.** Nine IRLZ44N, tabs toward row 1. Relay wires leave over row 1, fob wires over row 18, nothing over the X edge. Smallest gap
@@ -121,21 +139,16 @@ Settled (holes in parts-side letters):
   Sleeves stand out up to 26 (START 87). The red joint turns 50 to 60 degrees at most, so it needs about 50 in front of the blades.
 - **Holders and sensor on the leads.** F1 about 45 × 38, F_BOX about 28 × 43, sensor board about 38 × 15, splices up to 12 across.
 
-Shortest wire of each pair, joint to joint, from the photos (more likely too short than too long):
+Shortest wire of each pair, joint to joint, from the photos (more likely too short than too long). The wires of the controller board were measured on the T-SIM and move over to the Waveshare board.
+Wires to the two CAN boards and the MCP2515 are new and 200 long. The tightest one on the Waveshare board is the ground wire from power W9: 90% of its length.
 
 | Pair | Shortest |
 |---|---|
 | Logic to driver | not measurable. Blue (T10 or W13 to A7) 170 to 260. The other nine cannot be followed |
-| Logic to T-SIM | 105 to 130 |
-| Logic to MCP2515 | 110 to 130 |
-| Logic to small CAN boards | 110 to 150 |
-| MCP2515 to small CAN board 2 | 115 to 140 |
-| T-SIM to power | 125 to 150 |
-| T-SIM to MCP2515 | 130 to 170 |
-| T-SIM to small CAN board E | 145 to 185 |
+| Logic to controller board | 105 to 130 |
+| Controller board to power | 125 to 150 |
 | Power to buck | 140 to 155 |
 | Power to relays | 135 to 165 |
-| Power to small CAN boards | 130 to 175 |
 | Logic to fob | 150 to 165 |
 | Driver to relays | 190 to 300 |
 | Driver to fob | 200 to 250 |
@@ -143,12 +156,11 @@ Shortest wire of each pair, joint to joint, from the photos (more likely too sho
 ## Antennas
 
 - **LTE sticker** 110 × 20 on 120 of cable. Antenna makers ask for about 20 to the nearest metal. Inside the case that is impossible, so it goes on a
-  solid block behind the rear face (`ANTENNA` in `layout.py`), 15 off the case and about 18 from the relay nuts. The cable runs from the socket at the
-  bottom right of the T-SIM through a corner of the GPS opening and along the bottom: 87 to 97 of its 120, if it leaves the sticker at one end or in the
-  middle. Where it leaves the sticker is not measured.
-- **GPS** patch on 50 of thin cable, lengthened with 6.8 TV coax. The opening beside the GPS socket is 7.6 square. The joint sits inside, about 15 from the
-  wall. A cable tie on each side of the wall holds the coax. Do not cut the coax before the case is in the car: it leaves at the bottom and turns up in a
-  wide loop, so it needs more than the 70 in the guide.
+  solid block behind the rear face (`ANTENNA` in `layout.py`), 15 off the case and about 18 from the relay nuts. The lead comes up past the modem end of the board,
+  leaves through the GPS opening and runs along the bottom: 107 to 117 of its 120. Turn the end with the cable toward the opening. Where it leaves the sticker is not measured.
+- **GPS** antenna, active, on an adapter lead. Only the thin lead goes through the GPS opening, 7.6 square, together with the LTE lead. About 50 of it stays inside. The SMA joint stays outside:
+  it is about 9 across the corners, too thick for the opening, and inside it would hit the driver board. `ANTENNA_LEADS` in `components.py` holds the way of both leads,
+  0.6 or more from plastic and 1.5 or more from the bolt heads. The antenna's own cable is tied to the OBD cable outside.
 - Neither is proven until a signal test in the car.
 
 ## Last measurements
@@ -159,7 +171,6 @@ Shortest wire of each pair, joint to joint, from the photos (more likely too sho
 | Thickest wire tangle, pressed lightly | 30 | 43 high over 43 × 40 above the logic board's left part, 26 beside it |
 | Black sleeve on the F_BOX lead | 11.5 | 12.5 wide opening down to the floor, so that it can slant toward the engine |
 | One thick relay lead | 4.06 | 5.0 high opening |
-| T-SIM | USB-C port 1.35 out, power switch 2.44 out, underside to the top of the port 4.56 | 3 left beside the edge |
 | Buck at its thickest, wires included | 4.96 | 6.9 |
 | Foam | 2 | squeezed to 1.2 under the relays and over the buck, 2 between relays |
 | Hole shrinkage of the printers | not measured | nut slots 5.9 wide and 2.75 high for nuts of 5.5 × 2.3 |
@@ -172,10 +183,10 @@ Shortest wire of each pair, joint to joint, from the photos (more likely too sho
 
 ## Printing (PrusaSlicer 2.9.6)
 
-`plates.py` writes one project and one G-code file for each of four Prusa MINI+ printers, and one for the CAN brackets, into `print/` and reads every file back. There are no print pauses: every nut slides into its own slot, 27 from the outer walls and 5 from inside. STL and STEP
+`plates.py` writes one project and one G-code file for each of four Prusa MINI+ printers, one for the CAN brackets and one for the Waveshare board's supports and clamps, into `print/` and reads every file back. There are no print pauses: every nut slides into its own slot, 27 from the outer walls and 5 from inside. STL and STEP
 of every part are in `print/parts/`. 0.4 nozzle, 0.25 layers. One small support, only inside the USB opening, because its
 13 wide roof gave a "Long bridging extrusions" warning. `plates.py` fails on any slicer warning. Spacers and clamps: 4 outlines of 0.45, 240. The two
-halves: 3 outlines of 0.55, 4 top layers, adaptive cubic, 245 (`FASTER` in `plates.py`). Front half 4 h 51, rear half 4 h 31, spacers and antenna block 1 h 31, clamps 1 h 27.
+halves: 3 outlines of 0.55, 4 top layers, adaptive cubic, 245 (`FASTER` in `plates.py`). Front half 4 h 51, rear half 4 h 31, spacers and antenna block 1 h 31, clamps 1 h 27, Waveshare parts 49 min. The two controller clamps and the plain relay clamp in `printer-4-clamps` are not used.
 Use 0.4 nozzles: the two halves need accurate nut slots.
 
 ## CAN boards
@@ -185,7 +196,7 @@ Two SN65HVD230 modules (seller: 28 × 10, 11 tall with the screw terminal, no ho
 - **Small boards:** in two pockets on the relay clamp, 0.4 of play all round. One bar with 2 mm foam presses on both chips (about 1.4 between chip and bar). It hooks into a window at
   one end, one M3×12 holds the other. Where the chip and the yellow pins sit was read off the seller's picture (`UNCONFIRMED` in `components.py`): measure one board before printing.
 - **MCP2515:** on a shelf above the fob, on the fob clamp's two bolts (M3×30), held by three M3×8. The hole beside VCC gets no bolt.
-- **The corner made for an older small CAN board ("board E")** in the front half stays empty, with its two nut slots. A bare module does not fit there: 29.6 between the bolt heads and the logic board, no room for wires.
+- **The corner made for an older small CAN board** in the front half carries the left support of the Waveshare board. One of its two nut slots is used, the one nearest the corner.
 - **Print file:** `print/extra-can-parts.gcode`: relay clamp, bar, shelf. The plain relay clamp in `printer-4-clamps` is not used.
 - The wire tangle has 32 on average beside the shelf and needs 30.
 
@@ -194,5 +205,6 @@ Two SN65HVD230 modules (seller: 28 × 10, 11 tall with the screw terminal, no ho
 - How much the printers shrink holes. The nut slots are loose for that reason.
 - The plate's exact scale (checked over the whole likely range).
 - The nine logic to driver wires that cannot be followed in the photos (`reach.py` uses 85).
+- The real Waveshare board: every size of it comes from drawings.
 - Where the cable leaves the LTE sticker. The sticker can be turned round on its block, so it does not matter for the print.
 - Antenna reception, heat and vibration. Only the real case in the car can show them.
