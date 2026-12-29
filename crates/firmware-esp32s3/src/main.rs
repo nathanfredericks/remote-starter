@@ -39,6 +39,7 @@
 #![no_std]
 #![no_main]
 
+mod at;
 mod axp2101;
 #[cfg(feature = "bench")]
 mod bench;
@@ -99,6 +100,7 @@ use rstart_core::{CanBus, CanProfileConfig, HardwareWatchdog, RelayOutputs};
 #[cfg(feature = "bench")]
 use rstart_proto::UNKNOWN_CABIN_C_X10;
 
+use crate::at::{ModemConfig, ModemTimingConfig};
 use crate::axp2101::Axp2101;
 #[cfg(feature = "bench")]
 use crate::bench::BenchCommand;
@@ -118,7 +120,7 @@ use crate::inputs_adc::{CabinInput, EspSafetyInputs};
 use crate::mcp23017::Mcp23017;
 use crate::modem_uart::ModemUart;
 use crate::ota_storage::{EspOtaStorage, OtaSlot};
-use crate::sim7080g::{ModemConfig, ModemTimingConfig, Sim7080g};
+use crate::sim7080g::Sim7080g;
 use crate::timed_i2c::TimedI2c;
 
 /// How long the engine runs after a start sent from the bench (s).

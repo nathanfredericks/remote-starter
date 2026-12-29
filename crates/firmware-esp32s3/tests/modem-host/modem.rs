@@ -14,6 +14,8 @@ impl Heap {
     }
 }
 
+#[path = "../../src/at.rs"]
+mod at;
 #[path = "../../src/axp2101.rs"]
 mod axp2101;
 #[path = "../../src/link.rs"]
@@ -34,9 +36,10 @@ use embedded_hal_async::i2c::{I2c, Operation};
 use embedded_io_async::{ErrorKind, ErrorType, Read, Write};
 use rstart_core::{CellularModem, GnssFix, HalError};
 
+use at::{ModemConfig, ModemTimingConfig};
 use axp2101::{Axp2101, AXP2101_ADDR};
 use link::DualLink;
-use sim7080g::{ModemConfig, ModemTimingConfig, Sim7080g};
+use sim7080g::Sim7080g;
 
 /// What happens to the reply of a command that starts with `prefix`, `times` times.
 struct Fault {
