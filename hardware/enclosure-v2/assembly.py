@@ -119,7 +119,8 @@ STORY = [
     text("<b>You can't reach the SIM, the antenna sockets or the BOOT and RESET buttons afterwards.</b> So do these three first:"),
     Spacer(1, 2),
     steps(["<b>SIM:</b> put it in the same way as for the USB tests.",
-           "<b>Switches on the back:</b> CAM, HUB, 4G and USB still OFF. The slide switch at the edge OFF. Never set HUB and 4G ON together.",
+           "<b>Switches on the back:</b> CAM, HUB, 4G and USB still OFF. The slide switch at the edge OFF. "
+           "Only if your computer needs HUB ON to find the board, leave HUB ON, with 4G OFF. <b>Never set HUB and 4G ON together.</b>",
            "<b>Antenna leads:</b> LTE on the socket MAIN, the GPS adapter on the socket GNSS. Press each straight down until it clicks. Put a small piece of tape across both. The socket at the WiFi end stays empty."]),
     Spacer(1, 3),
     picture("board-goes-in.png", 130 * mm),
@@ -216,7 +217,7 @@ STORY = [
            "open it and look for a wire on the rim. Never pull the halves together with the bolts."),
     KeepTogether([
         text("7. Mount it behind the knee plate", HEAD),
-        text("Disconnect the battery first and wait 5 minutes."),
+        text("Stop here until the chapter Check your car in docs/build.md is done. Then disconnect the battery and wait 5 minutes."),
         Spacer(1, 3),
         steps(["Try the case behind the knee plate, from below on the pedal side. If it doesn't go in, take the antenna block off and stick that antenna somewhere else, "
                "2 cm or more from metal.",
