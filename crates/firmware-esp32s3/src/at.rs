@@ -234,6 +234,52 @@ impl<'a, U: Read + Write> AtPort<'a, U> {
         Ok(n - 2)
     }
 
+    /// Reads the reply of a command that ends with `OK` and also reports its result in a line
+    /// starting with `prefix`, whichever comes first. On success `self.rx_buf[..n]` holds the
+    /// rest of that line (without `\r\n`).
+    pub async fn read_result(&mut self, prefix: &[u8], timeout_ms: u64) -> Result<usize, HalError> {
+        let (n, _) = self.read_until(&[OK], timeout_ms).await?;
+        let Some(pos) = find_subslice(&self.rx_buf[..n], prefix) else {
+            return self.wait_line(prefix, timeout_ms).await;
+        };
+        let start = pos + prefix.len();
+        let rest = &self.rx_buf[start..n];
+        let len = rest.iter().position(|&b| b == b'\r').unwrap_or(rest.len());
+        self.rx_buf.copy_within(start..start + len, 0);
+        Ok(len)
+    }
+
+    /// Reads the `len` bytes of a datagram into `buf`, whatever is in them, and then the `OK`
+    /// behind them. Returns the length in `buf`; what does not fit is dropped.
+    pub async fn read_datagram(
+        &mut self,
+        len: usize,
+        buf: &mut [u8],
+        deadline: Instant,
+    ) -> Result<usize, HalError> {
+        for i in 0..len {
+            let byte = self.read_byte(deadline).await?;
+            if let Some(to) = buf.get_mut(i) {
+                *to = byte;
+            }
+        }
+
+        // The datagram is in: a missing end neither loses it nor keeps the main loop waiting.
+        let mut tail_len = 0usize;
+        while Instant::now() < deadline && tail_len < 32 {
+            let wait_ms = self.cfg.timing.uart_read_slice_ms / 2;
+            let Ok(Some(byte)) = self.read_byte_within(wait_ms).await else {
+                break;
+            };
+            self.rx_buf[tail_len] = byte;
+            tail_len += 1;
+            if contains_bytes(&self.rx_buf[..tail_len], b"OK\r\n") {
+                break;
+            }
+        }
+        Ok(len.min(buf.len()))
+    }
+
     /// Waits up to [`SIM_READY_WAIT_MS`] for `AT+CPIN?` to report `READY` (right after
     /// power-on the SIM can answer "busy" for a moment), or [`SIM_ABSENT_WAIT_MS`] when the
     /// modem reports no SIM inserted. Without a ready SIM there is no attach, so the 60 s
@@ -300,6 +346,11 @@ impl<'a, U: Read + Write> AtPort<'a, U> {
 /// Prints which step of getting on the air failed: a wrong APN must not look like no coverage.
 pub fn failed(step: &'static str) -> impl FnOnce(&HalError) {
     move |e| esp_println::println!("modem: {step} failed ({e:?})")
+}
+
+/// The accuracy of a position (m) that goes with a tenfold HDOP: about 5 m for each 1.0.
+pub fn accuracy_m(hdop_x10: u32) -> u16 {
+    (hdop_x10.saturating_mul(5) / 10).clamp(1, u32::from(u16::MAX)) as u16
 }
 
 /// Parses a decimal number, and keeps `frac_digits` digits after the point.

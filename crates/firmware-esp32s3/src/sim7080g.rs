@@ -37,8 +37,8 @@ use embedded_io_async::{Read, Write};
 use rstart_core::{utc_from_cgnsinf, CellularModem, GnssFix, HalError};
 
 use crate::at::{
-    contains_bytes, failed, find_subslice, is_error_reply, parse_fixed_u32, parse_u32, AtPort,
-    ModemConfig, SimState, StackBuf, OK,
+    accuracy_m, contains_bytes, failed, find_subslice, is_error_reply, parse_fixed_u32, parse_u32,
+    AtPort, ModemConfig, SimState, StackBuf, OK,
 };
 
 use super::axp2101::Axp2101;
@@ -289,15 +289,9 @@ where
             "AT+CAOPEN=0,0,\"UDP\",\"{}\",{}",
             self.at.cfg.relay_host, self.at.cfg.relay_port
         );
-        let n = self.at.send_at(open_cmd.as_bytes(), open_ms).await?;
-        let result = match find_subslice(&self.at.rx_buf[..n], b"+CAOPEN: ") {
-            Some(pos) => parse_caopen_result(&self.at.rx_buf[pos + 9..n]),
-            None => {
-                let len = self.at.wait_line(b"+CAOPEN: ", open_ms).await?;
-                parse_caopen_result(&self.at.rx_buf[..len])
-            }
-        };
-        if result != Some(0) {
+        self.at.write_cmd(open_cmd.as_bytes()).await?;
+        let n = self.at.read_result(b"+CAOPEN: ", open_ms).await?;
+        if parse_caopen_result(&self.at.rx_buf[..n]) != Some(0) {
             return Err(HalError::ModemError);
         }
         Ok(())
@@ -487,29 +481,7 @@ where
             }
         };
 
-        // Read exact binary payload length so embedded `\r\nOK\r\n` bytes never truncate ciphertext.
-        for i in 0..pkt_len {
-            let byte = self.at.read_byte(deadline).await?;
-            if let Some(to) = buf.get_mut(i) {
-                *to = byte;
-            }
-        }
-
-        // Drain trailing `\r\nOK\r\n` after binary payload. The packet is in: a missing end
-        // neither loses it nor keeps the main loop waiting.
-        let mut tail_len = 0usize;
-        while Instant::now() < deadline && tail_len < 32 {
-            let Ok(Some(byte)) = self.at.read_byte_within(t.uart_read_slice_ms / 2).await else {
-                break;
-            };
-            self.at.rx_buf[tail_len] = byte;
-            tail_len += 1;
-            if contains_bytes(&self.at.rx_buf[..tail_len], b"OK\r\n") {
-                break;
-            }
-        }
-
-        Ok(pkt_len.min(buf.len()))
+        self.at.read_datagram(pkt_len, buf, deadline).await
     }
 
     async fn acquire_gnss_fix(&mut self, timeout_ms: u32) -> Result<Option<GnssFix>, HalError> {
@@ -566,9 +538,8 @@ pub fn parse_cgnsinf(resp: &str) -> Option<GnssFix> {
 
     let lat_e7 = parse_coord_e7(lat_str)?;
     let lon_e7 = parse_coord_e7(lon_str)?;
-    // Approximate horizontal accuracy in meters from HDOP (HDOP * 5 m, clamped to u16).
     let hdop_x10 = parse_fixed_u32(hdop_str, 1).unwrap_or(20);
-    let acc_m = (hdop_x10.saturating_mul(5) / 10).clamp(1, u16::MAX as u32) as u16;
+    let acc_m = accuracy_m(hdop_x10);
 
     Some(GnssFix {
         lat_e7,

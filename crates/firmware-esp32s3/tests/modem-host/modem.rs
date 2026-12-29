@@ -22,24 +22,23 @@ mod axp2101;
 mod link;
 #[path = "../../src/sim7080g.rs"]
 mod sim7080g;
+mod support;
 
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
-use std::future::{poll_fn, Future};
 use std::rc::Rc;
-use std::sync::{Mutex, MutexGuard};
-use std::task::{Context, Poll, Waker};
+use std::sync::MutexGuard;
 
 use embassy_time::{Duration, Instant, MockDriver};
 use embedded_hal::digital::OutputPin;
 use embedded_hal_async::i2c::{I2c, Operation};
-use embedded_io_async::{ErrorKind, ErrorType, Read, Write};
 use rstart_core::{CellularModem, GnssFix, HalError};
 
 use at::{ModemConfig, ModemTimingConfig};
 use axp2101::{Axp2101, AXP2101_ADDR};
 use link::DualLink;
 use sim7080g::Sim7080g;
+use support::{hold_clock, run, FakePort, Pin, Uart};
 
 /// What happens to the reply of a command that starts with `prefix`, `times` times.
 struct Fault {
@@ -125,29 +124,6 @@ impl FakeModem {
         });
     }
 
-    fn receive(&mut self, byte: u8) {
-        if !self.running || self.hung {
-            return;
-        }
-        if let Some((left, prompt_at)) = self.input {
-            if Instant::now() < prompt_at + INPUT_TIME {
-                self.sent.push(byte);
-                self.input = Some((left - 1, prompt_at));
-                if left == 1 {
-                    self.input = None;
-                    self.to_driver.extend(b"\r\nOK\r\n");
-                }
-                return;
-            }
-            self.input = None;
-        }
-        self.line.push(byte);
-        if self.line.ends_with(b"\r\n") {
-            let line = std::mem::take(&mut self.line);
-            self.command(std::str::from_utf8(&line).unwrap().trim_end());
-        }
-    }
-
     fn command(&mut self, cmd: &str) {
         self.searched_deaf |= cmd == "AT+CGNSINF" && !self.antenna_on();
         let fault = self
@@ -195,12 +171,6 @@ impl FakeModem {
         }
     }
 
-    /// Working on a CASEND: it says nothing until the prompt.
-    fn is_busy(&self) -> bool {
-        self.input
-            .is_some_and(|(_, prompt_at)| Instant::now() < prompt_at)
-    }
-
     /// PWRKEY held for 1 s or more switches the module on, or off if it runs.
     fn key(&mut self, down: bool) {
         if down {
@@ -214,46 +184,40 @@ impl FakeModem {
     }
 }
 
+impl FakePort for FakeModem {
+    fn receive(&mut self, byte: u8) {
+        if !self.running || self.hung {
+            return;
+        }
+        if let Some((left, prompt_at)) = self.input {
+            if Instant::now() < prompt_at + INPUT_TIME {
+                self.sent.push(byte);
+                self.input = Some((left - 1, prompt_at));
+                if left == 1 {
+                    self.input = None;
+                    self.to_driver.extend(b"\r\nOK\r\n");
+                }
+                return;
+            }
+            self.input = None;
+        }
+        self.line.push(byte);
+        if self.line.ends_with(b"\r\n") {
+            let line = std::mem::take(&mut self.line);
+            self.command(std::str::from_utf8(&line).unwrap().trim_end());
+        }
+    }
+
+    /// Working on a CASEND it says nothing until the prompt.
+    fn waiting(&mut self) -> Option<&mut VecDeque<u8>> {
+        let is_busy = self
+            .input
+            .is_some_and(|(_, prompt_at)| Instant::now() < prompt_at);
+        (!is_busy).then_some(&mut self.to_driver)
+    }
+}
+
 type Shared = Rc<RefCell<FakeModem>>;
-
-struct Uart(Shared);
-
-impl ErrorType for Uart {
-    type Error = ErrorKind;
-}
-
-impl Read for Uart {
-    async fn read(&mut self, buf: &mut [u8]) -> Result<usize, ErrorKind> {
-        poll_fn(|_| {
-            let mut modem = self.0.borrow_mut();
-            if modem.is_busy() {
-                return Poll::Pending;
-            }
-            let waiting = &mut modem.to_driver;
-            let n = waiting.len().min(buf.len());
-            for (to, byte) in buf.iter_mut().zip(waiting.drain(..n)) {
-                *to = byte;
-            }
-            if n == 0 {
-                return Poll::Pending;
-            }
-            Poll::Ready(Ok(n))
-        })
-        .await
-    }
-}
-
-impl Write for Uart {
-    async fn write(&mut self, buf: &[u8]) -> Result<usize, ErrorKind> {
-        let mut modem = self.0.borrow_mut();
-        buf.iter().for_each(|b| modem.receive(*b));
-        Ok(buf.len())
-    }
-
-    async fn flush(&mut self) -> Result<(), ErrorKind> {
-        Ok(())
-    }
-}
 
 struct Pmu(Shared);
 
@@ -281,38 +245,19 @@ impl I2c for Pmu {
     }
 }
 
-/// An output pin that reports each level to `on_level`.
-struct Pin<F: FnMut(bool)>(F);
-
-impl<F: FnMut(bool)> embedded_hal::digital::ErrorType for Pin<F> {
-    type Error = std::convert::Infallible;
-}
-
-impl<F: FnMut(bool)> OutputPin for Pin<F> {
-    fn set_low(&mut self) -> Result<(), Self::Error> {
-        (self.0)(false);
-        Ok(())
-    }
-    fn set_high(&mut self) -> Result<(), Self::Error> {
-        (self.0)(true);
-        Ok(())
-    }
-}
-
 /// The driver on a new fake modem. The tests share one simulated clock, so each holds the lock.
 fn driver() -> (MutexGuard<'static, ()>, Shared, impl CellularModem) {
     concrete_driver()
 }
 
-type Driver<P, D> = Sim7080g<'static, Uart, P, D, Pmu>;
+type Driver<P, D> = Sim7080g<'static, Uart<FakeModem>, P, D, Pmu>;
 
 fn concrete_driver() -> (
     MutexGuard<'static, ()>,
     Shared,
     Driver<impl OutputPin, impl OutputPin>,
 ) {
-    static CLOCK: Mutex<()> = Mutex::new(());
-    let clock = CLOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let clock = hold_clock();
     let modem = Shared::default();
     let key = modem.clone();
     let driver = Sim7080g::new(
@@ -328,17 +273,6 @@ fn concrete_driver() -> (
         },
     );
     (clock, modem, driver)
-}
-
-/// Runs `fut` to its end, moving the simulated clock on 1 ms whenever it waits.
-fn run<F: Future>(fut: F) -> F::Output {
-    let mut fut = std::pin::pin!(fut);
-    loop {
-        if let Poll::Ready(out) = fut.as_mut().poll(&mut Context::from_waker(Waker::noop())) {
-            return out;
-        }
-        MockDriver::get().advance(Duration::from_millis(1));
-    }
 }
 
 #[test]
