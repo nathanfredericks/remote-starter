@@ -71,7 +71,8 @@ pub struct ModemTimingConfig {
 }
 
 impl ModemTimingConfig {
-    /// The waits of a `SIM7080G`.
+    /// The waits of a `SIM7080G`. The `SIM7670G` driver takes them too, and has its own for the
+    /// commands that need longer.
     pub const fn default_config() -> Self {
         Self {
             at_short_timeout_ms: 2_000,

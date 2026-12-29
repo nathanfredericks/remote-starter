@@ -18,6 +18,10 @@ name = "modem"
 path = "modem.rs"
 
 [[test]]
+name = "sim7670g"
+path = "sim7670g.rs"
+
+[[test]]
 name = "ota_storage"
 path = "ota_storage.rs"
 
