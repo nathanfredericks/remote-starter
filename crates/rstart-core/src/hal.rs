@@ -344,6 +344,11 @@ pub trait CellularModem {
     /// Takes away the modem's supply until the next power-on. Ends a hang, which nothing else
     /// does, and is the one sure way to have it off.
     async fn cut_supply(&mut self) -> Result<(), HalError>;
+    /// Brings the modem to a clean stop before a planned restart of the module, for a board on
+    /// which that restart also cuts the modem's supply. The restart may still be called off: then
+    /// the modem is used again as after [`Self::power_off`]. The future may be dropped at any
+    /// await, because the restart does not wait for ever.
+    async fn before_restart(&mut self) {}
     /// Sends a single UDP datagram.
     async fn udp_send(&mut self, data: &[u8]) -> Result<(), HalError>;
     /// Receives a single UDP datagram into `buf`, returning its byte length.

@@ -1,5 +1,7 @@
 //! The last things before a sleep and before a restart.
 
+use core::future::Future;
+
 use rstart_proto::{Command, Packet, ParkSource};
 
 use super::module::{Answers, Module};
@@ -287,6 +289,103 @@ fn no_power_loss_keeps_a_new_state_without_its_alert() {
                 break;
             }
         }
+    });
+}
+
+/// Goes on until the modem has begun to stop for a restart, and then does `then`. Returns how the
+/// passes ended, or `None` if they still go on when `then` is over.
+async fn while_the_modem_stops(
+    module: &mut Module,
+    then: impl Future<Output = ()>,
+) -> Option<Next> {
+    let (world, network) = (module.world.clone(), module.network.clone());
+    let events = async {
+        while network.calls_of("before_restart").is_empty() {
+            world.clock.sleep_ms(1).await;
+        }
+        then.await;
+    };
+    match select(module.run_to_end(5 * MINUTE_MS), events).await {
+        Either::First(next) => Some(next),
+        Either::Second(()) => None,
+    }
+}
+
+#[test]
+fn the_ticks_go_on_while_the_modem_stops_and_what_they_find_is_saved() {
+    let warm = AlertEvent::WarmupReady { coolant_c: 60 };
+    block_on(async {
+        let mut module = Module::new().await;
+        module.stage_update().await;
+        module.network.stop_ms.set(20_000);
+        module.world.longest_unfed_ms.set(0);
+        let world = module.world.clone();
+        let tick_alert = async {
+            world.clock.sleep_ms(10_000).await;
+            world.tick_alert.set(Some(warm));
+            pending::<()>().await;
+        };
+        let next = while_the_modem_stops(&mut module, tick_alert).await;
+        assert_eq!(next, Some(UPDATE));
+        let stops = module.network.calls_of("before_restart");
+        assert_eq!(stops.len(), 1);
+        assert!(module.world.now_ms() >= stops[0] + 20_000);
+        assert!(module.world.longest_unfed_ms.get() <= LONGEST_GAP_MS);
+
+        let mut module = module.reboot().await;
+        module.run(5_000).await;
+        assert!(module.alerts().contains(&warm));
+    });
+}
+
+#[test]
+fn a_key_turn_while_the_modem_stops_calls_the_restart_off() {
+    block_on(async {
+        let mut module = Module::new().await;
+        module.stage_update().await;
+        module.network.stop_ms.set(5_000);
+        let world = module.world.clone();
+        let key_drive = async { world.drive_on_key(0, 20_000).await };
+        let next = while_the_modem_stops(&mut module, key_drive).await;
+        assert_eq!(next, None);
+        assert_eq!(module.network.calls_of("before_restart").len(), 1);
+        assert_eq!(module.network.relay.borrow().car_keys.len(), 2);
+        assert_eq!(module.command(Command::Lock).await, CONFIRMED);
+
+        // It comes once the car is parked again.
+        assert_eq!(module.run_to_end(5 * MINUTE_MS).await, UPDATE);
+        assert_eq!(module.network.calls_of("before_restart").len(), 2);
+    });
+}
+
+#[test]
+fn an_output_that_is_on_after_the_modem_stopped_calls_the_restart_off() {
+    block_on(async {
+        let mut module = Module::new().await;
+        module.stage_update().await;
+        module.network.stop_ms.set(5_000);
+        let world = module.world.clone();
+        let output = async {
+            world.bench_output.set(true);
+            world.clock.sleep_ms(10_000).await;
+        };
+        // A write to flash with the output on would fail the test.
+        let next = while_the_modem_stops(&mut module, output).await;
+        assert_eq!(next, None);
+        module.world.bench_output.set(false);
+        assert_eq!(module.run_to_end(5 * MINUTE_MS).await, UPDATE);
+    });
+}
+
+#[test]
+fn a_modem_that_does_not_stop_holds_up_no_restart() {
+    block_on(async {
+        let mut module = Module::new().await;
+        module.stage_update().await;
+        module.network.hangs.set(Some("before_restart"));
+        assert_eq!(module.run_to_end(5 * MINUTE_MS).await, UPDATE);
+        let stop_ms = module.world.now_ms() - module.network.calls_of("before_restart")[0];
+        assert!((30_000..31_000).contains(&stop_ms), "{stop_ms}");
     });
 }
 

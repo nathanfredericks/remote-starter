@@ -148,6 +148,10 @@ impl<M: CellularModem> CellularModem for DualLink<M> {
         self.modem.cut_supply().await
     }
 
+    async fn before_restart(&mut self) {
+        self.modem.before_restart().await;
+    }
+
     async fn udp_send(&mut self, data: &[u8]) -> Result<(), HalError> {
         self.check_wifi()?;
         match self.policy.active() {

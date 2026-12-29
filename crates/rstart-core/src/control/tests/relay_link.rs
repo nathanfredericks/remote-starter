@@ -65,6 +65,8 @@ pub(super) struct Network {
     pub(super) out_of_reach: Cell<bool>,
     no_sim: Cell<bool>,
     power_on_ms: Cell<u64>,
+    /// How long the modem takes to stop before a restart.
+    pub(super) stop_ms: Cell<u64>,
     /// How long the modem looks for satellites.
     pub(super) fix_ms: Cell<u64>,
     /// The time that the satellites tell.
@@ -138,6 +140,11 @@ impl CellularModem for TestModem {
 
     async fn cut_supply(&mut self) -> Result<(), HalError> {
         self.call("cut_supply").await
+    }
+
+    async fn before_restart(&mut self) {
+        let _ = self.call("before_restart").await;
+        self.0.clock.sleep_ms(self.0.stop_ms.get()).await;
     }
 
     async fn udp_send(&mut self, data: &[u8]) -> Result<(), HalError> {

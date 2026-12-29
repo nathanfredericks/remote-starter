@@ -1,6 +1,8 @@
 //! The modem and the session with the relay.
 
+use core::future::{poll_fn, Future};
 use core::pin::pin;
+use core::task::Poll;
 
 use rstart_proto::{
     decode_udp_transport, encode_udp_handshake_init, encode_udp_transport, initiator_finish_paced,
@@ -18,6 +20,8 @@ use crate::{DataBudgetGovernor, ReconnectBackoff};
 const DATAGRAM_MAX: usize = 1_024;
 /// The time from one look for a datagram to the next (ms).
 const RECEIVE_EVERY_MS: u64 = 250;
+/// How long the modem may take to stop before a restart (ms).
+const STOP_MAX_MS: u64 = 30_000;
 
 /// Who the module is, and which relay it talks to.
 pub struct LinkKeys {
@@ -292,6 +296,27 @@ impl<B: Board> RelayLink<B> {
         self.watch.restart(car.now_ms());
         self.last_keepalive_ms = None;
         fix.unwrap_or(None)
+    }
+
+    /// Before a planned restart: gives the modem [`STOP_MAX_MS`] to stop.
+    pub(super) async fn before_restart(&mut self, car: &mut Car<B>) {
+        let clock = car.clock();
+        let mut stop = pin!(self.modem.before_restart());
+        let mut timeout = pin!(clock.sleep_ms(STOP_MAX_MS));
+        let stopped = poll_fn(|cx| {
+            let done = stop.as_mut().poll(cx).is_ready() || timeout.as_mut().poll(cx).is_ready();
+            if done {
+                Poll::Ready(())
+            } else {
+                Poll::Pending
+            }
+        });
+        car.guard(pin!(stopped)).await;
+    }
+
+    /// The restart was called off after [`Self::before_restart`]: a new session follows at once.
+    pub(super) fn restart_called_off(&mut self) {
+        self.session = None;
     }
 
     /// Before a deep sleep: the modem off, and its supply with it.

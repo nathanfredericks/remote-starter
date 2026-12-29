@@ -47,7 +47,8 @@ impl<B: Board> Controller<B> {
     }
 
     /// Restarts the module for an update, after a rollback and at the end of the reduced mode,
-    /// once the car is parked, nothing is on and nothing would be lost.
+    /// once the car is parked, nothing is on and nothing would be lost. The modem stops first. The
+    /// ticks go on meanwhile, so a key turn, for one, still calls the restart off.
     pub(super) async fn restart_when_ready(&mut self) -> Next {
         let now_ms = self.car.now_ms();
         let supervisor = &self.car.state.supervisor;
@@ -62,17 +63,13 @@ impl<B: Board> Controller<B> {
                 return Next::Again;
             }
         };
-        let settled = self.journal.alerts_settled();
-        let alerts_done = self.restart_gate.alerts_done(now_ms, settled);
-        let state = &self.car.state;
-        let ready = self.is_parked()
-            && !self.car.outputs_busy()
-            && state.supervisor.update_allowed(now_ms, &state.engine)
-            // Until then the trip is only in RAM.
-            && !state.drive.trip.is_awaiting_fix()
-            && alerts_done
-            && self.updates.bluetooth_done(now_ms);
-        if !ready {
+        if !self.may_restart() {
+            return Next::Again;
+        }
+        self.link.before_restart(&mut self.car).await;
+        if !self.may_restart() {
+            B::print(format_args!("restart: called off, the car is in use"));
+            self.link.restart_called_off();
             return Next::Again;
         }
         if self.save_everything("restart").await.is_err() {
@@ -81,6 +78,21 @@ impl<B: Board> Controller<B> {
             ));
         }
         Next::Restart(why)
+    }
+
+    /// Whether a restart that is wanted may come now.
+    fn may_restart(&mut self) -> bool {
+        let now_ms = self.car.now_ms();
+        let settled = self.journal.alerts_settled();
+        let alerts_done = self.restart_gate.alerts_done(now_ms, settled);
+        let state = &self.car.state;
+        self.is_parked()
+            && !self.car.outputs_busy()
+            && state.supervisor.update_allowed(now_ms, &state.engine)
+            // Until then the trip is only in RAM.
+            && !state.drive.trip.is_awaiting_fix()
+            && alerts_done
+            && self.updates.bluetooth_done(now_ms)
     }
 
     /// The last save before a "sleep" or a "restart" (`what`). It begins with what the ticks have
