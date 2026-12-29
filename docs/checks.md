@@ -27,6 +27,8 @@ Bench console commands in this file, such as `sense`, `hb stop` or `out m on`, a
 
 `bench.py` finds the board by itself, as `/dev/cu.usbmodem*` or `/dev/cu.wchusbserial*`. If it says that it found more than one port, add `--port <path>` with one of the names it prints. `--wait <seconds>` sets how long it shows the answer. It talks at 921600 baud. After a reset, the ESP32's own first lines come at 115200, so they look like nonsense. That is normal.
 
+**"Temporary build"** in a row means that you change the source for one test, flash it and undo the change afterwards. The repository has no such builds. If you cannot write one, leave the row open and note it. Do not count it as passed. Without the crash test in section 2, the module gets no power from the car.
+
 Two commands exist only for this board. Both answer `busy` while the modem connects or searches for satellites. Then try again later.
 
 | Command | What it does |
@@ -105,18 +107,19 @@ After **every** USB flash, read the line `update: running from`. A USB flash wri
 This decides whether you keep the board. **Solder nothing to it, and leave the battery holder on, until the rows marked "Must pass" have passed.** You need a bench build with your own `RSTART_*` values, a relay that runs, your SIM and both antennas.
 
 - Unplug USB before you put the SIM or an antenna in or take it out. LTE goes on the socket MAIN, GPS on GNSS.
-- Join IO10 to GND with a jumper wire. With nothing on it, IO10 can look like an empty battery, and after 30 minutes the board may go to sleep for 4 hours. Without a jumper, press RESET before each long test. Take the jumper out before you wire the board.
+- With USB unplugged, join IO10 to GND with a jumper wire. Use the GND at the antenna end of the right row (R1): the one below IO14 is beside 5V. With nothing on it, IO10 can look like an empty battery, and after 30 minutes the board may go to sleep for 4 hours. Without a jumper, press RESET before each long test. Take the jumper out before you wire the board.
+- Either way the board takes its battery for bad after 30 minutes. It then reports to the relay only every 10 minutes and may raise a low-battery alert. That is normal here.
 - IO8 and IO9 are open too. So the log may show a brake press or a fault of the START wire. It means nothing here. Once the module is wired, type `clear`.
 - `expander: no answer` and an expander fault are normal here, because there is no expander yet.
 
 | Test | Do | Expect | If not |
 |---|---|---|---|
 | Modem off and on | **Leave the SIM out.** Watch the log for about 8 minutes after the start | `modem: no SIM ready (AT+CPIN?); not attaching` and `modem: off, next attempt in N s`, each three times. No boot text in between | Boot text: the modem's start pulls the supply down. Try another USB port and cable. If it stays, send the board back |
-| Modem supply when off | During the last long wait of that test, 20 s or more after `modem: off`, measure DC volts from the modem's supply to GND. On the maker's drawing it is VVBAT, at the capacitors C62 and C63 | Under 0.1 V | A hung modem may then not restart. **The firmware needs a change first.** Do not use the board in the car |
+| Modem supply when off | During the last long wait of that test, 20 s or more after `modem: off`, measure DC volts from the modem's supply to GND. On the maker's drawing it is VVBAT, at the capacitors C62 and C63 | Under 0.1 V | You cannot find them for certain: do not guess with the probe, leave this open and write it down. More than 0.1 V: a hung modem may not restart. **The firmware needs a change first.** Do not use the board in the car |
 | APN | SIM in. With a temporary build that prints the answer to `AT+CGDCONT?` twice: right after the modem starts, and again when the SIM is ready | Entry 1 names your APN both times. If it changes in between, the driver puts it right, which costs a second attach | Write down both answers. The next rows show whether the driver copes |
 | **SIM. Must pass** | SIM in, LTE antenna on, restart | No line `modem: no SIM ready` | Take the SIM out, put it in again the right way round. Try a second SIM |
 | **Network. Must pass** | Watch the log for 3 minutes | No line `modem: network attach (AT+CGATT?) failed` | `modem: registration status 3`: the network refuses this SIM. Ask its provider about LTE Cat 1 and roaming. `2`: still searching. Try the other antenna, or outdoors |
-| **Relay. Must pass** | Leave it for 15 minutes | The relay shows `online: true` all the time, and `last_seen_ms_ago` starts again at least every 3 minutes | The log names the step that failed. See "Modem and relay link" in section 3 |
+| **Relay. Must pass** | Press RESET. Once it is online, leave it for 15 minutes | The relay shows `online: true` all the time, and `last_seen_ms_ago` starts again at least every 3 minutes | The log names the step that failed. See "Modem and relay link" in section 3 |
 | **GPS. Must pass** | Outdoors, GPS antenna on, restart | The app or the status shows the right place within a few minutes | Restart and wait again with a clear view of the sky. Check the plug on GNSS |
 | Voltage | `modem volts`, three times | 3.4 to 4.4 V. Write it down | Lower: another cable or USB port |
 | Joined replies | `modem dns`, three times | `the replies arrive apart` for "read on request" | `JOINED` there but apart for "pushed": the receive code needs a change. **`JOINED` for both: stop.** The packets would need a new format. `NO VERDICT`: try again |
@@ -140,7 +143,7 @@ If you write a temporary build that sends modem commands by hand, never send `AT
 
 **Do these before the module is installed. No car wire may be spliced to it, and the constant (battery) lead must not reach any car wire.** On an installed module, `out m on`, `out run on` and `out start on` can crank the engine.
 
-- Relay, fob and sense checks need 12 V power as well as USB. The CAN boards get their power from USB too.
+- Relay and fob checks, and `sense` with 12 V on a lead, need 12 V power as well as USB. The CAN boards get their power from USB too. **Without a bench supply, leave these rows for [the car tests](#in-the-car-with-only-the-obd-plug).** Do not plug into the car for them before the crash test has passed.
 - Before the controller board is ever powered from 12 V, meter the regulator output: 4.75 to 5.25 V.
 - Do the [meter check](build.md#58-meter-check-before-power) first, after any soldering.
 - If the reset line does not fall on `hb stop` and on `kill`, do not go on to car power. The crash test in section 2 must have passed too.
@@ -153,7 +156,7 @@ If you write a temporary build that sends modem commands by hand, never send `AT
 |---|---|---|
 | `sense`; meter on expander pin 18 | `expander: answers`, `reset line (pin 18): high`, about 3.1 V | Check expander supply, address pins, I2C wiring and the two [I2C resistors](build.md#52-logic-board-expander-and-heartbeat) |
 | `hb stop`, then `hb start`, five times | Pin 18 low and `expander: no answer, N ms after hb stop`, N under 3500 | Check the heartbeat capacitors and diodes. C1 becomes 1 uF |
-| `hb stop` once more with the cabin sensor on all the time: join its + to 3V3 with a jumper wire, and take that off afterwards | The same, N under 3500 | IO4 and IO5 are joined somewhere. Do not go on |
+| `hb stop` once more with the cabin sensor on all the time: unplug USB, join the sensor's + to 3V3 with a jumper wire, plug in USB. Unplug again to take it off | The same, N under 3500 | IO4 and IO5 are joined somewhere. Do not go on |
 | `hb stop` twice within 1 s | Second says `heartbeat: already stopped`; one decay time printed | |
 | `kill`, then `release` | `kill: held, the expander stopped answering after N ms`, N near 0; relays drop | `FAILED and released`: IO4 to pin 18 is open |
 | `hb stop`, wait for silence, `kill` | `held, but NOT CHECKED`. Then `release`, `hb start`, wait for `expander: answers`, `kill`: normal result | |
@@ -183,7 +186,7 @@ If you write a temporary build that sends modem commands by hand, never send `AT
 
 | Do | Expect | If not |
 |---|---|---|
-| The send test of the engine board in [build.md](build.md#56-can-power-switch-and-can-boards): OBD plug out of the car, two 100 ohm resistors side by side from CANH to CANL, the board made to send all the time | **1.5 V or more** across the resistors | Replace the board. A self-test alone does not show this fault: a board can pass it and still send nothing |
+| Only if you have not done it yet, the send test of the engine board in [build.md](build.md#56-can-power-switch-and-can-boards): OBD plug out of the car, two 100 ohm resistors side by side from CANH to CANL, the board made to send all the time | **1.5 V or more** across the resistors | Replace the board. A self-test alone does not show this fault: a board can pass it and still send nothing |
 | Take the two resistors off. Ohms from OBD 6 to 14 | Well above 120 ohm | A resistor is still on, or the yellow cap |
 | `can on`, `sense` | `body bus: MCP2515 answers`, now or in the boot text. `can power: on` | `no answer`: check VCC, SO, SI, SCK and CS |
 
@@ -261,13 +264,13 @@ Known limit: someone in radio range can crash the module while the window is ope
 
 Do this before the case is closed and before any lead is joined to the car. **The relay leads, the sense leads and the bypass box touch nothing in the car.** The 3 A fuse is in F2. F1 and F_BOX are out. Tape the loose lead ends apart.
 
-First pass on USB: `hb stop` five times, `kill`, and the crash test of section 2. The interlock check above comes after row 4, because it needs working relays.
+First pass on USB, with the [meter check](build.md#58-meter-check-before-power) before it: `hb stop` five times, `kill`, and the crash test of section 2. The interlock check above comes after row 4, because it needs working relays.
 
 Plug USB in first, then OBD. In a row with "USB out", unplug USB while OBD stays in. After it: unplug OBD, plug in USB, then plug in OBD.
 
 | Row | Do | Expect | If not |
 |---|---|---|---|
-| 1 | USB out. DC volts from the 5V hole to GND, modem off, then on | At least 4.6 V with the modem off, at least 4.5 V with it on | Check F2 and its holder first. Then make the 5 V and ground wires shorter or thicker. Leave SR560 number 2 in |
+| 1 | USB out: here plug in only OBD, with the meter already on the 5V hole and GND. The modem is off for the first 20 s. Read then, and again for some minutes after that, when it is on | At least 4.6 V with the modem off, at least 4.5 V with it on | Check F2 and its holder first. Then make the 5 V and ground wires shorter or thicker. Leave SR560 number 2 in |
 | 2 | USB out, SIM and antennas in. Leave it for 15 minutes | The relay shows `online: true` all the time | The supply sags while the modem sends. See row 1 |
 | 3 | USB still out. Start the engine on the key | Still online. Later, on USB, the alert epoch N has gone up by 1 only for each restart that you caused | The board restarts when the starter turns. Find the weak supply before you go on |
 | 4 | `out m on`, then the same for run, acc and start. Then all four on and `hb stop`, as in the heartbeat table | Each relay clicks. All four drop within 3.5 s | **Do not go on** |
@@ -423,7 +426,7 @@ Then the live starts:
 | Lock press heard | MCP2515 not fitted, car asleep. Lock from the app and wait 1 min. Then, 2 min later, unlock with your own fob. Repeat with the door switch, and with a door | "Locked from the app at" and the time stays; after your own fob "Lock state unknown" within seconds | Unknown already after the press: the car takes longer than 20 s, change `own_wake_window_ms` |
 | No coverage drive | Antenna off or SIM out; drive (or simulate) across a reconnect attempt | Right start time, duration, distance quality, fuel from MAF (mass air flow); one Parked alert; safety timing and stack fine | |
 | No GPS | Drive, park without GPS, restart module | Old place marked possibly out of date; new fix tried about 15 s after parking | |
-| GPS antenna power | Meter on DC volts across the GPS socket's centre and shield, no antenna fitted. Do it before the board goes into the case | About 3.3 V all the time. By the maker's drawing the firmware cannot switch it off | 0 V: an active antenna hears nothing |
+| GPS antenna power | Before the board goes into the case: adapter on the GNSS socket, no antenna on it. Meter on DC volts from the centre to the outside of its SMA end. Do not probe the tiny socket on the board, and do not let the probe join the two | About 3.3 V all the time. By the maker's drawing the firmware cannot switch it off | 0 V: an active antenna hears nothing |
 | Signal | At the mounting spot and usual parking spots: LTE attach time, GNSS fix time (a search lasts at least 60 s with a relay session and 90 s without). With the case closed | Both work | Move the antenna |
 | History | After a later storage erase on the bench, make one trip | Shows beside older trips | |
 

@@ -74,7 +74,7 @@ The software design is in [architecture.md](architecture.md).
 
 ### Components
 
-9 IRLZ44N N-channel MOSFETs (output channels). 3 AO3401A P-channel MOSFETs, SOT-23 (heartbeat, CAN power, cabin sensor power). 8 1N4007 diodes (2 heartbeat, 4 relay coils, 1 bypass, 1 fob supply). 2 SR560 diodes or similar 5 A Schottky (reverse polarity, 5 V back-feed). 3 1.5KE20CA two-way surge clamps (12 V input, START sense, brake sense). Resistors: 9 of 100 ohm, 2 of 1 kohm, 3 of 4.7 kohm, 15 of 10 kohm, 1 of 51 kohm, 1 of 470 kohm, 6 of 100 kohm. Two more of 100 ohm for a test. Capacitors: 5 of 100 nF, 3 of 10 uF electrolytic, 1 of 1000 uF electrolytic.
+9 IRLZ44N N-channel MOSFETs (output channels). 3 AO3401A P-channel MOSFETs, SOT-23 (heartbeat, CAN power, cabin sensor power). 8 1N4007 diodes (2 heartbeat, 4 relay coils, 1 bypass, 1 fob supply). 2 SR560 diodes or similar 5 A Schottky (reverse polarity, 5 V back-feed). 3 1.5KE20CA two-way surge clamps (12 V input, START sense, brake sense). Resistors: 9 of 100 ohm, 2 of 1 kohm, 3 of 4.7 kohm, 15 of 10 kohm, 1 of 51 kohm, 1 of 470 kohm, 6 of 100 kohm. Spares that this guide uses: two of 100 ohm for the CAN send test and one of 10 kohm for your meter probe (section 9). Capacitors: 5 of 100 nF, 3 of 10 uF electrolytic, 1 of 1000 uF electrolytic. A 1 uF electrolytic is worth having in case the heartbeat stops too slowly (5.2).
 
 Two of the 4.7 kohm resistors are for the I2C lines. Two of 10 kohm do as well, but use the same value for both.
 
@@ -86,7 +86,7 @@ Three 5 x 7 cm perfboards. 14 AWG stranded copper wire for the heavy leads (12 A
 
 ### Tools
 
-Multimeter (DC volts, ohms, continuity, diode test), calipers if you print the case, soldering iron, solder, wick or pump, flush cutters, wire stripper, butt-connector crimper with colour dies, heat gun, two sewing pins, fuse puller, wheel chocks, trim tool, 7 mm and 10 mm sockets, household thermometer, USB-C data cable, ELM327-type OBD adapter, and a computer with this repository and `espflash`.
+Multimeter (DC volts, ohms, continuity, diode test), calipers if you print the case, soldering iron, solder, wick or pump, flush cutters, wire stripper, butt-connector crimper with colour dies, heat gun, two sewing pins, fuse puller, wheel chocks, trim tool, 7 mm and 10 mm sockets, household thermometer, USB-C data cable, ELM327-type OBD adapter, a fused 12 V bench supply if you can get one, and a computer with this repository and `espflash`.
 
 ### Order of work
 
@@ -95,12 +95,12 @@ Each step must pass before the next one. A step that fails is much easier to fin
 1. [Look at the Waveshare board](#look-at-it-before-you-plug-it-in), set its switches and measure it. If you print the case, measure one CAN board too. Print the parts for them only after that.
 2. [Test the bare board on USB](#test-it-before-you-solder). Solder nothing to it before it has passed.
 3. Take its [battery holder](#take-the-battery-holder-off) off.
-4. Build the power board, the logic board, the driver board with the relays, the fob, the sense inputs, the CAN boards and the cabin sensor (section 5). Solder the wires to the Waveshare board as you go.
-5. Make the OBD cable and the leads (section 6).
+4. Build the power board, the logic board, the driver board with the relays, the fob, the sense inputs, the CAN boards and the cabin sensor (section 5). Solder the wires to the Waveshare board as you go. If the car is your only 12 V supply, make the OBD cable (section 6) first.
+5. Make the rest of the OBD cable and the leads (section 6).
 6. Do the [meter check](#58-meter-check-before-power), then the USB tests in [checks.md](checks.md).
 7. Test in the car with only the OBD plug in. No other lead touches the car.
-8. Put everything in the case (section 8).
-9. Check your car (section 9), then install (section 10).
+8. Put everything in the case (section 8), up to step 6 of its guide. Do not drill or mount yet.
+9. Check your car (section 9). Then install, which includes the drilling (section 10).
 
 ## 4. The Waveshare board
 
@@ -128,7 +128,7 @@ If you print the case, measure the board now. The page "Measure, then print" of 
 | Switch | Set to | Why |
 | --- | --- | --- |
 | CAM | OFF | It powers a camera. There is none |
-| HUB | OFF | Only if your computer finds no port: HUB ON, with 4G OFF |
+| HUB | OFF | Only if your computer finds no port: unplug USB, set HUB to ON, keep 4G OFF. If that is what your board needs, leave it so |
 | 4G | OFF | The firmware switches the modem itself. With 4G ON it cannot switch it off |
 | USB | OFF | It would join the modem's own USB to the USB-C socket |
 | Slide switch at the edge | OFF | It joins the battery holder to the board |
@@ -173,7 +173,7 @@ The cabin sensor sits between KILL and the heartbeat on purpose. A driven signal
 
 - **3.3 V is the most that any IO hole can take.** Never put 5 V on one, or on the MCP2515 and CAN boards: their signals go straight to the ESP32.
 - The 5V hole gets its power only from the power board, through SR560 number 2, and only after the buck output test in 5.1 has passed.
-- On car power with USB out, the 5V hole must read at least 4.6 V with the modem off and at least 4.5 V with it on. The board's own regulator is made for 4.5 V or more.
+- On car power with USB out, the 5V hole must read at least 4.6 V with the modem off and at least 4.5 V with it on. [The car tests](checks.md#in-the-car-with-only-the-obd-plug) say when to measure. The board's own regulator is made for 4.5 V or more.
 - Leave SR560 number 2 in. Without it USB would feed the buck converter.
 - The board does not separate USB power from the 5V hole. When you need both, plug in USB first, then OBD. After a test with USB out: unplug OBD, plug in USB, then plug in OBD. Otherwise the computer may refuse the port.
 
@@ -226,7 +226,11 @@ Pin 9 (VDD): 3V3, with 100 nF to GND at the chip. Pins 10, 15, 16, 17: GND. Pin 
 
 ## 5. The boards
 
-Build and test in this order. Relay, fob and CAN tests, and the second sense test, need 12 V power as well as USB: a fused bench supply, or the car through the OBD cable (build it first, section 6). The tests use the bench build of the firmware (section 7). Commands are typed as `python3 scripts/bench.py <command>`. Each output switches itself off after 30 s, START after 5 s. If `start` or `out <name> on` answers busy, run `sense`, wait for its answer and try again.
+Build and test in this order. Relay and fob tests, the second sense test and the bus test need 12 V power as well as USB: a fused bench supply, or the car through the OBD cable (build it first, section 6).
+
+**Do not use the car as that supply yet.** Once the Waveshare board is wired, car power comes only after the [meter check](#58-meter-check-before-power), `hb stop`, `kill` and the [crash test](checks.md#2-do-these-first) have passed on USB. Without a bench supply, skip the tests that need 12 V now and do them in [the car tests with only the OBD plug](checks.md#in-the-car-with-only-the-obd-plug). The one exception is the power board by itself (5.1), with no Waveshare board on it.
+
+The tests use the bench build of the firmware (section 7). Commands are typed as `python3 scripts/bench.py <command>`. Each output switches itself off after 30 s, START after 5 s. If `start` or `out <name> on` answers busy, run `sense`, wait for its answer and try again.
 
 **These bench commands bypass the safety rules.** `out` skips the rule that RUN, ACC and START need relay M, and the brake does not cancel it. Use them only while no car wire is connected to the relay leads, except where [checks.md](checks.md) says to, with the starter fuse out.
 
@@ -254,10 +258,10 @@ In order from OBD pin 16:
 
 If the buck output fails, never connect the Waveshare board.
 
-Then connect SR560 number 2 to the 5V hole (L18) and GND to GND (L19). The board still has the bench build from its [bare-board test](checks.md#bare-board-test-before-any-soldering).
+Take the 12 V away and wait until the buck output reads under 0.5 V. Then connect SR560 number 2 to the 5V hole (L18) and GND to GND (L19). Do the [meter check](#58-meter-check-before-power) for the wires that are on so far, above all 5V to IO14 and 5V to GND. Only then plug in USB. The board still has the bench build from its [bare-board test](checks.md#bare-board-test-before-any-soldering).
 
 - `help` prints a line that starts `commands: sense`. If the computer cannot see the board, try another cable. Then unplug it, set HUB to ON with 4G OFF, and try again.
-- On car power, with USB out, the 5V hole reads at least 4.6 V while the modem is off and at least 4.5 V while it is on. If it is lower, check F2 and its holder first: a loose fuse contact is a common cause. Then make the 5 V and ground wires shorter or thicker.
+- The 5V hole on car power is measured later, in row 1 of [the car tests](checks.md#in-the-car-with-only-the-obd-plug).
 
 ### 5.2 Logic board: expander and heartbeat
 
@@ -311,7 +315,7 @@ A voltage reading does not prove them. The ESP32 pulls both lines to about 3.3 V
 | `hb stop` and `hb start`, five times | Each under 3500 ms. If not, make C1 1 uF |
 | `sense` afterwards | Longest supervisory gap under 500 ms |
 
-**Do not go on to car power unless both `hb stop` and `kill` drop pin 18.** Repeat both tests after any soldering on this board.
+**Do not go on to car power unless both `hb stop` and `kill` drop pin 18 and the [crash test](checks.md#2-do-these-first) has passed.** It needs only USB: an output counts as on when its expander pin reads about 3.3 V. Repeat `hb stop` and `kill` after any soldering on this board.
 
 ### 5.3 Driver board and relays
 
@@ -433,7 +437,7 @@ Power switch: AO3401A source to 3V3, gate to GPIO 39, 10 kohm from gate to 3V3. 
 **Get the MCP2515 board ready.**
 
 1. Read the crystal: 8 or 16 MHz.
-2. Cut the legs of the TJA1050 at its body and remove the chip. You need its pad 4. It is the last one in the row of four that starts at pin 1. In the photo that should be the pad at the top left. Proof: it beeps to leg 2 of the MCP2515 chip. Leave pad 1 empty.
+2. Cut the legs of the TJA1050 at its body and remove the chip. You need its pad 4. It is the last one in the row of four that starts at pin 1. In the photo that should be the pad at the top left. Proof: it beeps to leg 2 of the MCP2515 chip, in the photo the second leg from the left in its lower row. Leave pad 1 empty.
 3. Solder 10 kohm from CS to VCC.
 4. For the printed case, take the pin header off. The wires go straight into the holes.
 
@@ -466,7 +470,7 @@ The body bus defaults are 125 kbit/s and an 8 MHz crystal. Change them with `RST
 
 1. **Take the OBD plug out of the car.** This test would block the car's engine bus.
 2. Plug in USB. Join CANH and CANL of the engine board through two 100 ohm resistors side by side. That makes 50 ohm.
-3. Join the TX hole to GND with a jumper wire. The board now sends all the time while it has power.
+3. Join the TX hole, or the free end of the wire in it, to GND with a jumper wire. The board now sends all the time while it has power.
 4. Type `can on`. Within two minutes, measure DC volts across the resistors.
 5. Type `can off`. Take the jumper off, then the resistors. Then solder TX to IO11.
 
@@ -491,7 +495,7 @@ Do this after you have soldered to the Waveshare board, and again after any late
 | Measure | Pass |
 | --- | --- |
 | Each wire, from the Waveshare hole to its other end | Beep |
-| Each used hole to the holes beside it | No beep |
+| Each used hole to the holes beside it | No beep. Only the two 3V3 holes, L1 and L2, beep to each other |
 | Above all 5V to IO14 | No beep. A bridge would put 5 V on the ESP32 |
 | IO4 to IO5, to 3V3 and to GND | No beep. IO4 is KILL |
 | IO5 to IO6 | No beep |
@@ -553,9 +557,9 @@ So RUN, ACC and START reach the car only when M and that relay are both on. The 
 
 ### Interlock check
 
-Do not skip this. It finds swapped relay blades.
+Do not skip this. It finds swapped relay blades. Without a bench supply, do it in [the car tests](checks.md#in-the-car-with-only-the-obd-plug), after row 4.
 
-Module powered from the OBD port. **No lead spliced to the car.** Fit any 3 A fuse in F1 (not your final rating) and the 3 A F_BOX fuse, for this check only. Never type `start` alone here: that is a full remote start. Tape the loose car ends apart. Set the meter to continuity, from the constant lead's car end to the car end of RUN, ACC, START and the F_BOX output. START turns off after 5 s, so test one lead per command.
+Module powered from the bench supply or the OBD port, with USB plugged in first. **No lead spliced to the car.** Fit any 3 A fuse in F1 (not your final rating) and the 3 A F_BOX fuse, for this check only. Never type `start` alone here: that is a full remote start. Tape the loose car ends apart. Set the meter to continuity, from the constant lead's car end to the car end of RUN, ACC, START and the F_BOX output. START turns off after 5 s, so test one lead per command.
 
 | Outputs on | Pass |
 | --- | --- |
@@ -593,7 +597,7 @@ Bench tests need no case. **Do not install the bare boards in a car.** They need
 - [assembly-instructions.pdf](../hardware/enclosure-v2/assembly-instructions.pdf): measuring, printing, nuts, boards, cables and mounting. It is only about the case, so finish the soldering and the USB tests first.
 - [drilling-template.pdf](../hardware/enclosure-v2/drilling-template.pdf): the four holes in the knee plate. Print it at 100%.
 
-**Do not close the case until the module has passed the car tests with only the OBD plug in.** Before the Waveshare board goes in, fit the SIM, both antenna leads and tape over their plugs, and check that all its switches are OFF. You cannot reach them, or BOOT and RESET, afterwards.
+**Do not close the case until the module has passed the car tests with only the OBD plug in.** Before the Waveshare board goes in, fit the SIM, both antenna leads and tape over their plugs, and check that all its switches are OFF. (HUB stays ON only if your board needed it for its port. Then 4G must be OFF.) You cannot reach them, or BOOT and RESET, afterwards.
 
 To make the print files you need Python 3.12 and, for `plates.py`, PrusaSlicer on a Mac with the Prusa MINI profiles. They go to `print/`:
 
