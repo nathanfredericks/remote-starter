@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1100" height="1010" viewBox="0 0 1100 1010" role="img" aria-labelledby="svg-title svg-desc">
   <title id="svg-title">Power board and heartbeat circuit</title>
-  <desc id="svg-desc">Two schematics. The power board: OBD pin 16 through fuse F2, a surge clamp, the 470 k over 51 k battery divider, diode SR560 no. 1, the 12 V rail for the relays, a 5 V buck converter and diode SR560 no. 2. The heartbeat circuit: GPIO 21 pumps node H low through C1, which keeps a P-channel MOSFET on and the expander RESET pin high. GPIO 48 pulls RESET low directly.</desc>
+  <desc id="svg-desc">Two schematics. The power board: OBD pin 16 through fuse F2, a surge clamp, the 470 k over 51 k battery divider, diode SR560 no. 1, the 12 V rail for the relays, a 5 V buck converter and diode SR560 no. 2. The heartbeat circuit: GPIO 6 pumps node H low through C1, which keeps a P-channel MOSFET on and the expander RESET pin high. GPIO 4 pulls RESET low directly.</desc>
   <style>
     text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1F2328; }
     .title { font-size: 24px; font-weight: 700; }
@@ -107,11 +107,11 @@
     <text x="897" y="342" class="small">10 µF</text>
     <g id="sr560-2" transform="translate(936 190) rotate(0)"><path class="solid" d="M-10 -10 L8 0 L-10 10 Z"/><path class="line" style="stroke-width:3" d="M9 -11 V11"/></g>
     <text x="936" y="170" class="small c">SR560 no. 2</text>
-    <path id="to-5v-pad" class="power" d="M946 190 H986"/>
+    <path id="to-5v-hole" class="power" d="M946 190 H986"/>
     <rect id="term-5v" class="block" x="986" y="166" width="90" height="48" rx="6"/>
     <text x="1031" y="187" class="small c">ESP32 board</text>
-    <text x="1031" y="205" class="name c">5 V pad</text>
-    <text x="1076" y="250" class="small e">Join the pad only</text>
+    <text x="1031" y="205" class="name c">5V hole</text>
+    <text x="1076" y="250" class="small e">Join the hole only</text>
     <text x="1076" y="267" class="small e">after VOUT reads</text>
     <text x="1076" y="284" class="small e">4.75 to 5.25 V.</text>
     <rect id="term-obd4" class="carbox" x="30" y="402" width="84" height="36" rx="6"/>
@@ -129,8 +129,8 @@
     <rect id="term-3v3" class="tagbox" x="222" y="545" width="60" height="30" rx="6"/>
     <text x="252" y="565" class="tag c">3V3</text>
     <path id="rail-3v3" class="power" d="M282 560 H660"/>
-    <rect id="term-gpio21" class="block" x="30" y="703" width="80" height="34" rx="6"/>
-    <text x="70" y="725" class="name c">GPIO 21</text>
+    <rect id="term-gpio6" class="block" x="30" y="703" width="80" height="34" rx="6"/>
+    <text x="70" y="725" class="name c">GPIO 6</text>
     <text x="70" y="756" class="small c">toggles at</text>
     <text x="70" y="773" class="small c">20 Hz</text>
     <path id="hb-in" class="signal" d="M110 720 H138"/>
@@ -190,8 +190,8 @@
     <text x="808" y="823" class="name c">Expander pin 18</text>
     <text x="808" y="841" class="small c">RESET</text>
     <path id="kill" class="signal" d="M660 826 V896 H700"/>
-    <rect id="term-gpio48" class="block" x="700" y="870" width="216" height="52" rx="6"/>
-    <text x="808" y="893" class="name c">GPIO 48 (KILL)</text>
+    <rect id="term-gpio4" class="block" x="700" y="870" width="216" height="52" rx="6"/>
+    <text x="808" y="893" class="name c">GPIO 4 (KILL)</text>
     <text x="808" y="911" class="small c">input, or driven low; never high</text>
     <text x="30" y="806" class="small">Toggling: C1 pumps H low through D2.</text>
     <text x="30" y="824" class="small">The MOSFET is on and RESET is about 3.1 V.</text>

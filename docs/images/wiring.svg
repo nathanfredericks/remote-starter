@@ -70,27 +70,27 @@
   <g id="esp32-board">
     <rect id="esp32-box" class="block" x="652" y="120" width="180" height="498" rx="8"/>
     <text x="742" y="146" class="head c">ESP32 board</text>
-    <text x="742" y="165" class="small c">T-SIM7080G-S3</text>
-    <text x="742" y="300" class="small c">Numbers are</text>
-    <text x="742" y="317" class="small c">GPIO pins</text>
-    <text x="660" y="195" class="small">44</text>
+    <text x="742" y="165" class="small c">Waveshare SIM7670G-4G</text>
+    <text x="742" y="300" class="small c">Numbers are the</text>
+    <text x="742" y="317" class="small c">GPIO: 4 is IO4</text>
+    <text x="660" y="195" class="small">39</text>
     <text x="660" y="271" class="small">14</text>
-    <text x="660" y="290" class="small">17</text>
-    <text x="660" y="309" class="small">18</text>
-    <text x="660" y="328" class="small">47</text>
+    <text x="660" y="290" class="small">12</text>
+    <text x="660" y="309" class="small">7</text>
+    <text x="660" y="328" class="small">41</text>
     <text x="660" y="372" class="small">11</text>
     <text x="660" y="394" class="small">13</text>
     <text x="660" y="503" class="small">10</text>
     <text x="660" y="551" class="small">5 V</text>
-    <text x="824" y="195" class="small e">LTE</text>
-    <text x="824" y="229" class="small e">GPS</text>
+    <text x="824" y="195" class="small e">MAIN</text>
+    <text x="824" y="229" class="small e">GNSS</text>
     <text x="824" y="267" class="small e">9</text>
     <text x="824" y="291" class="small e">8</text>
-    <text x="824" y="349" class="small e">16</text>
-    <text x="672" y="609" class="small c">21</text>
-    <text x="712" y="609" class="small c">48</text>
+    <text x="824" y="349" class="small e">5</text>
+    <text x="672" y="609" class="small c">6</text>
+    <text x="712" y="609" class="small c">4</text>
     <text x="758" y="609" class="small c">1</text>
-    <text x="802" y="609" class="small c">2</text>
+    <text x="802" y="609" class="small c">42</text>
     <text x="824" y="409" class="small e">3V3</text>
     <path id="esp32-3v3" class="power" d="M832 404 H848"/>
     <rect class="tagbox" x="848" y="394" width="44" height="20" rx="4"/>
@@ -124,7 +124,7 @@
     <text x="254" y="410" class="small">engine bus</text>
     <text x="388" y="372" class="small e">D</text>
     <text x="388" y="394" class="small e">R</text>
-    <path id="gpio44-can-switch" class="signal" d="M652 190 H584"/>
+    <path id="gpio39-can-switch" class="signal" d="M652 190 H584"/>
     <path id="can-switch-3v3" class="power" d="M396 180 H428"/>
     <rect class="tagbox" x="352" y="170" width="44" height="20" rx="4"/>
     <text x="374" y="184.5" class="tag c">3V3</text>
@@ -199,7 +199,7 @@
     <text x="970" y="506" class="name c">Cabin sensor</text>
     <text x="910" y="526" class="small">KY-028</text>
     <text x="970" y="526" class="name c">+</text>
-    <path id="gpio16" class="signal" d="M832 344 H970 V380"/>
+    <path id="gpio5" class="signal" d="M832 344 H970 V380"/>
     <path id="cabin-a" class="signal" d="M970 424 V470"/>
     <path id="ky028-gnd" class="gnd" d="M902 502 H880 V510"/>
     <path class="gnd" d="M880 510 V518 M869 518 H891 M873 523 H887 M877 528 H883"/>
@@ -207,18 +207,30 @@
   <g id="logic-board">
     <text x="96" y="696" class="head">Logic board</text>
     <text x="96" y="722" class="small">The heartbeat circuit holds the expander's RESET pin high only while</text>
-    <text x="96" y="740" class="small">GPIO 21 keeps toggling. GPIO 48 (KILL) can also pull RESET low.</text>
+    <text x="96" y="740" class="small">GPIO 6 keeps toggling. GPIO 4 (KILL) can also pull RESET low.</text>
     <text x="96" y="758" class="small">With RESET low, every output is off.</text>
     <rect id="heartbeat" class="block" x="560" y="686" width="136" height="42" rx="6"/>
     <text x="628" y="704" class="name c">Heartbeat</text>
     <text x="628" y="721" class="small c">circuit</text>
-    <path id="gpio21" class="signal" d="M672 618 V686"/>
+    <path id="gpio6" class="signal" d="M672 618 V686"/>
     <path id="heartbeat-reset" class="signal" d="M620 728 V790"/>
-    <path id="gpio48-kill" class="signal" d="M712 618 V752 H620"/>
+    <path id="gpio4-kill" class="signal" d="M712 618 V752 H620"/>
     <circle class="dots" cx="620" cy="752" r="4.5"/>
     <text x="704" y="745" class="small e">KILL</text>
     <path id="i2c-scl" class="signal" d="M758 618 V790"/>
     <path id="i2c-sda" class="signal" d="M802 618 V790"/>
+    <g id="i2c-pull-ups">
+      <path class="power" d="M780 698 V714 M769 726 V714 H791 V726"/>
+      <rect class="tagbox" x="763" y="680" width="34" height="20" rx="4"/>
+      <text x="780" y="694.5" class="tag c">3V3</text>
+      <rect class="part" x="764" y="726" width="10" height="26"/>
+      <rect class="part" x="786" y="726" width="10" height="26"/>
+      <path class="signal" d="M769 752 V768 H758 M791 752 V768 H802"/>
+      <circle class="dots" cx="758" cy="768" r="4.5"/>
+      <circle class="dots" cx="802" cy="768" r="4.5"/>
+      <text x="812" y="741" class="small">2 pull-ups,</text>
+      <text x="812" y="757" class="small">4.7 kΩ each</text>
+    </g>
     <rect id="cabin-switch" class="block" x="902" y="686" width="136" height="42" rx="6"/>
     <text x="970" y="704" class="small c">Sensor power</text>
     <text x="970" y="721" class="small c">switch AO3401A</text>
