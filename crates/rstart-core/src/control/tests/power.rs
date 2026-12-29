@@ -378,6 +378,32 @@ fn an_output_that_is_on_after_the_modem_stopped_calls_the_restart_off() {
 }
 
 #[test]
+fn a_start_sent_while_the_modem_stops_never_runs() {
+    block_on(async {
+        let mut module = Module::new().await;
+        module.stage_update().await;
+        module.network.stop_ms.set(5_000);
+        let cmd = module.sign(Command::Start { run_s: 900 }).await;
+        let network = module.network.clone();
+        let app = async {
+            let start = Packet::CommandExec { req_id: 1, cmd };
+            network.relay.borrow_mut().send(&start);
+            pending::<()>().await;
+        };
+        let next = while_the_modem_stops(&mut module, app).await;
+        assert_eq!(next, Some(UPDATE));
+        assert_eq!(module.network.relay.borrow().to_car.len(), 1);
+        assert_eq!(module.ignition(), IgnitionState::Parked);
+
+        // Nor does it if it comes again after the restart.
+        let mut module = module.reboot().await;
+        module.run(1_000).await;
+        let outcome = module.execute(cmd).await;
+        assert!(matches!(outcome, CommandOutcome::Refused(_)), "{outcome:?}");
+    });
+}
+
+#[test]
 fn a_modem_that_does_not_stop_holds_up_no_restart() {
     block_on(async {
         let mut module = Module::new().await;

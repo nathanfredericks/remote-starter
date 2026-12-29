@@ -303,13 +303,9 @@ impl<B: Board> RelayLink<B> {
         let clock = car.clock();
         let mut stop = pin!(self.modem.before_restart());
         let mut timeout = pin!(clock.sleep_ms(STOP_MAX_MS));
-        let stopped = poll_fn(|cx| {
-            let done = stop.as_mut().poll(cx).is_ready() || timeout.as_mut().poll(cx).is_ready();
-            if done {
-                Poll::Ready(())
-            } else {
-                Poll::Pending
-            }
+        let stopped = poll_fn(|cx| match stop.as_mut().poll(cx) {
+            Poll::Ready(()) => Poll::Ready(()),
+            Poll::Pending => timeout.as_mut().poll(cx),
         });
         car.guard(pin!(stopped)).await;
     }
