@@ -1,7 +1,8 @@
 //! The whole [`Controller`], with a relay at the other end of its modem.
 
 use rstart_proto::{
-    x25519_public_from_secret, AuthenticatedCommand, Command, Packet, SignedCommandPayload,
+    x25519_public_from_secret, AuthenticatedCommand, Command, OtaBoard, Packet,
+    SignedCommandPayload,
 };
 
 use super::relay_link::{Network, TestModem, DEVICE_ID, DEVICE_PRIV, RELAY_PRIV};
@@ -121,6 +122,7 @@ impl Module {
         let slots = Rc::<Slots>::default();
         let mut settings = Settings {
             version: RUNNING_VERSION,
+            board: OtaBoard::LilyGo,
             ota_key: image_key().verifying_key(),
             client_key: command_key().verifying_key(),
             ble_client_pub: x25519_public_from_secret(&MAC_PRIV),

@@ -2,7 +2,8 @@
 
 use ed25519_dalek::VerifyingKey;
 use rstart_proto::{
-    AlertEvent, FaultCode, OtaChunkReq, OtaChunkResp, OtaManifest, RefusalReason, OTA_CHUNK_MAX_LEN,
+    AlertEvent, FaultCode, OtaBoard, OtaChunkReq, OtaChunkResp, OtaManifest, RefusalReason,
+    OTA_CHUNK_MAX_LEN,
 };
 use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
@@ -62,6 +63,7 @@ pub enum ChunkOutcome {
 /// Manages signed OTA manifest validation, chunk streaming, SHA-256 verification,
 /// and the post-boot confirmation / rollback window.
 pub struct OtaManager {
+    board: OtaBoard,
     current_version: u32,
     ota_verifying_key: VerifyingKey,
     state: OtaState,
@@ -82,9 +84,10 @@ pub struct OtaManager {
 }
 
 impl OtaManager {
-    /// Creates a new [`OtaManager`] with default [`NetOtaConfig`].
-    pub fn new(current_version: u32, ota_verifying_key: VerifyingKey) -> Self {
+    /// Creates the [`OtaManager`] of a module on `board` with default [`NetOtaConfig`].
+    pub fn new(board: OtaBoard, current_version: u32, ota_verifying_key: VerifyingKey) -> Self {
         Self::with_config(
+            board,
             current_version,
             ota_verifying_key,
             NetOtaConfig::default_config(),
@@ -93,11 +96,13 @@ impl OtaManager {
 
     /// Creates a new [`OtaManager`] with an explicit [`NetOtaConfig`].
     pub fn with_config(
+        board: OtaBoard,
         current_version: u32,
         ota_verifying_key: VerifyingKey,
         config: NetOtaConfig,
     ) -> Self {
         Self {
+            board,
             current_version,
             ota_verifying_key,
             state: OtaState::Idle,
@@ -216,7 +221,8 @@ impl OtaManager {
 
     /// Validates vehicle safety gates (`Parked`, `update_allowed`, `vbat_mv >= ota_min_vbat_mv`),
     /// anti-downgrade (`firmware_version > current_version`), and offline Ed25519 signature,
-    /// then prepares flash storage and returns the first [`OtaChunkReq`].
+    /// which must be for this board. Then prepares flash storage and returns the first
+    /// [`OtaChunkReq`].
     ///
     /// `update_allowed` is `IgnitionSupervisor::update_allowed`: the car is known to stand still,
     /// or the module runs in the reduced mode, which cannot know it.
@@ -240,7 +246,7 @@ impl OtaManager {
             return Err(RefusalReason::OtaDowngradeRejected);
         }
         manifest
-            .verify(&self.ota_verifying_key)
+            .verify(self.board, &self.ota_verifying_key)
             .map_err(|_| RefusalReason::InvalidSignature)?;
 
         storage
@@ -447,7 +453,7 @@ mod tests {
 
     /// The manager of a car that runs version 2.
     fn manager() -> OtaManager {
-        OtaManager::new(2, signing_key().verifying_key())
+        OtaManager::new(OtaBoard::LilyGo, 2, signing_key().verifying_key())
     }
 
     fn image() -> Vec<u8> {
@@ -458,7 +464,13 @@ mod tests {
     async fn begin(mgr: &mut OtaManager, storage: &mut FakeStorage, version: u32) {
         let image = image();
         let digest = Sha256::digest(&image).into();
-        let manifest = OtaManifest::sign(version, image.len() as u32, digest, &signing_key());
+        let manifest = OtaManifest::sign(
+            OtaBoard::LilyGo,
+            version,
+            image.len() as u32,
+            digest,
+            &signing_key(),
+        );
         mgr.begin(manifest, IgnitionState::Parked, true, 12_500, storage)
             .await
             .unwrap();
@@ -713,7 +725,7 @@ mod tests {
 
     /// Whether a newer image is accepted from a parked car.
     fn update_begins(update_allowed: bool, vbat_mv: u16) -> bool {
-        let manifest = OtaManifest::sign(3, 600, [0u8; 32], &signing_key());
+        let manifest = OtaManifest::sign(OtaBoard::LilyGo, 3, 600, [0u8; 32], &signing_key());
         let mut storage = FakeStorage::default();
         block_on(manager().begin(
             manifest,
@@ -734,6 +746,27 @@ mod tests {
     }
 
     #[test]
+    fn an_image_for_another_board_is_refused_before_storage_is_touched() {
+        let [lilygo, waveshare] = OtaBoard::ALL;
+        for (board, other) in [(lilygo, waveshare), (waveshare, lilygo)] {
+            let mut mgr = OtaManager::new(board, 2, signing_key().verifying_key());
+            // The first operation would use this up.
+            let mut storage = FakeStorage {
+                failures: 1,
+                ..FakeStorage::default()
+            };
+            let mut begin = |board| {
+                let manifest = OtaManifest::sign(board, 3, 600, [0; 32], &signing_key());
+                let parked = IgnitionState::Parked;
+                let begun = block_on(mgr.begin(manifest, parked, true, 12_500, &mut storage));
+                (begun.unwrap_err(), storage.failures)
+            };
+            assert_eq!(begin(other), (RefusalReason::InvalidSignature, 1));
+            assert_eq!(begin(board), (RefusalReason::OtaUnsafeState, 0));
+        }
+    }
+
+    #[test]
     fn update_needs_a_car_known_to_stand_still() {
         assert!(!update_begins(false, 12_600));
     }
@@ -742,11 +775,12 @@ mod tests {
     fn ota_cellular_retries_lost_request_then_gives_up() {
         block_on(async {
             let ota_sk = SigningKey::from_bytes(&[9u8; 32]);
-            let mut mgr = OtaManager::new(1, ota_sk.verifying_key());
+            let mut mgr = OtaManager::new(OtaBoard::LilyGo, 1, ota_sk.verifying_key());
             let mut storage = FakeStorage::default();
             let image = [0xABu8; 600];
             let digest: [u8; 32] = Sha256::digest(image).into();
-            let manifest = OtaManifest::sign(2, image.len() as u32, digest, &ota_sk);
+            let manifest =
+                OtaManifest::sign(OtaBoard::LilyGo, 2, image.len() as u32, digest, &ota_sk);
             let cfg = NetOtaConfig::default_config();
             let req1 = mgr
                 .begin(manifest, IgnitionState::Parked, true, 12_500, &mut storage)
@@ -782,11 +816,12 @@ mod tests {
     fn ota_late_duplicate_chunk_is_ignored() {
         block_on(async {
             let ota_sk = SigningKey::from_bytes(&[9u8; 32]);
-            let mut mgr = OtaManager::new(1, ota_sk.verifying_key());
+            let mut mgr = OtaManager::new(OtaBoard::LilyGo, 1, ota_sk.verifying_key());
             let mut storage = FakeStorage::default();
             let image = [0xABu8; 600];
             let digest: [u8; 32] = Sha256::digest(image).into();
-            let manifest = OtaManifest::sign(2, image.len() as u32, digest, &ota_sk);
+            let manifest =
+                OtaManifest::sign(OtaBoard::LilyGo, 2, image.len() as u32, digest, &ota_sk);
             mgr.begin(manifest, IgnitionState::Parked, true, 12_500, &mut storage)
                 .await
                 .unwrap();
@@ -813,12 +848,13 @@ mod tests {
         block_on(async {
             let ota_sk = SigningKey::from_bytes(&[9u8; 32]);
             let ota_vk = ota_sk.verifying_key();
-            let mut mgr = OtaManager::new(1, ota_vk);
+            let mut mgr = OtaManager::new(OtaBoard::LilyGo, 1, ota_vk);
             let mut storage = FakeStorage::default();
 
             let image = [0xABu8; 600];
             let digest: [u8; 32] = Sha256::digest(image).into();
-            let manifest = OtaManifest::sign(2, image.len() as u32, digest, &ota_sk);
+            let manifest =
+                OtaManifest::sign(OtaBoard::LilyGo, 2, image.len() as u32, digest, &ota_sk);
 
             // Unsafe state (low battery) refused.
             assert_eq!(
@@ -867,7 +903,7 @@ mod tests {
 
             // Post-boot rollback if 120s window expires without confirmation.
             let mut post_storage = FakeStorage::after_update();
-            let mut post_mgr = OtaManager::new(2, ota_vk);
+            let mut post_mgr = OtaManager::new(OtaBoard::LilyGo, 2, ota_vk);
             assert!(!post_mgr.awaiting_boot_confirm());
             post_mgr.init_post_boot(0, &mut post_storage).await.unwrap();
             assert!(post_mgr.awaiting_boot_confirm());

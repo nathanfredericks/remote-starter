@@ -5,6 +5,7 @@
 //!
 //! | Name | What it is |
 //! |---|---|
+//! | `OTA_BOARD` | Whose updates the board takes, and the marker in its images |
 //! | `KillGpio`, `HeartbeatGpio` | The two pins of [`crate::failsafe`] |
 //! | `StartSenseGpio`, `BrakeSenseGpio`, `VbatSenseGpio` | The sense inputs, all on `ADC1` |
 //! | `take_parts!` | Moves this board's pins and own peripherals into [`Parts`] |

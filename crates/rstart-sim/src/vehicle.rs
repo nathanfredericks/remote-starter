@@ -13,7 +13,7 @@ use rstart_core::{
     NtcConfig, OfflineLog, OtaState, OutputMask, PersistedFuel, PersistentState, SafetyInputs,
     StateStore, VbatCalibration, VehicleCanState,
 };
-use rstart_proto::{x25519_public_from_secret, AlertEvent, TelemetrySnapshot};
+use rstart_proto::{x25519_public_from_secret, AlertEvent, OtaBoard, TelemetrySnapshot};
 
 use crate::ble_sim::SimRadio;
 use crate::net_sim::{NetSim, SimModem, WallTime, WALL_UNIX};
@@ -100,6 +100,7 @@ impl Hardware {
             rng: SimRng::new(now_ms),
             settings: Settings {
                 version,
+                board: OtaBoard::LilyGo,
                 ota_key: image_key().verifying_key(),
                 client_key: command_key().verifying_key(),
                 ble_client_pub: x25519_public_from_secret(&MAC_PRIV),

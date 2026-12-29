@@ -5,13 +5,13 @@ use rstart_proto::{
     verify_command, x25519_public_from_secret, AlertEvent, AuthenticatedCommand, BleFragmenter,
     BleReassembler, Command, CommandOutcome, DistanceQuality, DoorMask, FaultCode, FuelMethod,
     GpsFix, HandshakeInit, HandshakeResp, IdleOutcome, IdleRecord, LocationReport, LockState,
-    OtaChunkReq, OtaChunkResp, OtaManifest, Packet, ParkSource, ProtoError, RefusalReason,
-    ReplayWindow, SignedCommandPayload, TelemetryBatch, TelemetrySnapshot, TripRecord,
-    ValidityFlags, ValidityFlags2, VehicleState, BLE_OTA_RX_CHAR_UUID, BLE_OTA_SERVICE_UUID,
-    BLE_OTA_TX_CHAR_UUID, DEFAULT_BLE_ATT_PAYLOAD, HEADER_LEN, MAGIC, MAX_BLE_ATT_PAYLOAD,
-    OTA_CHUNK_MAX_LEN, REKEY_INTERVAL_MS, UDP_FRAME_HANDSHAKE_INIT, UDP_FRAME_HANDSHAKE_RESP,
-    UDP_FRAME_TRANSPORT, UNKNOWN_CABIN_C_X10, UNKNOWN_COOLANT_C, UNKNOWN_FUEL_PCT_X2,
-    UNKNOWN_ODOMETER_KM, UNKNOWN_RANGE_KM, VERSION,
+    OtaBoard, OtaChunkReq, OtaChunkResp, OtaManifest, Packet, ParkSource, ProtoError,
+    RefusalReason, ReplayWindow, SignedCommandPayload, TelemetryBatch, TelemetrySnapshot,
+    TripRecord, ValidityFlags, ValidityFlags2, VehicleState, BLE_OTA_RX_CHAR_UUID,
+    BLE_OTA_SERVICE_UUID, BLE_OTA_TX_CHAR_UUID, DEFAULT_BLE_ATT_PAYLOAD, HEADER_LEN, MAGIC,
+    MAX_BLE_ATT_PAYLOAD, OTA_CHUNK_MAX_LEN, REKEY_INTERVAL_MS, UDP_FRAME_HANDSHAKE_INIT,
+    UDP_FRAME_HANDSHAKE_RESP, UDP_FRAME_TRANSPORT, UNKNOWN_CABIN_C_X10, UNKNOWN_COOLANT_C,
+    UNKNOWN_FUEL_PCT_X2, UNKNOWN_ODOMETER_KM, UNKNOWN_RANGE_KM, VERSION,
 };
 
 fn sample_snapshot() -> TelemetrySnapshot {
@@ -47,7 +47,7 @@ fn roundtrip(pkt: &Packet) {
 #[test]
 fn packet_roundtrip_all_variants() {
     let sk = SigningKey::from_bytes(&[0x11u8; 32]);
-    let manifest = OtaManifest::sign(42, 131_072, [0xAB; 32], &sk);
+    let manifest = OtaManifest::sign(OtaBoard::LilyGo, 42, 131_072, [0xAB; 32], &sk);
 
     let cmd_start = sign_command(
         SignedCommandPayload {
@@ -297,15 +297,37 @@ fn ed25519_command_and_ota_verification() {
     assert_eq!(verify_command(&cmd, &vk), Err(ProtoError::InvalidSignature));
 
     // OTA Manifest: valid, wrong key, mutated byte
-    let mut manifest = OtaManifest::sign(7, 65_536, [0xEE; 32], &sk);
-    assert_eq!(manifest.verify(&vk), Ok(()));
+    let mut manifest = OtaManifest::sign(OtaBoard::LilyGo, 7, 65_536, [0xEE; 32], &sk);
+    assert_eq!(manifest.verify(OtaBoard::LilyGo, &vk), Ok(()));
     assert_eq!(
-        manifest.verify(&wrong_vk),
+        manifest.verify(OtaBoard::LilyGo, &wrong_vk),
         Err(ProtoError::InvalidSignature)
     );
 
     manifest.sha256[31] ^= 0x80;
-    assert_eq!(manifest.verify(&vk), Err(ProtoError::InvalidSignature));
+    assert_eq!(
+        manifest.verify(OtaBoard::LilyGo, &vk),
+        Err(ProtoError::InvalidSignature)
+    );
+}
+
+/// Installed modules check these bytes: a change makes every update for them invalid.
+#[test]
+fn the_signed_bytes_of_a_manifest_name_its_board() {
+    let signed_bytes =
+        |board| OtaManifest::canonical_signing_bytes(board, 0x0102_0304, 0x0506_0708, &[0xAB; 32]);
+    let mut expected = b"RSTART-OTA-V1\x04\x03\x02\x01\x08\x07\x06\x05".to_vec();
+    expected.extend([0xAB; 32]);
+    assert_eq!(signed_bytes(OtaBoard::LilyGo).as_slice(), expected);
+    expected[..13].copy_from_slice(b"RSTART-OTA-W1");
+    assert_eq!(signed_bytes(OtaBoard::Waveshare).as_slice(), expected);
+
+    let sk = SigningKey::from_bytes(&[0x11; 32]);
+    let manifest = OtaManifest::sign(OtaBoard::Waveshare, 7, 65_536, [0xEE; 32], &sk);
+    let verified = |board| manifest.verify(board, &sk.verifying_key());
+    assert_eq!(verified(OtaBoard::Waveshare), Ok(()));
+    let refused = Err(ProtoError::InvalidSignature);
+    assert_eq!(verified(OtaBoard::LilyGo), refused);
 }
 
 #[test]
@@ -691,7 +713,7 @@ fn udp_framing_helpers_roundtrip_and_error_cases() {
 fn authenticated_command_wire_codec_roundtrip() {
     let sk = SigningKey::from_bytes(&[0x77; 32]);
     let vk = sk.verifying_key();
-    let manifest = OtaManifest::sign(9, 4096, [0x42; 32], &sk);
+    let manifest = OtaManifest::sign(OtaBoard::LilyGo, 9, 4096, [0x42; 32], &sk);
 
     for (counter, command) in [
         (1, Command::Start { run_s: 900 }),
@@ -1461,7 +1483,7 @@ fn v3_packet_tag_13_is_reserved() {
 fn v3_every_variant_keeps_its_exact_number() {
     // Commands: tag byte on the wire, expected numbers written out literally.
     let sk = SigningKey::from_bytes(&[0x33; 32]);
-    let manifest = OtaManifest::sign(5, 1024, [0x01; 32], &sk);
+    let manifest = OtaManifest::sign(OtaBoard::LilyGo, 5, 1024, [0x01; 32], &sk);
     let commands = [
         (0u8, Command::Start { run_s: 900 }),
         (1, Command::Stop),

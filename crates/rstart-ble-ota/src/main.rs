@@ -9,7 +9,8 @@ use std::time::Duration;
 
 use rstart_ble_ota::btle::BtleplugTransport;
 use rstart_ble_ota::{
-    build_signed_manifest, clamp_att_mtu, encode_hex, parse_hex_exact, BleOtaClient, FirmwarePush,
+    build_signed_manifest, clamp_att_mtu, encode_hex, image_board, parse_hex_exact, BleOtaClient,
+    FirmwarePush,
 };
 use rstart_proto::{CAR_BUILD_MARKER, DEFAULT_BLE_ATT_PAYLOAD};
 use serde::Serialize;
@@ -34,7 +35,9 @@ fn usage() -> &'static str {
      rstart-ble-ota push --image <path> --version <u32> --device-id-hex <16-hex> \
      --client-priv-file <path> --device-pub-hex <64-hex> --ios-key-file <path> \
      --ota-key-file <path> --counter <u64> [--scan-timeout-secs <u64>] [--att-mtu <usize>]\n\n\
-     Only an image of the car build is accepted, unless --allow-any-build is added.\n\n\
+     Only an image of the car build is accepted, unless --allow-any-build is added.\n\
+     The update is signed for the board that the image names, and any other board refuses it.\n\
+     An image that names none is signed for the LilyGo.\n\n\
      A key file holds 64 hex digits. --client-priv-hex, --ios-key-hex and --ota-key-hex take the\n\
      digits themselves, but they then show in the shell history and in the process list."
 }
@@ -73,13 +76,16 @@ fn take_key(args: &[String], name: &str) -> Result<[u8; 32], String> {
     parse_hex_exact(&hex).map_err(|e| format!("invalid {name}: {e}"))
 }
 
-/// Reads the firmware image to sign or send: the car build, unless `--allow-any-build` is given.
+/// Reads the firmware image to sign or send, and prints which board it is for. Only the car build
+/// is accepted, unless `--allow-any-build` is given.
 fn read_image(args: &[String]) -> Result<Vec<u8>, String> {
     let path = take_flag(args, "--image")?;
     let image = fs::read(&path).map_err(|e| format!("failed to read {path}: {e}"))?;
     let marker = CAR_BUILD_MARKER.as_bytes();
     let is_car_build = image.windows(marker.len()).any(|bytes| bytes == marker);
     if is_car_build || args.iter().any(|arg| arg == "--allow-any-build") {
+        let board = image_board(&image).map_err(|e| format!("{path}: {e}"))?;
+        println!("{path}: image for the {board:?} board only");
         return Ok(image);
     }
     Err(format!(
@@ -97,7 +103,7 @@ fn run_sign_manifest(args: &[String]) -> Result<(), String> {
     let out_path = PathBuf::from(take_flag(args, "--out")?);
 
     let image_bytes = read_image(args)?;
-    let manifest = build_signed_manifest(version, &image_bytes, &ota_key);
+    let manifest = build_signed_manifest(version, &image_bytes, &ota_key)?;
 
     let json_doc = SignedManifestJson {
         firmware_version: manifest.firmware_version,

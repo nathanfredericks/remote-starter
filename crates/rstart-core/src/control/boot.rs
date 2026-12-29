@@ -3,6 +3,7 @@
 use core::ops::Range;
 
 use ed25519_dalek::VerifyingKey;
+use rstart_proto::OtaBoard;
 
 use super::{
     Board, Car, CarDrivers, CarState, Controller, Journal, LinkKeys, RelayLink, Saves, Updates,
@@ -20,6 +21,8 @@ use crate::{
 /// What differs between modules, builds and boots, but never while one runs.
 pub struct Settings {
     pub version: u32,
+    /// Only updates for this board are taken.
+    pub board: OtaBoard,
     /// Signs the images of updates.
     pub ota_key: VerifyingKey,
     /// Signs the commands.
@@ -84,7 +87,7 @@ impl<B: Board> Controller<B> {
         let mut state = loaded.unwrap_or_default();
         let wall = restored_wall(&state, settings.slept_s, boot_ms);
 
-        let ota = OtaManager::new(settings.version, settings.ota_key);
+        let ota = OtaManager::new(settings.board, settings.version, settings.ota_key);
         let ble = BleOtaSession::new(keys.device_priv, settings.ble_client_pub);
         let updates = Updates::open(ota, slots, ble, radio, boot_ms).await;
         let rolled_back = updates.ota.state() == OtaState::RolledBack;

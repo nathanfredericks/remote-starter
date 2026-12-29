@@ -45,8 +45,8 @@ pub use noise::{
     REKEY_INTERVAL_MS, REKEY_MSG_LIMIT, TRANSPORT_OVERHEAD,
 };
 pub use ota::{
-    OtaChunkReq, OtaChunkResp, OtaManifest, CAR_BUILD_MARKER, OTA_CHUNK_MAX_LEN,
-    OTA_DOMAIN_SEPARATOR, OTA_SIGNING_PREIMAGE_LEN,
+    OtaBoard, OtaChunkReq, OtaChunkResp, OtaManifest, CAR_BUILD_MARKER, OTA_CHUNK_MAX_LEN,
+    OTA_SIGNING_PREIMAGE_LEN,
 };
 pub use telemetry::{
     DoorMask, LocationReport, LockState, TelemetryBatch, TelemetrySnapshot, ValidityFlags,

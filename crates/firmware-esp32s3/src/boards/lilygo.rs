@@ -27,6 +27,7 @@ use esp_hal::peripherals::{
 use esp_hal::usb::usb_serial_jtag::{UsbSerialJtag, UsbSerialJtagRx};
 use esp_hal::{Async, Blocking};
 use esp_println::println;
+use rstart_proto::OtaBoard;
 
 use crate::at::ModemConfig;
 use crate::inputs_adc::CABIN_SAMPLES;
@@ -41,6 +42,9 @@ mod sim7080g;
 
 use axp2101::{Axp2101, AXP2101_ADDR};
 use sim7080g::Sim7080g;
+
+/// Whose updates this board takes, and the marker in its images.
+pub const OTA_BOARD: OtaBoard = OtaBoard::LilyGo;
 
 pub type KillGpio = GPIO48<'static>;
 pub type HeartbeatGpio = GPIO21<'static>;

@@ -518,7 +518,8 @@ mod tests {
     use embassy_futures::block_on;
     use rstart_proto::{
         initiator_finish, initiator_start, x25519_public_from_secret, Command, CommandOutcome,
-        InitiatorState, OtaChunkResp, OtaManifest, SignedCommandPayload, OTA_CHUNK_MAX_LEN,
+        InitiatorState, OtaBoard, OtaChunkResp, OtaManifest, SignedCommandPayload,
+        OTA_CHUNK_MAX_LEN,
     };
     use sha2::{Digest, Sha256};
 
@@ -654,7 +655,7 @@ mod tests {
                 radio: LinkRadio::new(),
                 rng: MockRng(3),
                 auth: CommandAuthenticator::new(DEV_ID, cmd_sk.verifying_key()),
-                ota: OtaManager::new(1, ota_sk.verifying_key()),
+                ota: OtaManager::new(OtaBoard::LilyGo, 1, ota_sk.verifying_key()),
                 flash: FakeStorage::default(),
                 counter: 0,
                 dev_pub: x25519_public_from_secret(&dev_priv),
@@ -785,7 +786,13 @@ mod tests {
 
         fn manifest(&self, version: u32, image: &[u8]) -> OtaManifest {
             let digest: [u8; 32] = Sha256::digest(image).into();
-            OtaManifest::sign(version, image.len() as u32, digest, &self.ota_sk)
+            OtaManifest::sign(
+                OtaBoard::LilyGo,
+                version,
+                image.len() as u32,
+                digest,
+                &self.ota_sk,
+            )
         }
 
         /// Challenge + signed `OtaBegin`; returns the first chunk request.
@@ -1243,7 +1250,8 @@ mod tests {
             let img = image();
             let mut fx = Fx::new();
             let digest: [u8; 32] = Sha256::digest(&img).into();
-            let manifest = OtaManifest::sign(2, img.len() as u32, digest, &fx.ota_sk);
+            let manifest =
+                OtaManifest::sign(OtaBoard::LilyGo, 2, img.len() as u32, digest, &fx.ota_sk);
             fx.ota
                 .begin(manifest, IgnitionState::Parked, true, 12_600, &mut fx.flash)
                 .await
@@ -1300,7 +1308,7 @@ mod tests {
             let mut radio = LinkRadio::new();
             let mut rng = MockRng(5);
             let mut auth = CommandAuthenticator::new(dev_id, cmd_sk.verifying_key());
-            let mut ota = OtaManager::new(1, ota_sk.verifying_key());
+            let mut ota = OtaManager::new(OtaBoard::LilyGo, 1, ota_sk.verifying_key());
             let mut storage = FakeStorage::default();
             let mut counter = 0u64;
 
@@ -1362,7 +1370,8 @@ mod tests {
             // 3. CommandExec(OtaBegin) -> OtaStarted + OtaChunkReq.
             let image = [0x5Au8; 64];
             let digest: [u8; 32] = Sha256::digest(image).into();
-            let manifest = OtaManifest::sign(2, image.len() as u32, digest, &ota_sk);
+            let manifest =
+                OtaManifest::sign(OtaBoard::LilyGo, 2, image.len() as u32, digest, &ota_sk);
             let cmd = SignedCommandPayload {
                 device_id: dev_id,
                 challenge_nonce: nonce,

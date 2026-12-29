@@ -325,6 +325,9 @@ pub const BUILD_MARKER: &str = if crate::testbuild::ACTIVE {
     rstart_proto::CAR_BUILD_MARKER
 };
 
+/// Which board this image is for, as text in it: `rstart-ble-ota` signs it for that board.
+pub const BOARD_MARKER: &str = crate::boards::OTA_BOARD.marker();
+
 /// Monotonic time (ms) for `rstart-core`: [`BOOT_BASE_MS`] plus the uptime. Every time given
 /// to a core controller comes from here, so all of them share one time domain.
 #[inline]

@@ -3,8 +3,8 @@
 use ed25519_dalek::SigningKey;
 use rstart_proto::{
     initiator_finish, initiator_start, x25519_public_from_secret, BleFragmenter, BleReassembler,
-    Command, FaultCode, HandshakeInit, HandshakeResp, InitiatorState, NoiseSession, OtaChunkReq,
-    OtaChunkResp, OtaManifest, Packet, SignedCommandPayload, TelemetrySnapshot,
+    Command, FaultCode, HandshakeInit, HandshakeResp, InitiatorState, NoiseSession, OtaBoard,
+    OtaChunkReq, OtaChunkResp, OtaManifest, Packet, SignedCommandPayload, TelemetrySnapshot,
     DEFAULT_BLE_ATT_PAYLOAD, OTA_CHUNK_MAX_LEN,
 };
 use sha2::{Digest, Sha256};
@@ -35,7 +35,13 @@ pub(super) fn image_key() -> SigningKey {
 
 pub(super) fn manifest() -> OtaManifest {
     let digest = Sha256::digest(IMAGE).into();
-    OtaManifest::sign(NEW_VERSION, IMAGE.len() as u32, digest, &image_key())
+    OtaManifest::sign(
+        OtaBoard::LilyGo,
+        NEW_VERSION,
+        IMAGE.len() as u32,
+        digest,
+        &image_key(),
+    )
 }
 
 /// The answer to `request`.
@@ -267,7 +273,11 @@ impl Module {
         let slots = Rc::<Slots>::default();
         let air = Air::new(&world);
         let updates = Updates::open(
-            OtaManager::new(RUNNING_VERSION, image_key().verifying_key()),
+            OtaManager::new(
+                OtaBoard::LilyGo,
+                RUNNING_VERSION,
+                image_key().verifying_key(),
+            ),
             TestSlots {
                 world: world.clone(),
                 slots: slots.clone(),

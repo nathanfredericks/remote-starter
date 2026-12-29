@@ -5,7 +5,8 @@
 #   scripts/check.sh host         tests, simulator scenarios, lints and format on the Mac
 #   scripts/check.sh firmware     type-checks the bench, car, Wi-Fi and test builds
 #   scripts/check.sh image        builds the car and the Wi-Fi image, checks that each fits its
-#                                 update slot and names its build, and prints what RAM it needs
+#                                 update slot and names its build and board, and prints what RAM
+#                                 it needs
 #   scripts/check.sh ram          builds the bench, car and Wi-Fi image and prints what RAM each needs
 #   scripts/check.sh audit        looks for known vulnerabilities in the dependencies
 #
@@ -110,17 +111,19 @@ image() {
   check_image car
 }
 
-# Whether the last build fits its update slot and names itself the build `$1`.
+# Whether the last build fits its update slot, names itself the build `$1`, and names the LilyGo
+# as its only board.
 check_image() {
-  local out size marked
+  local out size marked board
   out="$(mktemp -d)"
   espflash save-image --chip esp32s3 --flash-size 16mb "$ELF" "$out/image.bin" >/dev/null
   size="$(wc -c < "$out/image.bin" | tr -d ' ')"
   marked="$(grep -ac "RSTART-BUILD:$1" "$out/image.bin" || true)"
+  board="$(grep -aoE 'RSTART-BOARD:(lilygo|waveshare)' "$out/image.bin" | sort -u || true)"
   rm -r "$out"
-  echo "image $size bytes, slot $SLOT_BYTES bytes, $1 build marker on $marked lines"
+  echo "image $size bytes, slot $SLOT_BYTES bytes, $1 build marker on $marked lines, $board"
   show_ram
-  ((size <= SLOT_BYTES && marked > 0))
+  ((size <= SLOT_BYTES && marked > 0)) && [[ "$board" == RSTART-BOARD:lilygo ]]
 }
 
 audit() {
@@ -133,6 +136,6 @@ audit() {
 case "${1:-all}" in
   all) host; firmware; image; audit ;;
   host | firmware | image | ram | audit) "$1" ;;
-  *) sed -n '2,13s/^# \{0,1\}//p' "${BASH_SOURCE[0]}" >&2; exit 2 ;;
+  *) sed -n '2,14s/^# \{0,1\}//p' "${BASH_SOURCE[0]}" >&2; exit 2 ;;
 esac
 step "passed"

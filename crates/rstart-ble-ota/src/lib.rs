@@ -39,9 +39,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use ed25519_dalek::SigningKey;
 use rstart_proto::{
     initiator_finish, initiator_start, AlertEvent, BleFragmenter, BleReassembler, Command,
-    CommandOutcome, HandshakeInit, HandshakeResp, NoiseSession, OtaChunkResp, OtaManifest, Packet,
-    SignedCommandPayload, BLE_FRAG_HEADER_LEN, MAX_BLE_ATT_PAYLOAD, OTA_CHUNK_MAX_LEN,
-    TRANSPORT_OVERHEAD,
+    CommandOutcome, HandshakeInit, HandshakeResp, NoiseSession, OtaBoard, OtaChunkResp,
+    OtaManifest, Packet, SignedCommandPayload, BLE_FRAG_HEADER_LEN, MAX_BLE_ATT_PAYLOAD,
+    OTA_CHUNK_MAX_LEN, TRANSPORT_OVERHEAD,
 };
 use sha2::{Digest, Sha256};
 
@@ -81,7 +81,21 @@ pub trait BleCentralTransport {
     async fn recv_rx(&mut self) -> Result<Vec<u8>, String>;
 }
 
-/// Builds and signs an [`OtaManifest`] for `image_bytes` using the Ed25519 OTA signing key.
+/// The board that a firmware image is for, from the marker in it. An image without one is for the
+/// LilyGo: every image for another board has its marker.
+pub fn image_board(image: &[u8]) -> Result<OtaBoard, String> {
+    let has = |text: &str| image.windows(text.len()).any(|w| w == text.as_bytes());
+    let mut boards = OtaBoard::ALL.into_iter().filter(|b| has(b.marker()));
+    match (boards.next(), boards.next()) {
+        (Some(board), None) => Ok(board),
+        (Some(_), Some(_)) => Err("the image names two boards".into()),
+        (None, _) if has("RSTART-BOARD:") => Err("the image is for an unknown board".into()),
+        (None, _) => Ok(OtaBoard::LilyGo),
+    }
+}
+
+/// Builds and signs an [`OtaManifest`] for `image_bytes` using the Ed25519 OTA signing key. Only
+/// the board that the image is for ([`image_board`]) accepts it.
 ///
 /// # Panics
 ///
@@ -90,11 +104,18 @@ pub fn build_signed_manifest(
     version: u32,
     image_bytes: &[u8],
     ota_ed25519_priv: &[u8; 32],
-) -> OtaManifest {
+) -> Result<OtaManifest, String> {
+    let board = image_board(image_bytes)?;
     let image_size = u32::try_from(image_bytes.len()).expect("firmware image exceeds u32::MAX");
     let sha256: [u8; 32] = Sha256::digest(image_bytes).into();
     let signing_key = SigningKey::from_bytes(ota_ed25519_priv);
-    OtaManifest::sign(version, image_size, sha256, &signing_key)
+    Ok(OtaManifest::sign(
+        board,
+        version,
+        image_size,
+        sha256,
+        &signing_key,
+    ))
 }
 
 /// Decodes a hex string (with optional `0x` or `0X` prefix) into an exact-length byte array.
@@ -289,7 +310,7 @@ impl<'t, T: BleCentralTransport> BleOtaClient<'t, T> {
     async fn begin(&mut self, push: &FirmwarePush<'_>) -> Result<(), String> {
         let challenge_nonce = self.request_challenge().await?;
         let manifest =
-            build_signed_manifest(push.firmware_version, push.image, &push.ota_ed25519_priv);
+            build_signed_manifest(push.firmware_version, push.image, &push.ota_ed25519_priv)?;
         let cmd = SignedCommandPayload {
             device_id: push.device_id,
             challenge_nonce,
@@ -467,16 +488,45 @@ mod tests {
         let verifying_key = signing_key.verifying_key();
         let image = b"rstart-firmware-v2-payload";
 
-        let manifest = build_signed_manifest(2, image, &priv_bytes);
+        let manifest = build_signed_manifest(2, image, &priv_bytes).unwrap();
         assert_eq!(manifest.firmware_version, 2);
         assert_eq!(manifest.image_size, image.len() as u32);
         assert_eq!(manifest.sha256, <[u8; 32]>::from(Sha256::digest(image)));
-        assert!(manifest.verify(&verifying_key).is_ok());
+        assert!(manifest.verify(OtaBoard::LilyGo, &verifying_key).is_ok());
 
         // Tampering with version invalidates the signature.
         let mut tampered = manifest;
         tampered.firmware_version = 3;
-        assert!(tampered.verify(&verifying_key).is_err());
+        assert!(tampered.verify(OtaBoard::LilyGo, &verifying_key).is_err());
+    }
+
+    /// An image with `text` somewhere in it.
+    fn image_with(text: &str) -> Vec<u8> {
+        [&[0xE9, 0xFF], text.as_bytes(), b"more text"].concat()
+    }
+
+    #[test]
+    fn an_image_is_signed_for_the_board_that_it_names() {
+        let (lilygo, waveshare) = (OtaBoard::LilyGo, OtaBoard::Waveshare);
+        let priv_bytes = [0x42; 32];
+        let key = SigningKey::from_bytes(&priv_bytes).verifying_key();
+        for (text, board, other) in [
+            (lilygo.marker(), lilygo, waveshare),
+            (waveshare.marker(), waveshare, lilygo),
+            ("no marker", lilygo, waveshare),
+        ] {
+            let manifest = build_signed_manifest(2, &image_with(text), &priv_bytes).unwrap();
+            assert!(manifest.verify(board, &key).is_ok(), "{text}");
+            assert!(manifest.verify(other, &key).is_err(), "{text}");
+        }
+    }
+
+    #[test]
+    fn an_image_for_two_boards_or_an_unknown_one_is_not_signed() {
+        let both = OtaBoard::ALL.map(OtaBoard::marker).concat();
+        for text in [both.as_str(), "RSTART-BOARD:other"] {
+            assert!(build_signed_manifest(2, &image_with(text), &[0x42; 32]).is_err());
+        }
     }
 
     #[test]

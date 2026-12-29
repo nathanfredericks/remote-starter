@@ -165,9 +165,10 @@ async fn main(spawner: Spawner) {
     //    The console, then the heartbeat (20 Hz software toggle).
     let console = Console::open(parts.console);
     println!(
-        "rstart firmware v{} boot, {}",
+        "rstart firmware v{} boot, {}, {}",
         FIRMWARE_VERSION,
-        config::BUILD_MARKER
+        config::BUILD_MARKER,
+        config::BOARD_MARKER
     );
     failsafe::kick();
     match failsafe::heartbeat_task(failsafe::heartbeat_pin(parts.heartbeat, &kill)) {
@@ -359,6 +360,7 @@ async fn main(spawner: Spawner) {
         rng: EspCsprng(Rng::new()),
         settings: Settings {
             version: FIRMWARE_VERSION,
+            board: boards::OTA_BOARD,
             ota_key: verifying_key(&RSTART_OTA_VERIFYING_PUB),
             client_key: verifying_key(&RSTART_CLIENT_VERIFYING_PUB),
             ble_client_pub: RSTART_BLE_CLIENT_STATIC_PUB,

@@ -18,9 +18,9 @@ use rstart_core::{
 use rstart_proto::{
     initiator_start, x25519_public_from_secret, AlertEvent, AuthenticatedCommand, BleFragmenter,
     Command, CommandOutcome, DoorMask, FaultCode, FuelMethod, HandshakeInit, LocationReport,
-    LockState, LogBody, OtaManifest, Packet, ParkSource, RefusalReason, SignedCommandPayload,
-    TelemetrySnapshot, ValidityFlags, ValidityFlags2, DEFAULT_BLE_ATT_PAYLOAD, UNKNOWN_CABIN_C_X10,
-    UNKNOWN_FUEL_PCT_X2,
+    LockState, LogBody, OtaBoard, OtaManifest, Packet, ParkSource, RefusalReason,
+    SignedCommandPayload, TelemetrySnapshot, ValidityFlags, ValidityFlags2,
+    DEFAULT_BLE_ATT_PAYLOAD, UNKNOWN_CABIN_C_X10, UNKNOWN_FUEL_PCT_X2,
 };
 use sha2::{Digest, Sha256};
 use tokio::task::{yield_now, JoinHandle};
@@ -1131,7 +1131,8 @@ async fn scenario_12_dual_slot_ota_and_budget() -> Result<String, String> {
     let mut counter = 0;
     let image = vec![0xA5u8; 700];
     let digest: [u8; 32] = Sha256::digest(&image).into();
-    let valid_manifest = OtaManifest::sign(2, image.len() as u32, digest, &ota_sk);
+    let valid_manifest =
+        OtaManifest::sign(OtaBoard::LilyGo, 2, image.len() as u32, digest, &ota_sk);
 
     // 0. The engine runs on the key, but the engine bus is dead: a missing RPM is not 0.
     veh.plant_mut().pcm_no_reply = true;
@@ -1151,7 +1152,7 @@ async fn scenario_12_dual_slot_ota_and_budget() -> Result<String, String> {
     let_car_sleep(&mut veh).await;
 
     // 1. Downgrade rejection (version 1 <= current 1)
-    let downgrade = OtaManifest::sign(1, image.len() as u32, digest, &ota_sk);
+    let downgrade = OtaManifest::sign(OtaBoard::LilyGo, 1, image.len() as u32, digest, &ota_sk);
     let res = run_signed_command(
         &relay,
         &mut veh,
@@ -1169,7 +1170,7 @@ async fn scenario_12_dual_slot_ota_and_budget() -> Result<String, String> {
     ));
 
     // 2. Tampered manifest signature rejection
-    let mut tampered = OtaManifest::sign(2, image.len() as u32, digest, &ota_sk);
+    let mut tampered = OtaManifest::sign(OtaBoard::LilyGo, 2, image.len() as u32, digest, &ota_sk);
     tampered.signature[0] ^= 0xFF;
     let res = run_signed_command(
         &relay,
@@ -4670,9 +4671,34 @@ mod tests {
         relay.shutdown().await;
     }
 
+    #[tokio::test]
+    async fn an_image_for_another_board_is_refused_with_nothing_written() {
+        let (relay, _, mut veh, ios_sk, ota_sk) = setup_harness(AMPLE_TTL).await;
+        open_ble_window(&relay, &mut veh, &ios_sk).await.unwrap();
+        let mut mac = veh.radio().connect(DEFAULT_ATT_MTU);
+        let update = FirmwarePush {
+            device_id: veh.device_id,
+            client_x25519_priv: MAC_PRIV,
+            device_x25519_pub: x25519_public_from_secret(&DEVICE_PRIV),
+            ios_ed25519_priv: ios_sk.to_bytes(),
+            ota_ed25519_priv: ota_sk.to_bytes(),
+            monotonic_counter: veh.controller.saves().state().cmd_counter + 1,
+            firmware_version: 2,
+            image: OtaBoard::Waveshare.marker().as_bytes(),
+            att_mtu: DEFAULT_BLE_ATT_PAYLOAD,
+        };
+        let push = BleOtaClient::push_firmware(&mut mac, &update, |_, _| {});
+        let error = tick_during_push(&mut veh, push).await.unwrap_err();
+        assert!(error.contains("InvalidSignature"), "{error}");
+        assert_eq!(veh.ota_state(), OtaState::Idle);
+        assert!(veh.slots().borrow().buf.is_empty());
+        relay.shutdown().await;
+    }
+
     fn manifest_of(version: u32, ota_sk: &SigningKey) -> OtaManifest {
         let image = image_of(version);
         OtaManifest::sign(
+            OtaBoard::LilyGo,
             version,
             image.len() as u32,
             Sha256::digest(&image).into(),

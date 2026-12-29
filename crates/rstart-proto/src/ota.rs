@@ -4,11 +4,40 @@ use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 
 use crate::errors::ProtoError;
 
-/// Domain separator for canonical OTA manifest signatures.
-pub const OTA_DOMAIN_SEPARATOR: &[u8] = b"RSTART-OTA-V1";
+/// A board that the firmware runs on. Each takes only updates that were signed for it, because the
+/// image of another board would drive the wrong pins.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum OtaBoard {
+    /// LilyGo T-SIM7080G-S3.
+    LilyGo,
+    /// Waveshare ESP32-S3-SIM7670G-4G.
+    Waveshare,
+}
+
+impl OtaBoard {
+    pub const ALL: [Self; 2] = [Self::LilyGo, Self::Waveshare];
+
+    /// Text inside every firmware image for this board, and in no other.
+    pub const fn marker(self) -> &'static str {
+        match self {
+            Self::LilyGo => "RSTART-BOARD:lilygo",
+            Self::Waveshare => "RSTART-BOARD:waveshare",
+        }
+    }
+
+    /// What the signed bytes of a manifest for this board begin with.
+    const fn signing_prefix(self) -> &'static [u8; SIGNING_PREFIX_LEN] {
+        match self {
+            Self::LilyGo => b"RSTART-OTA-V1",
+            Self::Waveshare => b"RSTART-OTA-W1",
+        }
+    }
+}
+
+const SIGNING_PREFIX_LEN: usize = 13;
 
 /// Length in bytes of the canonical OTA manifest signing preimage.
-pub const OTA_SIGNING_PREIMAGE_LEN: usize = OTA_DOMAIN_SEPARATOR.len() + 4 + 4 + 32;
+pub const OTA_SIGNING_PREIMAGE_LEN: usize = SIGNING_PREFIX_LEN + 4 + 4 + 32;
 
 /// Maximum payload length of a single OTA firmware chunk response.
 pub const OTA_CHUNK_MAX_LEN: usize = 512;
@@ -32,16 +61,16 @@ pub struct OtaManifest {
 
 impl OtaManifest {
     /// Serializes the canonical signing preimage:
-    /// `OTA_DOMAIN_SEPARATOR || firmware_version_le || image_size_le || sha256`.
+    /// `prefix of the board || firmware_version_le || image_size_le || sha256`.
     pub fn canonical_signing_bytes(
+        board: OtaBoard,
         firmware_version: u32,
         image_size: u32,
         sha256: &[u8; 32],
     ) -> [u8; OTA_SIGNING_PREIMAGE_LEN] {
         let mut buf = [0u8; OTA_SIGNING_PREIMAGE_LEN];
-        let mut pos = 0;
-        buf[pos..pos + OTA_DOMAIN_SEPARATOR.len()].copy_from_slice(OTA_DOMAIN_SEPARATOR);
-        pos += OTA_DOMAIN_SEPARATOR.len();
+        let mut pos = SIGNING_PREFIX_LEN;
+        buf[..pos].copy_from_slice(board.signing_prefix());
         buf[pos..pos + 4].copy_from_slice(&firmware_version.to_le_bytes());
         pos += 4;
         buf[pos..pos + 4].copy_from_slice(&image_size.to_le_bytes());
@@ -50,14 +79,15 @@ impl OtaManifest {
         buf
     }
 
-    /// Creates and signs a new [`OtaManifest`] using `signing_key`.
+    /// Creates and signs a new [`OtaManifest`] for an image of `board` using `signing_key`.
     pub fn sign(
+        board: OtaBoard,
         firmware_version: u32,
         image_size: u32,
         sha256: [u8; 32],
         signing_key: &SigningKey,
     ) -> Self {
-        let msg = Self::canonical_signing_bytes(firmware_version, image_size, &sha256);
+        let msg = Self::canonical_signing_bytes(board, firmware_version, image_size, &sha256);
         let sig = signing_key.sign(&msg);
         Self {
             firmware_version,
@@ -67,10 +97,14 @@ impl OtaManifest {
         }
     }
 
-    /// Verifies the manifest signature strictly against `verifying_key`.
-    pub fn verify(&self, verifying_key: &VerifyingKey) -> Result<(), ProtoError> {
-        let msg =
-            Self::canonical_signing_bytes(self.firmware_version, self.image_size, &self.sha256);
+    /// Verifies strictly that `verifying_key` signed the manifest, and for `board`.
+    pub fn verify(&self, board: OtaBoard, verifying_key: &VerifyingKey) -> Result<(), ProtoError> {
+        let msg = Self::canonical_signing_bytes(
+            board,
+            self.firmware_version,
+            self.image_size,
+            &self.sha256,
+        );
         let sig = Signature::from_bytes(&self.signature);
         // Use `verify_strict` to reject malleable signatures and small-order points.
         verifying_key
