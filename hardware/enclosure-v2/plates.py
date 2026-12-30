@@ -56,10 +56,11 @@ PLATES = {
         "board clamp, driver": (69, 58, 0), "controller clamp, left": (90, 66, 0), "controller clamp, right": (117, 66, 0),
         "buck clamp": (30, 30, 0), "power clamp, upper": (72, 32, 0), "power clamp, lower": (122, 36, 0), "fob top clamp": (143, 34, 0)},
     5: {"relay clamp": (30, 95, 0), "CAN bar": (112, 95, 0), "shelf": (50, 45, 0)},             # for the CAN boards. This relay clamp takes the place of the plain one
-    6: {"waveshare support, right": (60, 95, 0), "waveshare clamp, right": (110, 95, 0), "waveshare support, left": (60, 50, 0), "waveshare clamp, left": (90, 60, 0)},
+    6: {"relay clamp": (20, 100, 0), "waveshare clamp, right": (95, 100, 0), "CAN bar": (140, 100, 0),          # the Waveshare board's parts with those of plate 5
+        "waveshare support, right": (20, 55, 0), "shelf": (75, 48, 0), "waveshare support, left": (124, 55, 0), "waveshare clamp, left": (147, 60, 0)},
 }
 NAMES = {1: "printer-1-front-half", 2: "printer-2-rear-half", 3: "printer-3-spacers-antenna-block", 4: "printer-4-clamps", 5: "extra-can-parts",
-         6: "waveshare-parts"}
+         6: "waveshare-and-can-parts"}
 
 SPACER_BOLT = 5.75                         # plastic under the head of the M3x12 that holds a spacer on the case
 
