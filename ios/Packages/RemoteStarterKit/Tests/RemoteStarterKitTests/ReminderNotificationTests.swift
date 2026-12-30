@@ -33,6 +33,13 @@ struct ReminderNotificationContentTests {
         #expect(NotificationActionKind.lock.title == "Lock Car")
     }
 
+    /// Face ID can only ask while the app is open.
+    @Test func aLowBatteryOffersAStartThatOpensTheApp() {
+        #expect(NotificationCategoryKind.batteryLow.actions == [.start])
+        #expect(!NotificationActionKind.start.runsInBackground)
+        #expect(NotificationActionKind.start.title == "Start Car")
+    }
+
     @Test func climateReminderHasNoActions() {
         let cold = content(.climateReminder(need: .heat, outsideC: -12))
         #expect(cold.title == "It’s cold out")
@@ -70,8 +77,8 @@ struct ReminderNotificationContentTests {
     }
 
     @Test func onlyCategoriesWithAJobHaveActions() {
-        for category in [NotificationCategoryKind.walkAwayUnlocked, .refuelDetected] { #expect(!category.actions.isEmpty) }
-        #expect(NotificationCategoryKind.allCases.count == 5)
+        for category in [NotificationCategoryKind.batteryLow, .walkAwayUnlocked, .refuelDetected] { #expect(!category.actions.isEmpty) }
+        #expect(NotificationCategoryKind.allCases.count == 6)
     }
 }
 

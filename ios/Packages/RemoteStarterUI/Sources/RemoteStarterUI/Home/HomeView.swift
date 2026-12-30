@@ -73,6 +73,12 @@ public struct HomeView: View {
             appState.fillUpToEdit = nil
             sheet = .fillUpForm(refuel)
         }
+        // Start Car on a notification. Face ID needs the app on screen, and the run shows on Home, so any sheet closes.
+        .task(id: StartTrigger(asked: appState.startAsked, isActive: scenePhase == .active)) {
+            guard scenePhase == .active, appState.takeStart() else { return }
+            sheet = nil
+            store.startToCharge()
+        }
         // The walking time follows the car, the user's permission and the app coming back, at most once a minute.
         .task(id: WalkingTimeTrigger(coordinate: location.fix?.coordinate, isAuthorized: locationAccess?.isAuthorized, isActive: scenePhase == .active)) {
             guard scenePhase == .active else { return }
@@ -220,6 +226,12 @@ public struct HomeView: View {
         item.name = store.address ?? LocationCopy.marker
         item.openInMaps(launchOptions: [MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeWalking])
     }
+}
+
+/// A start asked for on a notification waits until the app is on screen.
+private struct StartTrigger: Equatable {
+    var asked: Date?
+    var isActive: Bool
 }
 
 /// What the walking time depends on. Changing any of it asks again.

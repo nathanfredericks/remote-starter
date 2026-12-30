@@ -15,6 +15,12 @@ public final class AppStateController {
     /// The fill-up whose form the user asked for, from its notification, by the relay's number. iOS may have launched the
     /// app for that, so it waits here until Home is on screen and takes it.
     public var fillUpToEdit: UInt64?
+    /// When the user tapped Start Car on the battery notification. Like the fill-up it waits here for Home, but not for
+    /// long: an engine must not start for a tap the user has forgotten.
+    public private(set) var startAsked: Date?
+
+    static let startTapLifetime: TimeInterval = 60
+    static let startNotificationLifetime: TimeInterval = 24 * 60 * 60
 
     @ObservationIgnored private let settings: any SettingsPersistence
 
@@ -39,6 +45,20 @@ public final class AppStateController {
     public func resetApp() {
         settings.reset()
         transition(to: .onboarding)
+    }
+
+    /// Start Car was tapped on a notification delivered at `delivered`. An old one says nothing about the car now, so it
+    /// only opens the app.
+    public func askForStart(delivered: Date, now: Date = .now) {
+        guard now.timeIntervalSince(delivered) <= Self.startNotificationLifetime else { return }
+        startAsked = now
+    }
+
+    /// Whether Home should start the car for a tap. Each tap counts once.
+    public func takeStart(now: Date = .now) -> Bool {
+        defer { startAsked = nil }
+        guard let startAsked else { return false }
+        return (0...Self.startTapLifetime).contains(now.timeIntervalSince(startAsked))
     }
 
     /// Jumps straight to a state. Previews and the scenario player use this.

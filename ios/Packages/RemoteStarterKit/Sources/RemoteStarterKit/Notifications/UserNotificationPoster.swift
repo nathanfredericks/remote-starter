@@ -7,11 +7,11 @@ import ActivityKit
 
 /// Shows banners while the app is open and passes button taps on to the app.
 public final class NotificationCenterDelegate: NSObject, @MainActor UNUserNotificationCenterDelegate, Sendable {
-    private let onAction: @Sendable (NotificationActionKind, _ refuelID: UInt64?) async -> Void
+    private let onAction: @Sendable (NotificationActionKind, _ refuelID: UInt64?, _ delivered: Date) async -> Void
     private let liveActivityIsShowing: @Sendable () -> Bool
 
     public init(
-        onAction: @escaping @Sendable (NotificationActionKind, _ refuelID: UInt64?) async -> Void,
+        onAction: @escaping @Sendable (NotificationActionKind, _ refuelID: UInt64?, _ delivered: Date) async -> Void,
         liveActivityIsShowing: @escaping @Sendable () -> Bool = { false }
     ) {
         self.onAction = onAction
@@ -53,7 +53,8 @@ public final class NotificationCenterDelegate: NSObject, @MainActor UNUserNotifi
         _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse
     ) async {
         guard let action = NotificationActionKind(rawValue: response.actionIdentifier) else { return }
-        await onAction(action, Self.refuelID(in: response.notification.request.content.userInfo))
+        let notification = response.notification
+        await onAction(action, Self.refuelID(in: notification.request.content.userInfo), notification.date)
     }
 
     /// The relay's push about a fill-up carries its number.
@@ -75,13 +76,13 @@ public final class UserNotificationPoster: NotificationPoster {
     ///   - vehicleID: The current device ID, read on every post, so a device ID set or changed after launch is used.
     ///     Names the notification thread. An empty answer means no device ID yet.
     ///   - onAction: Called when the user taps one of the notification's buttons, with the relay's number for the fill-up
-    ///     the notification is about, if it is about one.
+    ///     the notification is about, if it is about one, and when the notification was delivered.
     ///   - liveActivityIsShowing: Whether the run's Live Activity is up (default: asks ActivityKit). Notices it covers are
     ///     neither posted nor bannered.
     public init(
         vehicleID: @escaping @Sendable () -> String = { NotificationContentBuilder.defaultVehicleID },
         center: UNUserNotificationCenter = .current(),
-        onAction: @escaping @Sendable (NotificationActionKind, _ refuelID: UInt64?) async -> Void = { _, _ in },
+        onAction: @escaping @Sendable (NotificationActionKind, _ refuelID: UInt64?, _ delivered: Date) async -> Void = { _, _, _ in },
         liveActivityIsShowing: (@Sendable () -> Bool)? = nil
     ) {
         self.center = center
@@ -95,7 +96,7 @@ public final class UserNotificationPoster: NotificationPoster {
     public convenience init(
         vehicleID: String,
         center: UNUserNotificationCenter = .current(),
-        onAction: @escaping @Sendable (NotificationActionKind, _ refuelID: UInt64?) async -> Void = { _, _ in },
+        onAction: @escaping @Sendable (NotificationActionKind, _ refuelID: UInt64?, _ delivered: Date) async -> Void = { _, _, _ in },
         liveActivityIsShowing: (@Sendable () -> Bool)? = nil
     ) {
         self.init(vehicleID: { vehicleID }, center: center, onAction: onAction, liveActivityIsShowing: liveActivityIsShowing)

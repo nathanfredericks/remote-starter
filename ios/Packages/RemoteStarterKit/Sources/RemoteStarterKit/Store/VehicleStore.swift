@@ -341,6 +341,18 @@ public final class VehicleStore {
         }
     }
 
+    /// Start Car on the battery notification: the longest run there is, whatever Run Time says. iOS may have just launched
+    /// the app for it, so the status is loaded first. When the car can't start, Home already says why.
+    @discardableResult
+    public func startToCharge() -> Task<Void, Never> {
+        let release = holdBackgroundTime("Send a command")
+        return Task {
+            await loadStatusIfNeeded()
+            _ = await send(.start(runMinutes: RunSettings.maxMinutes)).value
+            release()
+        }
+    }
+
     /// For a command from outside the app, which iOS and `OutsideCommands` have already checked: no Face ID prompt can
     /// appear while the app is in the background.
     func performAuthenticated(_ command: VehicleCommand) -> Task<CommandEnd, Never> {

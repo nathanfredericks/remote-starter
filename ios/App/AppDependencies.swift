@@ -121,17 +121,18 @@ extension AppDependencies {
     static func notificationPoster(_ settings: any SettingsPersistence, appState: AppStateController) -> UserNotificationPoster {
         let poster = UserNotificationPoster(
             vehicleID: { settings.loadConfiguration().deviceIDHex },
-            onAction: { await Self.handle($0, refuelID: $1, appState: appState) }
+            onAction: { await Self.handle($0, refuelID: $1, delivered: $2, appState: appState) }
         )
         poster.install()
         return poster
     }
 
-    /// A tap on a notification's button. For Edit Fill-Up iOS opens the app, and Home then opens the form.
-    private static func handle(_ action: NotificationActionKind, refuelID: UInt64?, appState: AppStateController) async {
+    /// A tap on a notification's button. For Edit Fill-Up and Start Car iOS opens the app, and Home does the rest.
+    private static func handle(_ action: NotificationActionKind, refuelID: UInt64?, delivered: Date, appState: AppStateController) async {
         switch action {
         case .lock: await CarRemote.send(.lock, from: .button)
         case .editRefuel: appState.fillUpToEdit = refuelID
+        case .start: appState.askForStart(delivered: delivered)
         }
     }
 

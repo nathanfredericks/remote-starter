@@ -12,11 +12,13 @@ public enum NotificationLevel: String, Sendable, Hashable, CaseIterable {
 public enum NotificationActionKind: String, Sendable, Hashable, CaseIterable {
     case lock = "rstart.action.lock"
     case editRefuel = "rstart.action.editRefuel"
+    case start = "rstart.action.start"
 
     public var title: String {
         switch self {
         case .lock: NotificationCopy.lock
         case .editRefuel: NotificationCopy.edit
+        case .start: NotificationCopy.start
         }
     }
 
@@ -25,6 +27,7 @@ public enum NotificationActionKind: String, Sendable, Hashable, CaseIterable {
         switch self {
         case .lock: "lock.fill"
         case .editRefuel: "pencil"
+        case .start: "power"
         }
     }
 
@@ -36,6 +39,8 @@ public enum NotificationActionKind: String, Sendable, Hashable, CaseIterable {
 public enum NotificationCategoryKind: String, Sendable, Hashable, CaseIterable {
     /// The run ended in a way where trying again makes sense. The notification itself opens the app.
     case restartable = "rstart.category.restartable"
+    /// The battery is low and a remote start can charge it: Start Car.
+    case batteryLow = "rstart.category.batteryLow"
     /// Everything else.
     case activity = "rstart.category.activity"
     /// You walked away and the car is unlocked: Lock Car.
@@ -48,6 +53,7 @@ public enum NotificationCategoryKind: String, Sendable, Hashable, CaseIterable {
     public var actions: [NotificationActionKind] {
         switch self {
         case .restartable, .activity, .climateReminder: []
+        case .batteryLow: [.start]
         case .walkAwayUnlocked: [.lock]
         case .refuelDetected: [.editRefuel]
         }
@@ -58,7 +64,7 @@ public enum NotificationCategoryKind: String, Sendable, Hashable, CaseIterable {
     public var hiddenPreview: String {
         switch self {
         case .restartable, .activity: NotificationCopy.hiddenStatus
-        case .walkAwayUnlocked, .climateReminder: NotificationCopy.hiddenReminder
+        case .batteryLow, .walkAwayUnlocked, .climateReminder: NotificationCopy.hiddenReminder
         case .refuelDetected: NotificationCopy.hiddenFillUp
         }
     }
@@ -232,7 +238,7 @@ public enum NotificationContentBuilder {
         case .fault(let code):
             return fault(code)
         case .lowBatteryWarning(let volts):
-            return lowBattery(volts: volts, state: snapshot?.vehicleState, locked: snapshot?.startLockout ?? false)
+            return lowBattery(volts: volts, snapshot: snapshot)
         case .remoteStartExpired:
             return (NotificationCopy.expiredTitle, NotificationCopy.expiredBody, .active, .restartable)
         case .otaCompleted(let version):
@@ -280,29 +286,39 @@ public enum NotificationContentBuilder {
     /// Three tiers share one alert: a warning, a lockout that blocks starting, and hibernation. Only the last two are time
     /// sensitive, because the next Start will fail until the driver acts.
     private static func lowBattery(
-        volts: Double, state: VehicleState?, locked: Bool
+        volts: Double, snapshot: Snapshot?
     ) -> (String, String, NotificationLevel, NotificationCategoryKind) {
         let reading = Formatting.volts(volts)
-        switch state {
+        switch snapshot?.vehicleState {
         case .hibernating?:
             return (NotificationCopy.hibernatingTitle, NotificationCopy.hibernatingBody(reading), .timeSensitive, .activity)
         case .lowBatteryLockout?:
             return (NotificationCopy.lockedTitle, NotificationCopy.lockedBody(reading), .timeSensitive, .activity)
         default:
-            if locked {
+            if snapshot?.startLockout == true {
                 return (NotificationCopy.lockedTitle, NotificationCopy.lockedBody(reading), .timeSensitive, .activity)
             }
-            return (NotificationCopy.batteryLowTitle, NotificationCopy.batteryLowBody(reading), .active, .activity)
+            if let snapshot, canStart(snapshot) {
+                return (NotificationCopy.batteryLowTitle, NotificationCopy.batteryLowStartBody(reading), .active, .batteryLow)
+            }
+            return (NotificationCopy.batteryLowTitle, NotificationCopy.batteryLowDriveBody(reading), .active, .activity)
         }
+    }
+
+    /// Whether the car would take a start now, as far as `snapshot` tells. The battery is judged apart.
+    private static func canStart(_ snapshot: Snapshot) -> Bool {
+        guard snapshot.vehicleState == .parked, !snapshot.needsRepair, let fuel = snapshot.fuel else { return false }
+        return fuel.percent >= FuelReading.startMinimum
     }
 }
 
-/// Notification wording. Titles are short, bodies are one sentence.
+/// Notification wording. Titles are short, bodies are one to three short sentences.
 public enum NotificationCopy {
     static var lock: String { tr("Lock Car") }
     /// The title when the car never answered, so the command may have worked. Panic has its own, `HomeText.panicNotConfirmed`.
     static func notConfirmed(_ kind: VehicleCommand.Kind) -> String { tr("Couldn’t confirm \(kind.title)") }
     static var edit: String { tr("Edit Fill-Up") }
+    static var start: String { tr("Start Car") }
 
     static var hiddenStatus: String { tr("Car status") }
     static var hiddenReminder: String { tr("Reminder") }
@@ -360,7 +376,10 @@ public enum NotificationCopy {
     }
 
     static var batteryLowTitle: String { tr("Battery low") }
-    static func batteryLowBody(_ reading: String) -> String { tr("The battery is at \(reading). Drive the car to charge it.") }
+    static func batteryLowStartBody(_ reading: String) -> String {
+        tr("The battery is at \(reading). Start the car to charge it. Make sure it’s out in the open first.")
+    }
+    static func batteryLowDriveBody(_ reading: String) -> String { tr("The battery is at \(reading). Drive the car to charge it.") }
 
     static var lockedTitle: String { tr("Start locked") }
     static func lockedBody(_ reading: String) -> String { tr("The battery is at \(reading), so Start is turned off.") }
@@ -375,7 +394,7 @@ public enum NotificationCopy {
     public static var sampleStrings: [String] {
         let version = FirmwareVersion(1, 3, 0)
         var out: [String] = [
-            lock, edit, notConfirmed(.lock), HomeText.panicNotConfirmed.title, HomeText.panicNotConfirmedDetail.title,
+            lock, edit, start, notConfirmed(.lock), HomeText.panicNotConfirmed.title, HomeText.panicNotConfirmedDetail.title,
             hiddenStatus, hiddenReminder, hiddenFillUp,
             unlockedTitle, lockUnknownTitle, unlockedBody, autoLockedTitle, autoLockOpenTitle, autoLockDoorOpenBody, autoLockTrunkOpenBody, autoLockFailedTitle, autoLockFailedBody, parkedTitle, parkedBody, refuelAlertBody, unknownTitle, unknownBody, climateHeatTitle, climateCoolTitle, climateMildTitle, climateBody("-8 °C"),
             refuelTitle, refuelBody(litres: "38.2 L", cost: "$59.10"),
@@ -384,7 +403,7 @@ public enum NotificationCopy {
             carFaultBody, canBusFaultBody, engineStillRunningBody, carAwakeBody,
             resetBody, expiredTitle, expiredBody, updatedTitle, updatedBody(version),
             warmTitle, warmBody(coolantC: 55),
-            batteryLowTitle, batteryLowBody("12.1 V"), lockedTitle, lockedBody("11.8 V"), hibernatingTitle, hibernatingBody("11.5 V"),
+            batteryLowTitle, batteryLowStartBody("12.1 V"), batteryLowDriveBody("12.1 V"), lockedTitle, lockedBody("11.8 V"), hibernatingTitle, hibernatingBody("11.5 V"),
         ]
         out.append(contentsOf: FaultCode.allCases.map(\.headline))
         return out

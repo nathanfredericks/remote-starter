@@ -15,6 +15,7 @@ import UserNotifications
 private final class TapResponse: NSObject {
     @objc let actionIdentifier: String
     @objc let userInfo: [AnyHashable: Any]
+    @objc let date = Date(timeIntervalSince1970: 1_800_000_000)
     @objc var notification: TapResponse { self }
     @objc var request: TapResponse { self }
     @objc var content: TapResponse { self }
@@ -40,15 +41,16 @@ struct NotificationTapTests {
     }
 
     @Test func aTapOnTheNotificationIsAnsweredOnTheMainThread() async {
-        let delegate = NotificationCenterDelegate(onAction: { action, _ in Issue.record("no button was tapped, got \(action)") })
+        let delegate = NotificationCenterDelegate(onAction: { action, _, _ in Issue.record("no button was tapped, got \(action)") })
         #expect(await tap(UNNotificationDefaultActionIdentifier, on: delegate))
     }
 
     @Test func aButtonRunsAndIsThenAnsweredOnTheMainThread() async {
         await confirmation { ran in
-            let delegate = NotificationCenterDelegate(onAction: { action, refuelID in
+            let delegate = NotificationCenterDelegate(onAction: { action, refuelID, delivered in
                 #expect(action == .lock)
                 #expect(refuelID == nil)
+                #expect(delivered == Date(timeIntervalSince1970: 1_800_000_000))
                 ran()
             })
             #expect(await tap(NotificationActionKind.lock.rawValue, on: delegate))
@@ -59,7 +61,7 @@ struct NotificationTapTests {
         let push = #"{"aps":{"category":"rstart.category.refuelDetected"},"alert":{"type":"RefuelDetected","refuel_id":7}}"#
         let userInfo = try #require(JSONSerialization.jsonObject(with: Data(push.utf8)) as? [String: Any])
         await confirmation { ran in
-            let delegate = NotificationCenterDelegate(onAction: { action, refuelID in
+            let delegate = NotificationCenterDelegate(onAction: { action, refuelID, _ in
                 #expect(action == .editRefuel)
                 #expect(refuelID == 7)
                 ran()
@@ -77,6 +79,7 @@ struct NotificationTapTests {
             #expect(!category.hiddenPreviewsBodyPlaceholder.isEmpty, "\(category.identifier)")
         }
         #expect(NotificationCategoryKind.walkAwayUnlocked.hiddenPreview == "Reminder")
+        #expect(NotificationCategoryKind.batteryLow.hiddenPreview == "Reminder")
     }
 }
 #endif

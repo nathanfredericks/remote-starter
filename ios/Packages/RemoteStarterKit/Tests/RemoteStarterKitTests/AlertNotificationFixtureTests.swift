@@ -44,9 +44,12 @@ private func snapshot(_ json: [String: Any]) throws -> Snapshot {
     case "parked": snapshot.vehicleState = .parked
     case "low_battery_lockout": snapshot.vehicleState = .lowBatteryLockout
     case "hibernating": snapshot.vehicleState = .hibernating
+    case "fault_cooldown": snapshot.vehicleState = .faultCooldown(endsAt: Date().addingTimeInterval(60))
     default: throw FixtureError.unknown("\(json)")
     }
     snapshot.startLockout = json["start_lockout"] as? Bool ?? false
+    snapshot.fuel = (json["fuel_pct_x2"] as? Int).map { FuelReading(percent: Double($0) / 2, observedAt: Date()) }
+    snapshot.needsRepair = json["needs_repair"] as? Bool ?? false
     return snapshot
 }
 
@@ -86,7 +89,7 @@ struct AlertNotificationFixtureTests {
         let f = try fixture()
         let vehicleID = try #require(f["device_id"] as? String)
         let cases = try #require(f["alerts"] as? [[String: Any]])
-        #expect(cases.count == 24)
+        #expect(cases.count == 28)
         for item in cases {
             let event = try alert(try #require(item["alert"] as? [String: Any]))
             let snap = try snapshot(try #require(item["snapshot"] as? [String: Any]))

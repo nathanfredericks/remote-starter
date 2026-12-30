@@ -35,7 +35,7 @@ struct NotificationContentTests {
         ]
         #expect(titles.map(\.title) == ["Battery low", "Start locked", "Car hibernating"])
         #expect(titles.map(\.level) == [.active, .timeSensitive, .timeSensitive])
-        #expect(titles[0].body == "The battery is at 12.1 V. Drive the car to charge it.")
+        #expect(titles[0].body == "The battery is at 12.1 V. Start the car to charge it. Make sure it’s out in the open first.")
     }
 
     @Test func activeAndPassiveAlerts() {

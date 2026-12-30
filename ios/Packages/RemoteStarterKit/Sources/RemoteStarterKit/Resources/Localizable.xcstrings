@@ -3675,6 +3675,17 @@
         }
       }
     },
+    "Start Car" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start Car"
+          }
+        }
+      }
+    },
     "Start cancelled" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4188,6 +4199,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The battery is at %@. Drive the car to charge it."
+          }
+        }
+      }
+    },
+    "The battery is at %@. Start the car to charge it. Make sure it’s out in the open first." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The battery is at %@. Start the car to charge it. Make sure it’s out in the open first."
           }
         }
       }
