@@ -1060,6 +1060,22 @@ mod tests {
     }
 
     #[test]
+    fn after_a_drive_can_stays_on_for_long_although_a_parked_listen_had_found_the_car() {
+        const T: u64 = 1_000_000;
+        let mut can = VehicleCanState::new();
+        let quiet_ms = can.config().can_quiet_poweroff_ms;
+        // The owner turns the key: the listen hears it, and the car is parked no longer.
+        park(&mut can, T, T + 10);
+        can.on_frame(CanBusId::Hs, hs_frame(0x201), T + 10);
+        block_on(can.update_power(T + 20, true, &mut NullCan)).unwrap();
+        can.on_frame(CanBusId::Hs, hs_frame(0x201), T + 30_000);
+        park(&mut can, T + 30_000, T + 30_000 + quiet_ms);
+        assert!(can.can_powered);
+        park(&mut can, T + 30_000 + quiet_ms, T + 30_100 + quiet_ms);
+        assert!(!can.can_powered);
+    }
+
+    #[test]
     fn a_talking_bus_does_not_keep_can_on_for_good() {
         let mut can = VehicleCanState::new();
         let max = can.config().can_parked_on_max_ms;
