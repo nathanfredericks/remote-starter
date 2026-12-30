@@ -351,6 +351,12 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_start_is_offered_from_the_fuel_level_at_which_the_car_takes_one() {
+        let car = rstart_core::IgnitionConfig::default_config();
+        assert_eq!(START_MIN_FUEL_PCT_X2, car.low_fuel_threshold_x2);
+    }
+
+    #[test]
     fn number_formats_match_foundation_in_english_canada() {
         assert_eq!(volts(12_100), "12.1 V");
         assert_eq!(volts(12_150), "12.2 V");
