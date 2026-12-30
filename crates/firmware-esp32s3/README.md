@@ -33,6 +33,7 @@ Name the board every time. The LilyGO is the default, so a command without a boa
 | Car | nothing | Takes no commands over USB. Needs every key |
 | Wi-Fi development | `--features wifi-dev` | Car build plus Wi-Fi while parked. In the car only for a while and after [its checks](../../docs/checks.md#the-wi-fi-build-in-the-car). The key of the network is in the image in plain text |
 | Stop tests | `--features test-...` | Never ship. Feature sets and procedure: [checks](../../docs/checks.md) |
+| Crash test | `--features bench,test-crash` | Never ships. Bench build with commands that crash it while an output is on. On USB only. [Procedure](../../docs/checks.md#2-do-these-first) |
 
 Both boards write the same file, `target/xtensa-esp32s3-none-elf/release/firmware-esp32s3`, so the last build is the one you flash.
 
@@ -120,7 +121,7 @@ Waveshare ESP32-S3-SIM7670G-4G, version 2, from the maker's drawings and other u
 - **Modem supply (GPIO 21).** High is on. A reset of the ESP32 cuts it. So before a planned restart the modem gets `AT+CPOF` first. It then stays off for 20 s.
 - **GPIO 45** is the modem's DTR line and also decides the flash voltage at a reset. It is held low.
 - **Console** on UART0 at 921600 baud. A line holds up the 5 ms safety tick while it prints. The driver must stay alive for as long as anything prints.
-- **APN.** Some modem firmware changes it while the SIM starts. The driver looks at it after that and corrects it with the radio off (`AT+CFUN=4`). Never use `AT+CFUN=0`: one user's SIM stayed dead until the power was cut.
+- **APN.** Some modem firmware changes it while the SIM starts. The driver looks at it after that and corrects it with the radio off (`AT+CFUN=4`). A bench build prints what the modem has stored, before and after the SIM starts, and when the driver writes it. Never use `AT+CFUN=0`: one user's SIM stayed dead until the power was cut.
 - **GNSS.** The position comes from `AT+CGPSINFO`, because `AT+CGNSSINFO` is reported to drop a zero. The antenna has power all the time.
 - **I2C.** The board has no pull-up resistors for the expander. They are on the logic board.
 - **The modem never sleeps.** Its serial port would go dead.

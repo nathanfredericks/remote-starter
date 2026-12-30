@@ -27,7 +27,7 @@ Bench console commands in this file, such as `sense`, `hb stop` or `out m on`, a
 
 `bench.py` finds the board by itself, as `/dev/cu.usbmodem*` or `/dev/cu.wchusbserial*`. If it says that it found more than one port, add `--port <path>` with one of the names it prints. `--wait <seconds>` sets how long it shows the answer. It talks at 921600 baud. After a reset, the ESP32's own first lines come at 115200, so they look like nonsense. That is normal.
 
-**"Temporary build"** in a row means that you change the source for one test, flash it and undo the change afterwards. The repository has no such builds. If you cannot write one, leave the row open and note it. Do not count it as passed. Without the crash test in section 2, the module gets no power from the car.
+**"Temporary build"** in a row means that you change the source for one test, flash it and undo the change afterwards. The repository has no such builds. If you cannot write one, leave the row open and note it. Do not count it as passed. The crash test in section 2 needs no temporary build: it has a build of its own in the table below. Without it, the module gets no power from the car.
 
 Two commands exist only for this board. Both answer `busy` while the modem connects or searches for satellites. Then try again later.
 
@@ -47,8 +47,9 @@ A bench or test build made without your `RSTART_*` values uses placeholders and 
 | Dry run, heartbeat | `--features test-hb-starve,test-single-path` | Section 4 |
 | First crank | `--features test-kill-1s,test-hb-starve,test-crank-cap-3s` | Sections 4 and 5 |
 | First live start | `--features test-run-cap-30s` | Section 5 |
+| Crash test | `--features bench,test-crash` | Section 2. Adds `crash panic`, `crash load` and `crash stack`. On USB only, never on car power. Placeholder keys are enough |
 
-Every `test-*` feature turns on `bench`. None builds with `prod-secure`. `test-single-path` cannot be combined with both stops.
+Every `test-*` feature turns on `bench`. None builds with `prod-secure`. `test-single-path` cannot be combined with both stops, and `test-crash` with no other `test-*` feature.
 
 Set up the relay before the new firmware talks to it:
 
@@ -116,7 +117,7 @@ This decides whether you keep the board. **Solder nothing to it, and leave the b
 |---|---|---|---|
 | Modem off and on | **Leave the SIM out.** Watch the log for about 8 minutes after the start | `modem: no SIM ready (AT+CPIN?); not attaching` and `modem: off, next attempt in N s`, each three times. No boot text in between | Boot text: the modem's start pulls the supply down. Try another USB port and cable. If it stays, send the board back |
 | Modem supply when off | During the last long wait of that test, 20 s or more after `modem: off`, measure DC volts from the modem's supply to GND. On the maker's drawing it is VVBAT, at the capacitors C62 and C63 | Under 0.1 V | You cannot find them for certain: do not guess with the probe, leave this open and write it down. More than 0.1 V: a hung modem may not restart. **The firmware needs a change first.** Do not use the board in the car |
-| APN | SIM in. With a temporary build that prints the answer to `AT+CGDCONT?` twice: right after the modem starts, and again when the SIM is ready | Entry 1 names your APN both times. If it changes in between, the driver puts it right, which costs a second attach | Write down both answers. The next rows show whether the driver copes |
+| APN | SIM in, restart. Every bench build prints entry 1 of the answer to `AT+CGDCONT?`, before the driver corrects it: `modem: APN after the start: ...`, and `modem: APN with the SIM ready: ...` | Entry 1 names your APN both times. If the second line names another one, `modem: APN written by the driver` follows. The driver has put it right, which costs a second attach | Write down all the lines. `no answer to AT+CGDCONT?` in the first one does not stop the modem: restart and look again. The next rows show whether the driver copes |
 | **SIM. Must pass** | SIM in, LTE antenna on, restart | No line `modem: no SIM ready` | Take the SIM out, put it in again the right way round. Try a second SIM |
 | **Network. Must pass** | Watch the log for 3 minutes | No line `modem: network attach (AT+CGATT?) failed` | `modem: registration status 3`: the network refuses this SIM. Ask its provider about LTE Cat 1 and roaming. `2`: still searching. Try the other antenna, or outdoors |
 | **Relay. Must pass** | Press RESET. Once it is online, leave it for 15 minutes | The relay shows `online: true` all the time, and `last_seen_ms_ago` starts again at least every 3 minutes | The log names the step that failed. See "Modem and relay link" in section 3 |
@@ -134,7 +135,7 @@ If you write a temporary build that sends modem commands by hand, never send `AT
 |---|---|---|---|
 | Running slot | Section 1, step 4 | Not `None` | No updates possible |
 | Update confirm and rollback | Section 7 | Confirmed by a relay packet; rolls back without one | Remote updates are not safe |
-| Crash drops outputs. **Must pass before the module gets power from the car** | Temporary build that crashes with an output on: once by panic, once by illegal load, once by stack overflow | Output drops at once. `*** PANIC:` and addresses print. Back in about 1 s. Reset reason CoreSw, crash count 1, 2, 3, then REDUCED MODE. No output comes on between reset and the boot KILL (scope or meter; `/RESET` may rise) | Safety fault. Do not connect to the car |
+| Crash drops outputs. **Must pass before the module gets power from the car** | Flash the crash test build: `cargo +esp waveshare --features bench,test-crash`. Unplug USB for a moment, so that the count starts at 0. Then three times: `out m on`, meter on that output, and within 30 s one of `crash panic`, `crash load` and `crash stack`. Use each once, and let the board restart in between. At the end put the bench build back and unplug USB once more, which ends the reduced mode | Output drops at once. `*** PANIC:` and addresses print; for the load they name `LoadProhibited` or another load exception, for the stack a write to the stack guard. Back in about 1 s. Reset reason CoreSw, crash count 1, 2, 3, then REDUCED MODE. No output comes on between reset and the boot KILL (scope or meter; `/RESET` may rise) | `crash: not run`: no output was on. Anything else: safety fault. Do not connect to the car |
 | CAN rail off | `can off`; measure 3V3_CAN, the TX hole of the engine board, and SI, SCK and CS of the MCP2515 board. They are IO11, IO12, IO14 and IO41. Do not probe the hole IO14 itself, because 5V is beside it. Then `can on` | All near 0 V when off (a short blip about every 5 s is the parked listen). Both buses receive when on | The boards are being powered through their data pins |
 | Overnight soak | Bench build with real `RSTART_*` values, with the relay, over a fitted SIM (adding `wifi-dev` instead is untried). `sense` at the start and in the morning | No restart, relay shows online, longest supervisory gap below 500 ms | Find the stall or reset |
 | Gear frame | Only possible at the first live start (section 6) | Frame `0x230` byte 0 reads `DD` in Park from the moment RUN goes on | Any other value ends every remote start |
@@ -205,7 +206,7 @@ If you write a temporary build that sends modem commands by hand, never send `AT
 | Never-fixed board (no GNSS antenna, erased store): simulated drive with fuel level, restart | Fuel level, odometer, economy kept; start not refused with FuelUnknown | |
 | Many unsent trips, then a full record log; `sense` | Longest pass acceptable (up to 31 records per save); gap below 500 ms | |
 | Signed Extend during a session; `sense` | Gap below about 50 ms | Consider a higher CPU clock after measuring parked current |
-| Temporary build that panics soon after boot | Reason CoreMwdt0 or CoreSw, count 1, 2, 3; 4th boot REDUCED MODE: lock and start refused, relay and updates still work. A power cycle ends it, as does the module's own restart after 1 h. After a good update, count is 0 | |
+| Crash test build of section 2: `out m on` and a crash, three times, each soon after the start | Reason CoreMwdt0 or CoreSw, count 1, 2, 3; 4th boot REDUCED MODE: lock and start refused, relay and updates still work. A power cycle ends it, as does the module's own restart after 1 h. After a good update, count is 0 | |
 | Update to a build that panics soon after boot | After its 4th boot the old image runs, without the reduced line; app shows "Firmware rolled back" | |
 
 ### Lab supply as the battery

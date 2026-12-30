@@ -26,7 +26,7 @@ Run from the repository root.
 | When you changed | Run |
 |---|---|
 | Any Rust | `scripts/check.sh host` (tests, simulator scenarios, lints, format) |
-| Firmware, `rstart-core` or `rstart-proto` | Also `scripts/check.sh firmware` (type-checks the builds of both boards, the test builds only for the LilyGO; needs the `esp` toolchain) |
+| Firmware, `rstart-core` or `rstart-proto` | Also `scripts/check.sh firmware` (type-checks the builds of both boards, the stop tests only for the LilyGO; needs the `esp` toolchain) |
 | Anything that may grow the firmware | Also `scripts/check.sh image` (both boards: fits the update slot, names the right board; needs the `esp` toolchain and `espflash`) |
 | A modem or expander driver | `cargo test --manifest-path crates/firmware-esp32s3/tests/modem-host/Cargo.toml`, or `expander-host` in its place |
 | `scripts/bench.py` | `python3 -m unittest discover --start-directory scripts` |
