@@ -227,7 +227,7 @@ The carrier forgets a silent connection after a time that nobody has told you. A
 | Hold SCL, then SDA, to GND through a small resistor | Gap about 25 ms (SCL), up to about 80 ms (SDA). In a session, brake-to-KILL about 100 ms (SDA may reach 150, an estimate). Boot with each line held reaches the main loop with no watchdog reset | |
 | 12 V on brake input: send start, press about 0.5 s while the expander is silent in the self-test | HandingOff with Takeover right after the self-test; M never on. An untouched start reaches AwakeCheck | |
 | Reset during a simulated drive above 5 km/h | Seen as a key drive within 15 s; trip arrives as incomplete with no start place | |
-| Reset within 15 s of a simulated key-off | Location unknown (not the old place); new fix about 15 s later. A wake from low-battery sleep opens no GNSS (satellite positioning) window | |
+| Reset within 15 s of a simulated key-off | Location unknown (not the old place); new fix about 15 s later. A wake from the low-battery sleep by a charger, with starts still locked out, opens no GNSS (satellite positioning) window | |
 | Parked board with a saved fix: restart | Parked age matches the real fix time once the relay sends the time | |
 | Never-fixed board (no GNSS antenna, erased store): simulated drive with fuel level, restart | Fuel level, odometer, economy kept; start not refused with FuelUnknown | |
 | Many unsent trips, then a full record log; `sense` | Longest pass acceptable (up to 31 records per save); gap below 500 ms | |

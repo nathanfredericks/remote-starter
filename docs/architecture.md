@@ -260,7 +260,7 @@ In the hour after the last notice everything works, also a remote start.
 #### The deep sleep
 
 - **The car takes no commands.** Every 15 min (`HIBERNATE_SLEEP_S`) the module wakes and looks at the battery for about 30 s, 60 s at most, with the modem off. It stays awake only while the battery is charging (13.2 V or more) or at 12.40 V or more. A key start or a drive that ends between two looks goes unseen.
-- The sleep is no lockout. A module that wakes because the battery is charged, or that is plugged in again, may start if the other rules allow it. A level below 11.85 V in a look latches the lockout, with one save and no alert.
+- The sleep is no lockout. A module that wakes because the battery is charged, or that is plugged in again, may start if the other rules allow it. A level below 11.85 V in a look latches the lockout and saves it, without an alert.
 - A look that finds nothing new writes nothing to flash. The time since the last save is kept in RTC memory (`SLEPT_S`). If it is lost, the time counts as unknown until the relay or GNSS gives it, and the console prints `sleep: its length was not kept`.
 - An alert that the relay does not have yet brings one attempt to connect for each 4 h of sleep (`ALERT_RETRY_S`).
 - The first snapshot after every boot goes out at once, also above the data cap. So the app learns that the car is awake again.
@@ -271,7 +271,7 @@ In the hour after the last notice everything works, also a remote start.
 
 Reminder, last notice and lockout are the same low battery alert. The relay and the app tell them apart by the voltage and the state of the car.
 
-| Alert | Text after "The battery is at 12.1 V" | Button |
+| Alert | Text after "The battery is at", the voltage | Button |
 |---|---|---|
 | Reminder, the car would take a start | "Start the car to charge it. Make sure it's out in the open first." | **Start Car** |
 | Last notice, the car would take a start | "The module switches off in about an hour so the car can still start. Start the car now to charge it. Make sure it's out in the open first." | **Start Car** |
