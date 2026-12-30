@@ -49,12 +49,37 @@ async fn a_challenge_is_repeated_once_although_the_car_said_something_before() {
         "{answer:?}"
     );
 
-    let repeated = car.next(16 * WAIT).await;
+    let repeated = car.next(6 * WAIT).await;
     assert!(
         matches!(repeated, Some(Packet::ChallengeReq { .. })),
         "{repeated:?}"
     );
     assert_eq!(car.next(WAIT).await, None);
+    relay.shutdown().await;
+}
+
+/// The first repeat comes soon, because a datagram may be lost. The later ones leave a slow answer
+/// its time.
+#[tokio::test]
+async fn an_unanswered_challenge_is_repeated_after_5_seconds_and_then_every_15() {
+    let (relay, mut car) = start(RelayConfig::new([11; 32])).await;
+    tokio::time::pause();
+    let begun = Instant::now();
+    let handle = relay.clone();
+    tokio::spawn(async move { handle.request_challenge(CAR).await });
+    let mut sent = Vec::new();
+    while sent.len() < 4 {
+        let packet = car.next(16 * WAIT).await;
+        assert!(
+            matches!(packet, Some(Packet::ChallengeReq { .. })),
+            "{packet:?}"
+        );
+        sent.push(begun.elapsed());
+    }
+    for (at, due) in sent.iter().zip([0, 5, 20, 35].map(Duration::from_secs)) {
+        let allowed = due..due + Duration::from_millis(100);
+        assert!(allowed.contains(at), "{sent:?}");
+    }
     relay.shutdown().await;
 }
 

@@ -150,9 +150,9 @@ impl RelayHandle {
     /// `challenge_hold` ran out or a newer request for the same car replaced this one.
     ///
     /// Sends `ChallengeReq` and waits for the nonce. With no session, waits for the car's next
-    /// handshake. If no reply comes, asks again every `command_ttl`; after such a repeat also at
-    /// once when the car is heard again. The car keeps one nonce, so only the newest request
-    /// counts, and only one challenge per car is held.
+    /// handshake. If no reply comes, asks again after a third of `command_ttl`, then every
+    /// `command_ttl`; after such a repeat also at once when the car is heard again. The car keeps
+    /// one nonce, so only the newest request counts, and only one challenge per car is held.
     pub async fn request_challenge(&self, device_id: [u8; 8]) -> Option<(u32, [u8; 16])> {
         let (mut activity, (mut req_id, mut nonce)) = {
             let mut st = self.state.write().await;
@@ -162,6 +162,8 @@ impl RelayHandle {
         };
         let hold_deadline = Instant::now() + self.config.challenge_hold;
         let mut repeated = false;
+        // A lost datagram is made up for soon. After that a slow answer gets its full time.
+        let mut answer_time = self.config.command_ttl / 3;
         loop {
             // Mark before sending, so a datagram that lands after it is not missed.
             activity.borrow_and_update();
@@ -179,8 +181,9 @@ impl RelayHandle {
                     heard.ok()?;
                     repeated = false;
                 }
-                _ = sleep(self.config.command_ttl) => repeated = true,
+                _ = sleep(answer_time) => repeated = true,
             }
+            answer_time = self.config.command_ttl;
             let renewed = {
                 let mut st = self.state.write().await;
                 st.cars.renew_challenge(device_id, req_id)

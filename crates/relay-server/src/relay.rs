@@ -958,7 +958,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_slow_answer_counts_when_the_car_says_something_else_first() {
-        let ttl = Duration::from_millis(800);
+        let ttl = Duration::from_millis(2_400);
         let cfg = RelayConfig::new(SERVER_PRIV)
             .with_command_ttl(ttl)
             .with_challenge_hold(ttl * 2);
@@ -971,7 +971,7 @@ mod tests {
         };
 
         car.keepalive().await;
-        tokio::time::sleep(ttl * 5 / 8).await;
+        tokio::time::sleep(ttl / 4).await;
         let nonce = [7; 16];
         car.send(&Packet::ChallengeResp { req_id, nonce }).await;
         assert_eq!(pending.await.unwrap(), Some((req_id, nonce)));
@@ -1004,7 +1004,7 @@ mod tests {
     #[tokio::test]
     async fn newer_challenge_supersedes_older() {
         let cfg = RelayConfig::new(SERVER_PRIV)
-            .with_command_ttl(Duration::from_millis(500))
+            .with_command_ttl(Duration::from_millis(1_500))
             .with_challenge_hold(Duration::from_secs(5));
         let (relay, server_pub) = start_relay(cfg).await;
         let (mut car, _) = TestCar::connect(&relay, server_pub).await;
