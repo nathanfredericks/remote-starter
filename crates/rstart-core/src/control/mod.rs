@@ -46,8 +46,9 @@ use crate::{
 pub enum Next {
     /// [`Car::idle`], then the next pass.
     Again,
-    /// A sleep of the processor for `max_ms` at most, which data from the modem ends, then the next
-    /// pass. Every output is off, KILL holds the expander in reset, and CAN is off. The memory, the
+    /// A sleep of the processor for `max_ms` at most, then the next pass. Data from the modem ends
+    /// it. Data that came since the last look must keep it from beginning, or that waits until the
+    /// end. Every output is off, KILL holds the expander in reset, and CAN is off. The memory, the
     /// clock and the modem go on.
     Rest { max_ms: u64 },
     /// Restarts the module, for this reason. Everything is saved.

@@ -153,10 +153,10 @@ impl World {
         !self.reset_held.get() && self.now_ms() >= self.expander_up_at_ms.get()
     }
 
-    /// The module sleeps, and no tick runs, until `is_woken` or for `max_ms`.
+    /// The module sleeps, and no tick runs, until `is_woken` or for `max_ms`, which S2 limits to 5 s.
     async fn rest(&self, max_ms: u64, is_woken: impl Fn() -> bool) {
         const STEP_MS: u64 = 50;
-        assert!((20..=REST_MAX_MS).contains(&max_ms), "{max_ms}");
+        assert!((20..=5_000).contains(&max_ms), "{max_ms}");
         assert!(self.reset_held.get() && !self.can_on.get());
         self.check_outputs();
         let (from_ms, ticks) = (self.now_ms(), self.in_guard.borrow().len());

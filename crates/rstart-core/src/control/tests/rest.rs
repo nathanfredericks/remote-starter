@@ -626,6 +626,21 @@ fn two_datagrams_at_one_wake_are_both_read_before_the_next_rest() {
     });
 }
 
+/// The last look for data was a moment ago, and it would be long until the next.
+#[test]
+fn a_datagram_that_ends_a_rest_at_once_is_read_in_the_next_pass() {
+    block_on(async {
+        let mut module = resting_module().await;
+        while !matches!(module.controller.pass().await, Next::Rest { .. }) {
+            module.controller.car.idle().await;
+        }
+        module.send(&Packet::DistanceSupported);
+        assert!(goes_on(&module.controller.pass().await));
+        assert!(module.network.relay.borrow().to_car.is_empty());
+        assert!(!module.would_rest());
+    });
+}
+
 #[test]
 fn a_loss_that_was_told_during_a_rest_brings_a_new_session() {
     block_on(async {
