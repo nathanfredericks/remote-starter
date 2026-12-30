@@ -49,7 +49,7 @@ A bench or test build made without your `RSTART_*` values uses placeholders and 
 | First live start | `--features test-run-cap-30s` | Section 5 |
 | Crash test | `--features bench,test-crash` | Section 2. Adds `crash panic`, `crash load` and `crash stack`. On USB only, never on car power. Placeholder keys are enough |
 
-Every `test-*` feature turns on `bench`. None builds with `prod-secure`. `test-single-path` cannot be combined with both stops, and `test-crash` with no other `test-*` feature.
+Every `test-*` feature turns on `bench`. None builds with `prod-secure`. `test-single-path` cannot be combined with both stops, and `test-crash` with no other `test-*` feature and not with `wifi-dev`.
 
 Set up the relay before the new firmware talks to it:
 
@@ -135,7 +135,7 @@ If you write a temporary build that sends modem commands by hand, never send `AT
 |---|---|---|---|
 | Running slot | Section 1, step 4 | Not `None` | No updates possible |
 | Update confirm and rollback | Section 7 | Confirmed by a relay packet; rolls back without one | Remote updates are not safe |
-| Crash drops outputs. **Must pass before the module gets power from the car** | Flash the crash test build: `cargo +esp waveshare --features bench,test-crash`. Unplug USB for a moment, so that the count starts at 0. Then three times: `out m on`, meter on that output, and within 30 s one of `crash panic`, `crash load` and `crash stack`. Use each once, and let the board restart in between. At the end put the bench build back and unplug USB once more, which ends the reduced mode | Output drops at once. `*** PANIC:` and addresses print; for the load they name `LoadProhibited` or another load exception, for the stack a write to the stack guard. Back in about 1 s. Reset reason CoreSw, crash count 1, 2, 3, then REDUCED MODE. No output comes on between reset and the boot KILL (scope or meter; `/RESET` may rise) | `crash: not run`: no output was on. Anything else: safety fault. Do not connect to the car |
+| Crash drops outputs. **Must pass before the module gets power from the car** | Flash the crash test build: `cargo +esp waveshare --features bench,test-crash`. Unplug USB for a moment, so that the count starts at 0. Then three times: `out m on`, meter on that output, and within 30 s one of `crash panic`, `crash load` and `crash stack`. Use each once, and let the board restart in between. If `out m on` answers `busy`, the modem is connecting: try again a little later. Each crash must come within 10 minutes of the last start, because the count begins again after that. At the end put the bench build back and unplug USB once more, which ends the reduced mode | Output drops at once. `*** PANIC:` and addresses print; for the load they name `LoadProhibited` or another load exception, for the stack a write to the stack guard. Back in about 1 s. Reset reason CoreSw, crash count 1, 2, 3, then REDUCED MODE. No output comes on between reset and the boot KILL (scope or meter; `/RESET` may rise) | `crash: not run`: no output was on. Anything else: safety fault. Do not connect to the car |
 | CAN rail off | `can off`; measure 3V3_CAN, the TX hole of the engine board, and SI, SCK and CS of the MCP2515 board. They are IO11, IO12, IO14 and IO41. Do not probe the hole IO14 itself, because 5V is beside it. Then `can on` | All near 0 V when off (a short blip about every 5 s is the parked listen). Both buses receive when on | The boards are being powered through their data pins |
 | Overnight soak | Bench build with real `RSTART_*` values, with the relay, over a fitted SIM (adding `wifi-dev` instead is untried). `sense` at the start and in the morning | No restart, relay shows online, longest supervisory gap below 500 ms | Find the stall or reset |
 | Gear frame | Only possible at the first live start (section 6) | Frame `0x230` byte 0 reads `DD` in Park from the moment RUN goes on | Any other value ends every remote start |
@@ -206,7 +206,7 @@ If you write a temporary build that sends modem commands by hand, never send `AT
 | Never-fixed board (no GNSS antenna, erased store): simulated drive with fuel level, restart | Fuel level, odometer, economy kept; start not refused with FuelUnknown | |
 | Many unsent trips, then a full record log; `sense` | Longest pass acceptable (up to 31 records per save); gap below 500 ms | |
 | Signed Extend during a session; `sense` | Gap below about 50 ms | Consider a higher CPU clock after measuring parked current |
-| Crash test build of section 2: `out m on` and a crash, three times, each soon after the start | Reason CoreMwdt0 or CoreSw, count 1, 2, 3; 4th boot REDUCED MODE: lock and start refused, relay and updates still work. A power cycle ends it, as does the module's own restart after 1 h. After a good update, count is 0 | |
+| Crash test build of section 2, but made with your `RSTART_*` values: `out m on` and a crash, three times, each soon after the start | Reason CoreMwdt0 or CoreSw, count 1, 2, 3; 4th boot REDUCED MODE: lock and start refused, relay and updates still work. A power cycle ends it, as does the module's own restart after 1 h. After a good update, count is 0 | |
 | Update to a build that panics soon after boot | After its 4th boot the old image runs, without the reduced line; app shows "Firmware rolled back" | |
 
 ### Lab supply as the battery
