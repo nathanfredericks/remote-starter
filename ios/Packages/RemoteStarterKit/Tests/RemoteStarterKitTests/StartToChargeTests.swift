@@ -32,6 +32,16 @@ struct StartToChargeTests {
         #expect(authenticator.reasons.count == 1)
     }
 
+    @Test func twoTapsAskAndStartOnce() async {
+        let (store, service, authenticator) = rig()
+        let first = store.startToCharge()
+        let second = store.startToCharge()
+        await first.value
+        await second.value
+        #expect(await service.sent.count == 1)
+        #expect(authenticator.reasons.count == 1)
+    }
+
     @Test func cancellingFaceIDSendsNothing() async {
         let (store, service, _) = rig(faceID: .cancelled)
         await store.startToCharge().value
