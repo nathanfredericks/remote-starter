@@ -222,13 +222,15 @@ As the board comes, it feeds the GPS antenna all the time through R69, a 10 ohm 
 | No power: IO2 to IO45, IO42, 3V3 and GND, no antenna on | No beep |
 | No power: IO2 to the centre of the GNSS socket | Beep |
 | No power: 3V3 to GND | Not near 0 ohm |
-| On USB, GPS antenna on: volts at the hole IO2 | 0 V at rest, 3.0 V or more during a search. A search follows a restart |
+| On USB, GPS antenna on: volts at the hole IO2 | 0 V at rest, 3.0 V or more during a search |
 | Log during a search | No `gnss: antenna cable shorted` |
 | Outdoors, three searches | A place within 90 s each time |
 
+**To make it search:** the module looks for satellites soon after a start only while it knows no place. The bare-board test has stored one, so a restart alone does nothing. Erase the stored data with step 3 of [the first install](checks.md#first-install-only-erase). **Do that only before the module is in service.** Measure the volts indoors: as long as it finds no place, it searches again after every restart. Outdoors it stores the place, so erase again before each further search. In the car it searches after every drive.
+
 If a check fails, unplug the board and take the wire off. **To undo it:** take the wire off first, then put R69 back or bridge its two pads. The antenna then has power all the time again.
 
-With the wire, a shorted antenna cable makes the firmware switch the supply off within about 1 ms, and it finds no place.
+With the wire, a shorted antenna cable makes the firmware switch the supply off after about 1 ms, and it finds no place.
 
 ### Optional: take R88 out
 
@@ -242,7 +244,7 @@ R88 feeds 5 V to the USB supply pin of the modem, which this module does not use
 | --- | --- |
 | Volts on the modem's side of R88 | Near 0 V |
 | 10 cold starts | The modem finds the network each time |
-| One search outdoors | A place |
+| One search outdoors ([how](#optional-antenna-wire-on-io2)) | A place |
 | Row 3 of the current table again | About 3 mA less |
 
 Without R88 the modem cannot be updated over USB. **To undo it:** a solder bridge.

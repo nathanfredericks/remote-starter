@@ -242,14 +242,14 @@ Only four faults latch: `FailSafeSelfTestFailed` (a self-test step failed), `Sta
 | Below 11.60 V | 30 min | One alert, which gets up to 60 s to leave, then deep sleep for 4 h at a time |
 | 12.4 V or more, or a key drive | | Lockout clears |
 
-- **Cold** means that the cabin sensor read -5 °C or less in those 24 h, or that no reading is known. The level is the highest reading of the last 30 s.
+- **Cold** means that the cabin sensor read -5 °C or less in those 24 h, or that no reading is known. The level is the highest reading of the last 30 s. Readings from the first 30 ms after a [rest](#rest-while-parked) do not count.
 - A run or a drive begins the 24 h again. A failed start does too, but it does not bring a second reminder.
 - Keepalives and CAN listens go on at every level above the deep sleep. During a lockout no reminder comes.
 - **Below 11.60 V the car takes no commands until its battery is charged.** After each 4 h the module looks at the battery for about 30 s, with the modem off, and sleeps on without a new alert. It stays awake only at 11.85 V or more, or while charging. So it can take up to 4 h after charging until the car answers. It makes one attempt to connect in a wake if the relay does not have the alert yet.
-- A start is also refused when the last 30 s level is below 11.85 V. A reading under 9 V or over 16.5 V means a broken sense wire: it locks out, but does not begin a deep sleep. After a deep sleep it does not end one either.
+- A start is also refused when the last 30 s level is below 11.85 V. A reading under 9 V or over 16.5 V means a broken sense wire: it locks out, but does not begin a deep sleep. After a deep sleep it does not end one either: a module whose sense wire breaks meanwhile sleeps on. Mend the wire, then unplug the OBD cable for a moment.
 - No level means anything until the voltage reading is [calibrated](checks.md#8-values-still-unproven).
 
-The reminder is the low battery alert. Its push and the app say "Start the car to charge it. Make sure it's out in the open first." with the button **Start Car**, if the car would take a start. Otherwise they say "Drive the car to charge it." without a button. Start Car opens the app, which asks for Face ID and sends a 30 min start. The app ignores a tap older than 60 s and a notification older than 24 h. The car never starts by itself.
+The reminder is the low battery alert. Its push and the app say "Start the car to charge it. Make sure it's out in the open first." with the button **Start Car**, if the car would take a start. Otherwise they say "Drive the car to charge it." without a button. Start Car opens the app, which asks for Face ID and sends a 30 min start. The app ignores a tap older than 60 s and a notification older than 24 h. Apple drops a push with that button if it cannot deliver it within 24 h. The car never starts by itself.
 
 ### Parked listening
 
@@ -268,7 +268,7 @@ A rest is a light sleep of the ESP32 for at most 5 s. The modem stays on and con
 `core/control/rest.rs` decides at the end of a pass (`Next::Rest`). It rests only if all of these hold:
 
 - The car is parked, and the module is not in reduced mode.
-- No output, press, command, cabin reading, update, unconfirmed image or Bluetooth window is in progress. A command holds the module awake for 15 s.
+- No output, press, command, cabin reading, update, unconfirmed image or Bluetooth window is in progress. A challenge holds the module awake for 15 s, and an answered command for at least 5 s more.
 - CAN is off, the brake is released and the START wire is low, all read for 30 ms since the last wake.
 - No GNSS search is due, and no trip waits for its place.
 - The last look at the modem brought nothing, and 1 s has passed since the last send. Without a session it rests until the next attempt.
@@ -371,7 +371,7 @@ Change both sides together.
 | When the battery reminder offers Start Car: parked, fuel known and 10 % or more, no latched fault, no lockout | `check_start` (`core/ignition.rs`) refuses the start itself | `can_start` in `relay/notification_copy.rs`, `canStart` in `NotificationContentBuilder.swift` |
 | Live Activity content | `kit/Live/RunActivityAttributes.swift` | `relay/run_activity.rs`, pinned by `live_activity.json` |
 | Run 1 to 30 min, default 15 | `core/config.rs` | `kit/Model/AppSettings.swift`, `relay/run_activity.rs` |
-| Fuel needed for a start, 10 % | `low_fuel_threshold_x2` in `core/config.rs` | `FuelReading.startMinimum` in the app, `START_MIN_FUEL_PCT_X2` in `relay/notification_copy.rs` |
+| Fuel needed for a start, 10 % | `low_fuel_threshold_x2` in `core/config.rs` | `FuelReading.startMinimum` in the app, `START_MIN_FUEL_PCT_X2` in `relay/notification_copy.rs` (a relay test compares it with the firmware) |
 | Battery 12.15, 11.85, 12.4, 12.2 V | `core/config.rs` | `kit/Model/Snapshot.swift` |
 | Warm engine 55 °C | `core/config.rs` | `kit/Home/HomePresentation.swift`, `relay/run_activity.rs` |
 | BLE window 5 min | `core/config.rs` | `kit/Sheets/FirmwareScreen.swift` |
@@ -474,6 +474,7 @@ Record both buses and meter every wire first. Assume no ID, byte, colour or volt
 - If the carrier forgets the car between two keepalives, a command waits for the next one. How long the carrier remembers is not known.
 - A restart forgets that a battery reminder went out. Below 12.15 V another one can come 30 min later.
 - A single battery reading of 13.2 V or more begins the 24 h of the reminder again.
+- A module in the deep sleep of an empty battery does not come back by itself if it can no longer read the battery, or reads less than 9 V.
 
 **What you see**
 
