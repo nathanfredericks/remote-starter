@@ -323,6 +323,8 @@ extension HomePresentation {
             (title, detail) = (HomeText.moving, .text(HomeText.withoutTheKey))
         } else {
             switch snapshot.vehicleState {
+            // The car hasn't answered yet, so it is still parked.
+            case .parked where input.phase == .waitingForCar(.start): (title, detail) = (HomeText.starting, .text(HomeText.waitingSubtitle()))
             case .parked, .lowBatteryLockout: (title, detail) = (HomeText.off, lockDetail(input, snapshot))
             case .cranking: (title, detail) = (HomeText.starting, nil)
             case .remoteRunning(let endsAt): (title, detail, isRunning) = (HomeText.running, .countdown(endsAt: endsAt), true)

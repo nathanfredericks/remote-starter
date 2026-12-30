@@ -107,9 +107,30 @@ struct HomePresentationTests {
         let store = PreviewStore.make(.parkedLocked, now: t0)
         store.applyPreview(status: store.status, connection: .connected, phase: .waitingForCar(.start), address: address)
         #expect(store.home.track.state == .inProgress)
-        #expect(store.home.rows.map(\.kind) == [.place], "no row for start, the track says it")
+        #expect(store.home.rows.map(\.kind) == [.place], "no row for start, the card and the track say it")
         store.applyPreview(status: store.status, connection: .connected, phase: .sending(.stop), address: address)
         #expect(store.home.track.state == .inProgress)
+    }
+
+    @Test func theCardSaysThatAStartWaitsForTheCar() {
+        let store = PreviewStore.make(.parkedLocked, now: t0)
+        func card(_ phase: CommandPhase) -> HomePresentation.Card {
+            store.applyPreview(status: store.status, connection: .connected, phase: phase, address: address)
+            return store.home.card
+        }
+        #expect(card(.waitingForCar(.start)).title == Message("Starting"))
+        #expect(card(.waitingForCar(.start)).detail == .text(Message("Waiting for the car")))
+        for phase in [CommandPhase.idle, .authenticating(.start), .sending(.start), .waitingForCar(.lock)] {
+            #expect(card(phase).title == Message("Off"), "\(phase)")
+        }
+    }
+
+    /// The car's own news comes before its answer.
+    @Test func theCardStopsWaitingOnceTheCarStarts() {
+        let store = PreviewStore.make(.starting, now: t0)
+        store.applyPreview(status: store.status, connection: .connected, phase: .waitingForCar(.start), address: address)
+        #expect(store.home.card.title == Message("Starting"))
+        #expect(store.home.card.detail == nil)
     }
 
     @Test func runningWithTheEngineWarm() {

@@ -275,7 +275,6 @@ struct RelayVehicleServiceTests {
             }
             return RelayRoutes.ok(request)
         })
-        let log = EventLog(setup.service.hub.stream())
         let result = try await setup.service.send(.start(runMinutes: 15))
         #expect(result.outcome == .refused(.notParked))
         #expect(result.snapshot.batteryVolts == 12.6)
@@ -300,28 +299,30 @@ struct RelayVehicleServiceTests {
         let rawKey = try #require(setup.signer.publicKey())
         let publicKey = try Curve25519.Signing.PublicKey(rawRepresentation: rawKey)
         #expect(publicKey.isValidSignature(Data(signature), for: CommandEncoding.signingMessage(body: Data(body))))
-        #expect(await eventually { log.waitingForCarCount == 1 })
     }
 
-    @Test func aFastChallengeAnnouncesWaitingOnceAndTheTimerAddsNothing() async throws {
+    @Test func aFastAnswerAnnouncesNoWaiting() async throws {
         let setup = make()
         let log = EventLog(setup.service.hub.stream())
         _ = try await setup.service.send(.lock)
-        // The 3 s timer ended with the challenge, so nothing is left to fire later.
-        #expect(setup.clock.sleeperCount == 0)
-        #expect(await eventually { log.waitingForCarCount == 1 })
+        // The 3 s timer ended with the command, so nothing is left to fire later.
+        #expect(await eventually { setup.clock.sleeperCount == 0 })
+        setup.clock.advance(by: .seconds(3))
+        setup.service.hub.yield(.liveConnectionLost)
+        #expect(await eventually { log.events == [.liveConnectionLost] })
     }
 
-    @Test func aHeldChallengeAnnouncesWaitingAfterThreeSecondsOnlyOnce() async throws {
+    @Test("A slow answer announces waiting once, 3 s after the command was sent", arguments: ["postChallenge", "postCommand"])
+    func aSlowAnswerAnnouncesWaiting(_ slow: String) async throws {
         let gate = AsyncGate()
         let setup = make(transport: StubTransport { request in
-            if request.operationID == "postChallenge" { await gate.wait() }
+            if request.operationID == slow { await gate.wait() }
             return RelayRoutes.ok(request)
         })
         let log = EventLog(setup.service.hub.stream())
         let task = Task { try await setup.service.send(.lock) }
-        // The challenge's 100 s limit and the 3 s announcement.
-        try #require(await eventually { setup.clock.sleeperCount == 2 })
+        // The request's own limit and the 3 s announcement.
+        try #require(await eventually { setup.transport.requests.last?.operationID == slow && setup.clock.sleeperCount == 2 })
         setup.clock.advance(by: .seconds(2))
         #expect(log.waitingForCarCount == 0)
         setup.clock.advance(by: .seconds(1))
@@ -428,7 +429,8 @@ struct RelayVehicleServiceTests {
             return RelayRoutes.ok(request)
         })
         let task = Task { try await setup.service.send(.lock) }
-        try #require(await eventually { setup.transport.requests("postCommand").count == 1 && setup.clock.sleeperCount == 1 })
+        // The command's own limit and the 3 s announcement.
+        try #require(await eventually { setup.transport.requests("postCommand").count == 1 && setup.clock.sleeperCount == 2 })
         setup.clock.advance(by: .seconds(20))
         await #expect(throws: RelayError.timeoutUnknown) { try await task.value }
     }

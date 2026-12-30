@@ -143,6 +143,21 @@ struct OutsideCommandsTests {
         #expect(await rig.poster.notifications == [.commandNotConfirmed(.lock)])
     }
 
+    @Test func aCarThatAnswersAfterTwentySecondsIsDone() async throws {
+        let clock = ManualClock()
+        let rig = make(clock: clock)
+        let gate = AsyncGate()
+        await rig.service.setSendGate(gate)
+        let sending = Task { await rig.outside.send(.lock, from: .button) }
+        try #require(await eventually { await rig.service.sent == [.lock] && clock.sleeperCount == 1 })
+        clock.advance(by: .seconds(20))
+        #expect(clock.sleeperCount == 1, "still waiting")
+        gate.open()
+        #expect(await sending.value == nil)
+        #expect(storage.load()?.state.press?.status == .done)
+        #expect(await rig.poster.notifications.isEmpty)
+    }
+
     /// Two presses of Panic would sound the alarm and switch it off again, and "didn't work" would invite a third.
     @Test func aSecondPressWaitsForTheFirst() async throws {
         let clock = ManualClock()

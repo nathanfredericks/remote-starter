@@ -15,7 +15,7 @@ public actor RelayVehicleService: VehicleService {
         public static let challenge: Duration = .seconds(100)
         public static let command: Duration = .seconds(20)
         public static let firmwareUpload: Duration = .seconds(60)
-        /// A held challenge shows "Waiting for car" after this, even before the relay answers.
+        /// A command without an answer for this long shows "Waiting for the car".
         public static let waitingForCarAfter: Duration = .seconds(3)
     }
 
@@ -101,16 +101,24 @@ public actor RelayVehicleService: VehicleService {
 
     // MARK: Commands
 
-    /// POST challenge, sign, POST command, once. `.waitingForCar` is emitted exactly once, when the challenge returns or
-    /// 3 s after it was sent, whichever comes first. A manifest the encoder refuses throws
-    /// `RelayError.invalidConfiguration` before any request, and a missing signing key `.noSigningKey`.
+    /// POST challenge, sign, POST command, once. `.waitingForCar` is emitted once, when both together take longer than 3 s.
+    /// A manifest the encoder refuses throws `RelayError.invalidConfiguration` before any request, and a missing signing
+    /// key `.noSigningKey`.
     public func send(_ command: VehicleCommand) async throws -> CommandResult {
         let endpoint = try endpoint()
         _ = try CommandEncoding.commandBytes(command)
         guard signer.publicKey() != nil else { throw RelayError.noSigningKey }
         guard let deviceID = CommandEncoding.bytes(hex: endpoint.deviceID) else { throw RelayError.invalidConfiguration }
 
-        let challenge = try await challenge(endpoint)
+        let waiting = Task { [clock = http.clock, hub] in
+            try await clock.sleep(for: Limit.waitingForCarAfter)
+            hub.yield(.waitingForCar)
+        }
+        defer { waiting.cancel() }
+
+        let challenge = try await http.perform(endpoint, limit: Limit.challenge) { client in
+            try await client.postChallenge(path: .init(deviceId: endpoint.deviceID)).ok.body.json
+        }
         guard let nonce = CommandEncoding.bytes(hex: challenge.nonceHex), nonce.count == CommandEncoding.nonceLength else {
             throw RelayError.invalidResponse
         }
@@ -125,33 +133,6 @@ public actor RelayVehicleService: VehicleService {
             try await client.postCommand(path: .init(deviceId: endpoint.deviceID), body: .json(request)).ok.body.json
         }
         return RelayMapping.commandResult(response, now: now())
-    }
-
-    /// POST challenge, emitting `.waitingForCar` once: when it returns or after 3 s, whichever is first.
-    private func challenge(_ endpoint: RelayEndpoint) async throws -> RelaySchemas.ChallengeResponse {
-        let http = http
-        let hub = hub
-        return try await withThrowingTaskGroup(of: RelaySchemas.ChallengeResponse?.self) { group in
-            group.addTask {
-                try await http.perform(endpoint, limit: Limit.challenge) { client in
-                    try await client.postChallenge(path: .init(deviceId: endpoint.deviceID)).ok.body.json
-                }
-            }
-            group.addTask {
-                try await http.clock.sleep(for: Limit.waitingForCarAfter)
-                return nil
-            }
-            defer { group.cancelAll() }
-            var announced = false
-            while let next = try await group.next() {
-                if !announced {
-                    announced = true
-                    hub.yield(.waitingForCar)
-                }
-                if let challenge = next { return challenge }
-            }
-            throw RelayError.unreachable
-        }
     }
 
     // MARK: Firmware
