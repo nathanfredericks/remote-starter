@@ -13,7 +13,7 @@ const UNCONFIRMED_KEEPALIVE_MS: u64 = 20_000;
 impl<B: Board> Controller<B> {
     /// The time from one keepalive to the next, as far as the car is concerned.
     fn keepalive_ms(&self) -> u64 {
-        let interval_ms = self.battery.recommended_keepalive_ms();
+        let interval_ms = PowerGpsConfig::default_config().normal_keepalive_ms;
         if self.is_parked() {
             interval_ms
         } else {
@@ -56,7 +56,7 @@ impl<B: Board> Controller<B> {
         let now_ms = self.car.now_ms();
         let mut interval_ms = self.keepalive_ms();
         if self.link.budget.over_cap(now_ms) {
-            interval_ms = interval_ms.max(PowerGpsConfig::default_config().low_batt_keepalive_ms);
+            interval_ms = interval_ms.max(PowerGpsConfig::default_config().over_cap_keepalive_ms);
         }
         if self.updates.ota.awaiting_boot_confirm() {
             interval_ms = interval_ms.min(UNCONFIRMED_KEEPALIVE_MS);

@@ -8,7 +8,7 @@ use rstart_proto::{
 use crate::can::VehicleCanState;
 use crate::ignition::IgnitionSupervisor;
 use crate::ntc::CabinSensor;
-use crate::power_gps::{BatteryGuardian, BatteryTier, ParkedGpsManager};
+use crate::power_gps::{BatteryGuardian, ParkedGpsManager};
 
 /// A parked telemetry record is logged at least this often (ms), even if nothing changed.
 const RECORD_MAX_GAP_MS: u64 = 15 * 60_000;
@@ -30,7 +30,7 @@ pub fn build_snapshot(
     if can_state.doors_valid {
         flags |= ValidityFlags::DOORS_VALID;
     }
-    if battery.tier() == BatteryTier::LowBatteryWarning {
+    if battery.is_low() {
         flags |= ValidityFlags::LOW_BATT_WARN;
     }
     if battery.start_locked_out() {
@@ -248,18 +248,20 @@ mod tests {
         let s = m.snapshot();
         assert_eq!(
             s.flags,
-            ValidityFlags::RANGE_ESTIMATED | ValidityFlags::START_LOCKOUT
+            ValidityFlags::RANGE_ESTIMATED
+                | ValidityFlags::LOW_BATT_WARN
+                | ValidityFlags::START_LOCKOUT
         );
         assert_eq!(s.flags2, ValidityFlags2::FAULT_LATCHED);
         assert_eq!(s.vehicle_state, VehicleState::LowBatteryLockout);
     }
 
     #[test]
-    fn a_low_battery_warning_shows() {
+    fn a_low_battery_shows_once_the_owner_was_told() {
         let mut m = Module::new();
         let mut now_ms = NOW;
-        while m.battery.tier() != BatteryTier::LowBatteryWarning {
-            m.battery.update(now_ms, 12_050, false, 0);
+        while m.battery.update(now_ms, 12_050, false, 0).is_none() {
+            assert_eq!(m.snapshot().flags, ValidityFlags::RANGE_ESTIMATED);
             now_ms += MIN;
             assert!(now_ms < NOW + 24 * 60 * MIN, "no warning in a day");
         }

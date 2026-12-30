@@ -141,9 +141,6 @@ pub struct VehicleCanState {
     /// CAN is on because of a parked listen.
     on_for_listen: bool,
     next_sample_ms: u64,
-    parked_sampling: bool,
-    /// One parked listen is wanted whatever `parked_sampling` says.
-    listen_requested: bool,
 }
 
 impl Default for VehicleCanState {
@@ -209,8 +206,6 @@ impl VehicleCanState {
             sample_started_ms: None,
             on_for_listen: false,
             next_sample_ms: 0,
-            parked_sampling: true,
-            listen_requested: false,
         }
     }
 
@@ -702,8 +697,7 @@ impl VehicleCanState {
     ///   any case after `config.can_parked_on_max_ms`.
     /// - Once off, it is powered for `config.can_parked_sample_ms` every
     ///   `config.can_parked_sample_interval_ms` (the parked listen), and stays on if a
-    ///   frame arrives, so a change made while the car slept is seen too. A lock press that the
-    ///   car has not answered yet is listened for even while the parked listen is stopped.
+    ///   frame arrives, so a change made while the car slept is seen too.
     pub async fn update_power<C: CanBus>(
         &mut self,
         now_ms: u64,
@@ -751,17 +745,10 @@ impl VehicleCanState {
                 }
                 self.next_sample_ms = now_ms.saturating_add(interval);
             }
-        } else if (self.parked_sampling
-            || self.charging
-            || self.listen_requested
-            || (self.lock_from_press && !self.lock_press_heard))
-            && interval > 0
-            && now_ms >= self.next_sample_ms
-        {
+        } else if interval > 0 && now_ms >= self.next_sample_ms {
             // Schedule first, so a failed power-up is retried one interval later.
             self.next_sample_ms = now_ms.saturating_add(interval);
             can.set_power(true).await?;
-            self.listen_requested = false;
             self.can_powered = true;
             self.powered_ms = now_ms;
             self.last_activity_ms = now_ms;
@@ -771,19 +758,12 @@ impl VehicleCanState {
         Ok(())
     }
 
-    /// Takes one parked listen at once, also while the periodic ones are stopped: a command is
-    /// coming that needs to know whether the bus is quiet.
+    /// Takes the next parked listen at once: a command is coming that needs to know whether the bus
+    /// is quiet.
     pub fn listen_now(&mut self) {
         if !self.can_powered {
-            self.listen_requested = true;
             self.next_sample_ms = 0;
         }
-    }
-
-    /// Allows or stops the parked listen. It runs in any case while the voltage shows charging,
-    /// so a key start on a weak battery is noticed.
-    pub fn set_parked_sampling(&mut self, enabled: bool) {
-        self.parked_sampling = enabled;
     }
 
     /// `quarter_rpm` is big-endian.
@@ -1081,25 +1061,22 @@ mod tests {
 
     #[test]
     fn a_talking_bus_does_not_keep_can_on_for_good() {
-        for low_battery in [false, true] {
-            let mut can = VehicleCanState::new();
-            let max = can.config().can_parked_on_max_ms;
-            can.set_parked_sampling(!low_battery);
-            block_on(can.update_power(0, true, &mut NullCan)).unwrap();
-            // Parked from here on, with a frame every second while the receivers are on.
-            for t in (1_000..1_000 + max).step_by(1_000) {
-                park(&mut can, t, t + 1_000);
-                assert!(can.can_powered);
-                can.on_frame(CanBusId::Hs, hs_frame(0x041), t + 999);
-            }
-            park(&mut can, 1_000 + max, 5_000 + max);
-            assert!(!can.can_powered);
-            // Cut off in mid-talk: that is no proof of a quiet bus.
-            assert_eq!(can.engine_view(5_000 + max).last_listen_ms, None);
-            // The regular listens go on, but not with a low battery.
-            park(&mut can, 5_000 + max, 6_100 + max);
-            assert_eq!(can.can_powered, !low_battery);
+        let mut can = VehicleCanState::new();
+        let max = can.config().can_parked_on_max_ms;
+        block_on(can.update_power(0, true, &mut NullCan)).unwrap();
+        // Parked from here on, with a frame every second while the receivers are on.
+        for t in (1_000..1_000 + max).step_by(1_000) {
+            park(&mut can, t, t + 1_000);
+            assert!(can.can_powered);
+            can.on_frame(CanBusId::Hs, hs_frame(0x041), t + 999);
         }
+        park(&mut can, 1_000 + max, 5_000 + max);
+        assert!(!can.can_powered);
+        // Cut off in mid-talk: that is no proof of a quiet bus.
+        assert_eq!(can.engine_view(5_000 + max).last_listen_ms, None);
+        // The regular listens go on.
+        park(&mut can, 5_000 + max, 6_100 + max);
+        assert!(can.can_powered);
     }
 
     #[test]
@@ -1120,19 +1097,15 @@ mod tests {
     }
 
     #[test]
-    fn listen_now_works_with_the_parked_listen_off() {
+    fn listen_now_brings_the_next_parked_listen_forward() {
         let mut can = VehicleCanState::new();
-        can.set_parked_sampling(false);
-        park(&mut can, 1_000, 20_000);
-        assert_eq!(can.engine_view(20_000).last_listen_ms, None);
+        let len = can.config().can_parked_sample_ms;
+        park(&mut can, 1_000, 2_000);
+        assert_eq!(can.engine_view(2_000).last_listen_ms, Some(1_000 + len));
 
         can.listen_now();
-        park(&mut can, 20_000, 40_000);
-        // One listen, not the periodic one.
-        assert_eq!(
-            can.engine_view(40_000).last_listen_ms,
-            Some(20_000 + can.config().can_parked_sample_ms)
-        );
+        park(&mut can, 2_000, 3_000);
+        assert_eq!(can.engine_view(3_000).last_listen_ms, Some(2_000 + len));
     }
 
     #[test]
@@ -1555,20 +1528,6 @@ mod tests {
     }
 
     #[test]
-    fn an_unanswered_lock_press_is_listened_for_while_the_parked_listen_is_stopped() {
-        block_on(async {
-            let mut can = VehicleCanState::new();
-            let mut bus = MockCan::new();
-            can.set_parked_sampling(false);
-            can.update_power(100_000, false, &mut bus).await.unwrap();
-            assert!(!bus.powered);
-            can.note_lock_press(100_000, LockState::Locked);
-            can.update_power(100_010, false, &mut bus).await.unwrap();
-            assert!(bus.powered);
-        });
-    }
-
-    #[test]
     fn can_quiet_window_keeps_lock_state_live_then_powers_off() {
         block_on(async {
             let mut can = VehicleCanState::new();
@@ -1945,23 +1904,13 @@ mod tests {
                 .await
                 .unwrap();
             assert!(bus.powered);
-            can.update_power(t0 + 30_000 + quiet, false, &mut bus)
-                .await
-                .unwrap();
+            let t1 = t0 + 30_000 + quiet;
+            can.update_power(t1, false, &mut bus).await.unwrap();
             assert!(!bus.powered && !can.can_powered);
             assert!(!can.lock_is_live());
             assert_eq!(can.lock_state, LockState::Unlocked, "last known retained");
-
-            // Parked and off, with the parked listen stopped: nothing powers it back on.
-            can.set_parked_sampling(false);
-            can.update_power(t0 + 10 * quiet, false, &mut bus)
-                .await
-                .unwrap();
-            assert!(!bus.powered);
-            // Keep-on (no longer parked) powers it back up.
-            can.update_power(t0 + 11 * quiet, true, &mut bus)
-                .await
-                .unwrap();
+            // Keep-on (no longer parked) powers it back up at once.
+            can.update_power(t1 + 1, true, &mut bus).await.unwrap();
             assert!(bus.powered);
         });
     }
@@ -2019,16 +1968,6 @@ mod tests {
                 .await
                 .unwrap();
             assert!(!bus.powered);
-
-            // Stopped (low battery): no further listens, until the voltage shows charging.
-            can.set_parked_sampling(false);
-            let t2 = t1 + 100 + quiet + 5 * every;
-            can.update_power(t2, false, &mut bus).await.unwrap();
-            assert!(!bus.powered);
-            can.update_charging(t2, 13_800);
-            can.update_charging(t2 + 2_000, 13_800);
-            can.update_power(t2 + 2_000, false, &mut bus).await.unwrap();
-            assert!(bus.powered, "listens again while charging");
         });
     }
 

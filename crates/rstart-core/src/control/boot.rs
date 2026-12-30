@@ -120,7 +120,11 @@ impl<B: Board> Controller<B> {
             .budget_elapsed_s
             .saturating_add(settings.slept_s.unwrap_or(0));
         budget.restore(boot_ms, state.budget_used_kb, elapsed_s);
-        let battery = BatteryGuardian::new(state.low_battery_lockout);
+        let battery = if settings.slept_s.is_some() {
+            BatteryGuardian::after_hibernation()
+        } else {
+            BatteryGuardian::new(state.low_battery_lockout)
+        };
 
         let mut saves = Saves::open(state, store, loaded.is_err()).await;
         let log_flash = opens_log(settings.reduced, rolled_back).then_some(flash);

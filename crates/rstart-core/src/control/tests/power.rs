@@ -45,6 +45,13 @@ async fn sleep_with_a_key_drive(module: &mut Module) -> Next {
     }
 }
 
+/// The module wakes from its sleep.
+async fn wake(module: Module) -> Module {
+    module
+        .reboot_with(|settings| settings.slept_s = Some(14_400))
+        .await
+}
+
 fn is_parked(alert: &AlertEvent) -> bool {
     matches!(
         alert,
@@ -66,17 +73,25 @@ fn an_empty_battery_brings_a_sleep_with_everything_off() {
         assert!(!module.world.can_on.get());
         assert_eq!(module.network.calls_of("cut_supply").len(), 1);
 
-        // The next boot wakes only to look, and still refuses a start.
+        // The next boot wakes only to look, and sleeps on.
         let unix_s = module.world.unix_s();
-        let mut module = module
-            .reboot_with(|settings| settings.slept_s = Some(14_400))
-            .await;
+        let mut module = wake(module).await;
         let wall = &module.controller.car.state.wall;
         let woken_s = wall.unix_s(module.world.now_ms()).unwrap();
         assert!(
             woken_s.abs_diff(unix_s + 14_400) <= 180,
             "{woken_s} {unix_s}"
         );
+        assert_eq!(module.controller.pass().await, Next::Sleep);
+        let awake_ms = uptime_ms(module.world.now_ms());
+        assert!((30_000..35_000).contains(&awake_ms), "{awake_ms}");
+        assert!(module.world.alerts.borrow().is_empty());
+        assert!(module.network.calls_of("power_on").is_empty());
+
+        // Charged a little, it can be reached again, and still refuses a start.
+        let mut module = wake(module).await;
+        module.world.vbat_mv.set(11_900);
+        module.run(MINUTE_MS).await;
         let low = CommandOutcome::Refused(RefusalReason::LowBatteryLockout);
         assert_eq!(module.command(Command::Start { run_s: 600 }).await, low);
     });
@@ -166,6 +181,31 @@ fn without_a_link_a_sleep_waits_for_no_answer_to_an_alert() {
             Either::First(next) => assert_eq!(next, Next::Sleep),
             Either::Second(()) => panic!("the module stays awake"),
         }
+    });
+}
+
+#[test]
+fn an_alert_that_waits_brings_one_attempt_to_connect_after_each_sleep() {
+    block_on(async {
+        let mut module = Module::new().await;
+        module.network.out_of_reach.set(true);
+        module.world.vbat_mv.set(EMPTY_MV);
+        module.rest(SETTLE_MS - 10_000).await;
+        assert_eq!(module.run_to_end(MINUTE_MS).await, Next::Sleep);
+
+        for is_in_reach in [false, true] {
+            module = wake(module).await;
+            module.network.out_of_reach.set(!is_in_reach);
+            assert_eq!(module.pass().await, Next::Sleep);
+            assert_eq!(module.network.calls_of("power_on").len(), 1);
+            let expected: &[AlertEvent] = if is_in_reach { &[LOW_BATTERY] } else { &[] };
+            assert_eq!(module.alerts(), expected);
+            assert_eq!(module.network.calls_of("cut_supply").len(), 1);
+        }
+        // The relay has it.
+        let mut module = wake(module).await;
+        assert_eq!(module.pass().await, Next::Sleep);
+        assert!(module.network.calls_of("power_on").is_empty());
     });
 }
 

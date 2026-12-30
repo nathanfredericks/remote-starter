@@ -308,7 +308,7 @@ impl ReconnectBackoff {
 /// Wait before the first re-send of a trip or idle record (ms).
 pub const RESEND_FIRST_MS: u64 = 30_000;
 
-/// Longest wait between re-sends (ms): the keepalive interval of a low battery.
+/// Longest wait between re-sends (ms): the keepalive interval above the data cap.
 pub const RESEND_MAX_MS: u64 = 600_000;
 
 /// When the oldest record of a queue is sent again. The wait doubles with every send until the

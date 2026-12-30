@@ -76,7 +76,7 @@ async fn begin_command(
 ) -> JoinHandle<RelayCommandResult> {
     // The carrier lets nothing through to a quiet car: a command waits for its next keepalive.
     if !veh.net.blackout.get() {
-        let max_ms = PowerGpsConfig::default_config().low_batt_keepalive_ms;
+        let max_ms = PowerGpsConfig::default_config().over_cap_keepalive_ms;
         veh.run_until(max_ms, |veh| veh.net.is_pinhole_open()).await;
     }
     let relay = relay.clone();
@@ -1036,16 +1036,41 @@ async fn scenario_10_adversarial_security_suite() -> Result<String, String> {
     Ok("Adversarial suite (forged, 11s expired nonce, mutated byte, replay): 100% rejected before RelayOutputs".into())
 }
 
+const HOUR_MS: u64 = 60 * 60_000;
+
 async fn scenario_11_low_battery_guardian() -> Result<String, String> {
     let (relay, _, mut veh, ios_sk, _) = setup_harness(AMPLE_TTL).await;
     let mut counter = 0;
 
-    // 12.10 V settled -> LowBatteryWarning + 600 s keepalive throttle
-    veh.plant_mut().open_circuit_vbat_mv = 12_100;
-    veh.tick(1_000).await;
-    veh.tick(1_800_000).await;
-    assert_eq!(veh.battery().tier(), BatteryTier::LowBatteryWarning);
-    assert_eq!(veh.battery().recommended_keepalive_ms(), 600_000);
+    let low_alerts = |veh: &SimVehicle| {
+        let log = veh.alert_log();
+        let low = |a: &&AlertEvent| matches!(a, AlertEvent::LowBatteryWarning { .. });
+        log.iter().filter(low).count()
+    };
+
+    // 12.30 V in the cold: a reminder after a full day of rest, and nothing slows down.
+    let ambient_temp_c = veh.plant().ambient_temp_c;
+    veh.plant_mut().ambient_temp_c = -10;
+    veh.plant_mut().cabin_temp_c = -10.0;
+    veh.plant_mut().open_circuit_vbat_mv = 12_300;
+    veh.tick(23 * HOUR_MS).await;
+    check(low_alerts(&veh) == 0, "no reminder within the day")?;
+    let keepalives = |veh: &SimVehicle| {
+        let sent = veh.net.sent.borrow();
+        let kept = sent
+            .iter()
+            .filter(|(_, p)| matches!(p, Packet::Keepalive { .. }));
+        kept.count()
+    };
+    let before = keepalives(&veh);
+    veh.tick(2 * HOUR_MS).await;
+    check(low_alerts(&veh) == 1, "one reminder after the day")?;
+    check(
+        keepalives(&veh) - before >= 39,
+        "a keepalive every 3 minutes",
+    )?;
+    check(!veh.battery().start_locked_out(), "a start may charge it")?;
+    veh.plant_mut().ambient_temp_c = ambient_temp_c;
 
     // 11.80 V settled -> CriticalBatteryLockout: Start refused, Unlock & PanicPress still work
     veh.plant_mut().open_circuit_vbat_mv = 11_800;
@@ -1102,19 +1127,32 @@ async fn scenario_11_low_battery_guardian() -> Result<String, String> {
     assert!(!veh.battery().start_locked_out());
     assert_eq!(veh.battery().tier(), BatteryTier::Normal);
 
-    // 11.55 V settled -> SelfHibernating (4 h poll)
+    // 11.55 V settled -> SelfHibernating: a deep sleep, and a short look every 4 h.
     key_off_and_park(&mut veh).await?;
     veh.plant_mut().open_circuit_vbat_mv = 11_550;
     veh.tick(1_000).await;
+    let before = low_alerts(&veh);
     veh.tick(1_800_000).await;
     assert_eq!(veh.battery().tier(), BatteryTier::SelfHibernating);
     check(veh.is_asleep(), "a deep sleep with everything off")?;
+    let (from_ms, mut awake_ms) = (veh.now_ms(), 0);
+    while veh.now_ms() < from_ms + 72 * HOUR_MS {
+        const STEP_MS: u64 = 1_000;
+        let (began_ms, was_asleep) = (veh.now_ms(), veh.is_asleep());
+        veh.tick(STEP_MS).await;
+        // The whole of a look at the battery is one pass.
+        let slept_ms = if was_asleep { STEP_MS } else { 0 };
+        awake_ms += veh.now_ms() - began_ms - slept_ms;
+    }
+    check(low_alerts(&veh) - before == 1, "one alert in three days")?;
+    check(
+        (17 * 30_000..72 * HOUR_MS / 100).contains(&awake_ms),
+        &format!("awake for less than 1 % of the time: {awake_ms} ms"),
+    )?;
 
-    // The owner charges the battery meanwhile. The module wakes up after 4 h and connects.
+    // The owner charges the battery meanwhile. The module looks within 4 h and connects.
     veh.plant_mut().open_circuit_vbat_mv = 12_600;
-    veh.tick(14_300_000).await;
-    check(veh.is_asleep(), "asleep for 4 h")?;
-    veh.tick(200_000).await;
+    veh.tick(4 * HOUR_MS + 60_000).await;
     check(!veh.is_asleep(), "awake again")?;
     let status = Command::RequestStatus;
     let out = send_outcome(&relay, &mut veh, &ios_sk, &mut counter, status).await?;
@@ -1124,7 +1162,7 @@ async fn scenario_11_low_battery_guardian() -> Result<String, String> {
     )?;
 
     relay.shutdown().await;
-    Ok("Low-battery guardian: 12.10V throttle, 11.80V start lockout (Unlock/PanicPress work), key recovery, 11.55V deep sleep for 4 h".into())
+    Ok("Low-battery guardian: one reminder a day at 12.30V in the cold, 11.80V start lockout (Unlock/PanicPress work), key recovery, 11.55V deep sleep for 3 days with one alert, reachable once charged".into())
 }
 
 async fn scenario_12_dual_slot_ota_and_budget() -> Result<String, String> {
@@ -1571,19 +1609,18 @@ async fn scenario_18_secure_local_mac_ble_ota() -> Result<String, String> {
     );
     // The module needs evidence the car stands still: let the bus go quiet first.
     let_car_sleep(&mut veh).await;
-    // The battery has recovered enough for an update, not enough to end the start lockout, so
-    // the regular parked listens are off.
+    // The battery has recovered enough for an update, not enough to end the start lockout.
     veh.plant_mut().open_circuit_vbat_mv = 11_800;
     veh.tick(1_900_000).await;
     veh.plant_mut().open_circuit_vbat_mv = 12_300;
     veh.tick(60_000).await;
     check(
-        veh.battery().tier() != BatteryTier::Normal,
-        "low battery tier",
+        veh.battery().tier() == BatteryTier::CriticalBatteryLockout,
+        "start lockout",
     )?;
     open_ble_window(&relay, &mut veh, &ios_sk).await?;
 
-    // The window stays open: while it is armed, the parked listens run.
+    // The window stays open: the parked listens show a quiet bus.
     for _ in 0..200 {
         veh.tick(1_000).await;
         check(veh.ble_window_open(), "window stays open on a low battery")?;
@@ -1727,9 +1764,7 @@ async fn update_from_mac(
     (mac, pushed)
 }
 
-/// Opens the update window with the app command. With a low battery the module listens to the bus
-/// only when it is asked for a nonce, so another command comes first: the module must know that
-/// the bus is quiet.
+/// Opens the update window with the app command, once the car sleeps.
 async fn open_ble_window(
     relay: &RelayHandle,
     veh: &mut SimVehicle,
@@ -1737,8 +1772,6 @@ async fn open_ble_window(
 ) -> Result<(), String> {
     let_car_sleep(veh).await;
     let mut counter = veh.controller.saves().state().cmd_counter;
-    send_outcome(relay, veh, ios_sk, &mut counter, Command::RequestStatus).await?;
-    veh.tick(2_000).await;
     let out = send_outcome(relay, veh, ios_sk, &mut counter, Command::EnableBleOta).await?;
     check(out == CommandOutcome::Confirmed, "EnableBleOta accepted")?;
     veh.tick(10).await;
@@ -4504,22 +4537,8 @@ async fn scenario_89_battery_charger_is_not_a_key_drive() -> Result<String, Stri
         "requests stop after the drive",
     )?;
 
-    // The same key start with a weak battery and no charger: the parked listen is stopped
-    // until the engine charges the battery.
-    veh.plant_mut().open_circuit_vbat_mv = 12_050;
-    let_car_sleep(&mut veh).await;
-    for _ in 0..40 {
-        veh.tick(60_000).await;
-    }
-    check(
-        veh.battery().tier() != BatteryTier::Normal,
-        "low battery tier",
-    )?;
-    check(!veh.can().can_powered, "CAN off on a low battery")?;
-    key_drive(&mut veh).await?;
-
     relay.shutdown().await;
-    Ok("Battery charger at 13.8 V on a parked car: no requests, CAN off between listens; a key start is still noticed, also on a weak battery".into())
+    Ok("Battery charger at 13.8 V on a parked car: no requests, CAN off between listens; a key start is still noticed".into())
 }
 
 /// The Wi-Fi build without a SIM: drive home, park, start, lose the network and stop.

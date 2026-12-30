@@ -104,7 +104,9 @@ fn the_radio_is_off_in_the_deep_sleep_and_after_it() {
         let mut module = module
             .reboot_with(|settings| settings.slept_s = Some(14_400))
             .await;
-        module.run(1_000).await;
+        module.world.vbat_mv.set(LOW_MV);
+        module.run(MINUTE_MS).await;
+        assert!(module.controller.link.is_up());
         assert!(module.network.calls_of("set_wifi").is_empty());
     });
 }

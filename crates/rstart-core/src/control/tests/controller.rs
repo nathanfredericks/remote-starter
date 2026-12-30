@@ -195,32 +195,73 @@ async fn listens(module: &mut Module) -> bool {
 }
 
 #[test]
-fn with_a_low_battery_the_module_listens_to_can_only_when_it_must() {
+fn a_low_battery_slows_neither_the_listens_nor_the_keepalives() {
+    let is_keepalive = |p: &Packet| matches!(p, Packet::Keepalive { .. });
     block_on(async {
         let mut module = Module::new().await;
-        module.rest(31 * MINUTE_MS).await;
-        assert!(listens(&mut module).await);
         module.world.vbat_mv.set(LOW_MV);
-        module.rest(2 * MINUTE_MS).await;
-        assert!(!listens(&mut module).await);
-
-        // For a command, for an update over Bluetooth, and to restart for one.
-        module.sign(Command::TrunkRelease).await;
+        module.rest(31 * MINUTE_MS).await;
+        assert!(module.controller.battery.start_locked_out());
         assert!(listens(&mut module).await);
-        module.rest(MINUTE_MS).await;
-        assert!(!listens(&mut module).await);
-        let bluetooth = module.command(Command::EnableBleOta).await;
-        assert_eq!(bluetooth, CommandOutcome::Confirmed);
-        module.run(2 * MINUTE_MS).await;
-        assert!(module.air.radio_on.get());
-        module.rest(5 * MINUTE_MS).await;
-        assert!(!listens(&mut module).await);
+        let before = module.count(is_keepalive);
+        module.rest(60 * MINUTE_MS).await;
+        assert_eq!(module.count(is_keepalive) - before, 20);
+    });
+}
 
+#[test]
+fn an_update_restarts_the_module_although_starts_are_locked_out() {
+    let locked_out = |state: &mut PersistentState| state.low_battery_lockout = true;
+    block_on(async {
+        let mut module = Module::with_state(locked_out, |_| {}).await;
         // Enough for an update, but not to end the lockout.
         module.world.vbat_mv.set(12_300);
         module.stage_update().await;
         let restart = module.run_to_end(2 * MINUTE_MS).await;
         assert_eq!(restart, Next::Restart("update staged"));
+    });
+}
+
+#[test]
+fn a_weak_battery_brings_a_reminder_once_a_day_with_the_cabin_deciding_how_weak() {
+    const DAY_MS: u64 = 24 * 60 * MINUTE_MS;
+    const WEAK_MV: u16 = 12_300;
+    block_on(async {
+        // The test car's cabin has 25 degrees. Without a sensor it may be cold.
+        for (has_cabin_sensor, reminders) in [(true, 0), (false, 2)] {
+            let mut module =
+                Module::with(|settings| settings.has_cabin_sensor = has_cabin_sensor).await;
+            module.world.vbat_mv.set(WEAK_MV);
+            module.rest(2 * DAY_MS + MINUTE_MS).await;
+            let weak = AlertEvent::LowBatteryWarning { vbat_mv: WEAK_MV };
+            assert_eq!(module.alerts(), vec![weak; reminders]);
+        }
+    });
+}
+
+#[test]
+fn a_start_that_fails_brings_no_second_reminder_but_a_run_does() {
+    const WEAK_MV: u16 = 12_100;
+    let start = Command::Start { run_s: 600 };
+    block_on(async {
+        for (rpm, reminders) in [(None, 1), (Some(900), 2)] {
+            let mut module = Module::new().await;
+            module.world.vbat_mv.set(WEAK_MV);
+            module.rest(31 * MINUTE_MS).await;
+            assert_eq!(module.command(start).await, CommandOutcome::Confirmed);
+            if rpm.is_none() {
+                module.command(Command::Stop).await;
+            } else {
+                module.run_until(|module| module.is_running()).await;
+                module.run(10_000).await;
+                module.command(Command::Stop).await;
+            }
+            module.world.vbat_mv.set(WEAK_MV);
+            module.rest(40 * MINUTE_MS).await;
+            let is_low =
+                |alert: &&AlertEvent| matches!(alert, AlertEvent::LowBatteryWarning { .. });
+            assert_eq!(module.alerts().iter().filter(is_low).count(), reminders);
+        }
     });
 }
 

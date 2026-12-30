@@ -625,11 +625,11 @@ mod tests {
         cfg
     }
 
-    /// With a weak battery, or over its data cap, the car is silent for longest.
+    /// Over its data cap, the car is silent for longest.
     #[test]
     fn one_lost_keepalive_never_shows_the_car_as_offline() {
         let car = rstart_core::PowerGpsConfig::default_config();
-        let silence_ms = 2 * car.low_batt_keepalive_ms;
+        let silence_ms = 2 * car.over_cap_keepalive_ms;
         assert!(DEFAULT_ONLINE_WINDOW_SECS * 1000 > silence_ms);
     }
 

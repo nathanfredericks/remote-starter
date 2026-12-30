@@ -55,9 +55,9 @@ impl BleWindowController {
         self.ble_ota_until_ms = None;
     }
 
-    /// Whether the window is armed. Until it closes for good the parked CAN listen must run, also
-    /// on a low battery: without it the car is not known to stand still.
-    pub const fn is_armed(&self) -> bool {
+    /// Whether the window is armed, which it is until it closes for good.
+    #[cfg(test)]
+    pub(crate) const fn is_armed(&self) -> bool {
         self.ble_ota_until_ms.is_some()
     }
 

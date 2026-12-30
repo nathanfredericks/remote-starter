@@ -270,8 +270,9 @@ impl<B: Board> Controller<B> {
             ignition.is_session() || matches!(ignition, IgnitionState::HandingOff { .. });
         // With the engine running no reading counts as one at rest. A remote start pulls the
         // voltage down too, which must neither lock out the next one nor bring the deep sleep.
-        let rpm = if may_crank { u16::MAX } else { state.can.rpm };
+        let rpm = state.can.rpm.max(u16::from(may_crank));
         let (vbat_mv, driving) = (state.snap.vbat_mv, ignition.is_driving_key());
+        self.battery.note_cabin(self.cabin.reading());
         if let Some(alert) = self.battery.update(now_ms, vbat_mv, driving, rpm) {
             self.raise(alert).await;
         }
@@ -281,13 +282,6 @@ impl<B: Board> Controller<B> {
             state.low_battery_lockout = self.battery.start_locked_out();
             state.latched_fault = latched_fault.map(FaultCode::to_u8);
         });
-        // Listening to CAN while parked takes current from the battery.
-        let state = &mut self.car.state;
-        state.can.set_parked_sampling(
-            self.battery.tier() == BatteryTier::Normal
-                || state.ble_window.is_armed()
-                || self.restart_gate.waiting(),
-        );
     }
 
     async fn check_image(&mut self) {

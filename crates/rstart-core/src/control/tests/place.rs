@@ -141,7 +141,9 @@ fn the_relay_can_reach_the_car_while_it_matters() {
         let low = |state: &mut PersistentState| state.low_battery_lockout = true;
         for (slept_s, looks) in [(Some(1), 0), (None, 1)] {
             let mut module = Module::with_state(low, |settings| settings.slept_s = slept_s).await;
-            module.run(LONG_MS).await;
+            // Enough to stay awake, but not to end the lockout.
+            module.world.vbat_mv.set(12_000);
+            module.run(2 * LONG_MS).await;
             assert_eq!(fixes(&module), looks);
         }
 

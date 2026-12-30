@@ -60,11 +60,6 @@ pub struct RestartGate {
 }
 
 impl RestartGate {
-    /// `true` while a restart is wanted.
-    pub const fn waiting(&self) -> bool {
-        self.since_ms.is_some()
-    }
-
     /// No restart is wanted any more.
     pub fn clear(&mut self) {
         self.since_ms = None;
@@ -133,9 +128,7 @@ mod tests {
     fn a_restart_waits_for_the_alerts_for_a_minute_at_most() {
         const T: u64 = 1 << 40;
         let mut gate = RestartGate::default();
-        assert!(!gate.waiting());
         assert!(!gate.alerts_done(T, false));
-        assert!(gate.waiting());
         assert!(
             gate.alerts_done(T + 1_000, true),
             "every alert is acknowledged"
@@ -144,7 +137,6 @@ mod tests {
         assert!(gate.alerts_done(T + 60_000, false));
         // Wanted again later: the wait begins again.
         gate.clear();
-        assert!(!gate.waiting());
         assert!(!gate.alerts_done(T + 70_000, false));
     }
 }

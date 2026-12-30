@@ -11,8 +11,6 @@ use crate::ignition::IgnitionState;
 pub enum BatteryTier {
     /// Normal operation; remote start permitted.
     Normal,
-    /// Battery voltage below warning threshold; keepalive slowed.
-    LowBatteryWarning,
     /// Battery voltage below critical threshold; remote start locked out.
     CriticalBatteryLockout,
     /// Battery voltage critically low; controller enters deep-sleep hibernation.
@@ -29,14 +27,20 @@ struct Rest {
     /// Highest reading of the last full window: a crank or another short load does not show.
     /// 0 when no reading in it can be true.
     level_mv: Option<u16>,
+    /// How many full reminder periods (`vbat_remind_every_ms`) are over.
+    periods: u64,
+    /// The coldest cabin reading in the period in progress (tenths of a degree C).
+    coldest_c_x10: Option<i16>,
 }
 
-/// Evaluates settled battery voltage and manages remote-start lockout.
+/// Evaluates settled battery voltage, reminds the owner to charge, and manages remote-start
+/// lockout.
 pub struct BatteryGuardian {
     tier: BatteryTier,
     start_locked_out: bool,
     rest: Option<Rest>,
-    warned_this_cycle: bool,
+    /// The owner was reminded since the engine last ran and the last reminder period began.
+    reminded: bool,
     config: PowerGpsConfig,
 }
 
@@ -62,9 +66,17 @@ impl BatteryGuardian {
             },
             start_locked_out: initial_lockout,
             rest: None,
-            warned_this_cycle: false,
+            reminded: false,
             config,
         }
+    }
+
+    /// The battery of a module that has slept for hours because it was nearly empty. The first level
+    /// says whether it sleeps on, and that brings no second alert.
+    pub const fn after_hibernation() -> Self {
+        let mut battery = Self::new(true);
+        battery.tier = BatteryTier::SelfHibernating;
+        battery
     }
 
     /// Returns the current [`BatteryTier`].
@@ -106,6 +118,24 @@ impl BatteryGuardian {
                 .is_some_and(|mv| mv < self.config.vbat_critical_lockout_mv)
     }
 
+    /// Whether the battery needs charging, as far as the owner was told.
+    pub fn is_low(&self) -> bool {
+        self.reminded || self.tier != BatteryTier::Normal
+    }
+
+    /// The battery at rest has a level: it was watched for `vbat_low_confirm_ms`.
+    pub fn has_level(&self) -> bool {
+        self.rest.is_some_and(|rest| rest.level_mv.is_some())
+    }
+
+    /// Takes in the cabin temperature, which decides how much charge the battery needs.
+    pub fn note_cabin(&mut self, c_x10: Option<i16>) {
+        if let (Some(rest), Some(c_x10)) = (&mut self.rest, c_x10) {
+            let coldest = rest.coldest_c_x10.unwrap_or(c_x10);
+            rest.coldest_c_x10 = Some(coldest.min(c_x10));
+        }
+    }
+
     /// The battery's level after `vbat_settle_ms` of rest, as in [`Self::update`]. 0 when no
     /// reading can be true, `None` before that.
     pub fn rested_mv(&self) -> Option<u16> {
@@ -115,23 +145,12 @@ impl BatteryGuardian {
             .filter(|_| rested_ms >= self.config.vbat_settle_ms)
     }
 
-    /// Returns the recommended cellular keepalive / wake interval (ms) for the current tier.
-    pub const fn recommended_keepalive_ms(&self) -> u64 {
-        match self.tier {
-            BatteryTier::Normal => self.config.normal_keepalive_ms,
-            BatteryTier::LowBatteryWarning | BatteryTier::CriticalBatteryLockout => {
-                self.config.low_batt_keepalive_ms
-            }
-            BatteryTier::SelfHibernating => self.config.hibernate_poll_ms,
-        }
-    }
-
     /// Updates battery state.
     ///
     /// Evaluates settled voltage thresholds only after the engine has been continuously
     /// off (`rpm == 0`) for at least `config.vbat_settle_ms`, and then on the highest reading
     /// of each `config.vbat_low_confirm_ms`, to avoid false lockouts from transient starter or
-    /// accessory loads.
+    /// accessory loads. An `rpm` above 0 means that the engine turns or may be started.
     pub fn update(
         &mut self,
         now_ms: u64,
@@ -150,7 +169,7 @@ impl BatteryGuardian {
                 self.tier = BatteryTier::CriticalBatteryLockout;
             }
             if rpm > self.config.running_rpm_threshold {
-                self.warned_this_cycle = false;
+                self.reminded = false;
                 if key_driving {
                     self.start_locked_out = false;
                     self.tier = BatteryTier::Normal;
@@ -164,6 +183,8 @@ impl BatteryGuardian {
             window_ms: now_ms,
             window_max_mv: reading_mv,
             level_mv: None,
+            periods: 0,
+            coldest_c_x10: None,
         });
         rest.window_max_mv = rest.window_max_mv.max(reading_mv);
         if now_ms.saturating_sub(rest.window_ms) >= self.config.vbat_low_confirm_ms {
@@ -171,45 +192,52 @@ impl BatteryGuardian {
             rest.window_ms = now_ms;
             rest.window_max_mv = reading_mv;
         }
-        if now_ms.saturating_sub(rest.since_ms) < self.config.vbat_settle_ms {
+        let config = &self.config;
+        let rested_ms = now_ms.saturating_sub(rest.since_ms);
+        // A module that has just woken from hibernation finds a battery that has long been at rest.
+        let was_hibernating = self.tier == BatteryTier::SelfHibernating;
+        if rested_ms < config.vbat_settle_ms && !was_hibernating {
             return None;
         }
         let level_mv = rest.level_mv?;
 
-        // A broken sense wire locks starts out, but is no reason to sleep.
-        if level_mv > 0 && level_mv < self.config.vbat_hibernate_mv {
-            // The module sleeps next, so this alert goes out also after an earlier warning.
-            if self.tier != BatteryTier::SelfHibernating {
-                self.tier = BatteryTier::SelfHibernating;
-                self.start_locked_out = true;
-                self.warned_this_cycle = true;
-                return Some(AlertEvent::LowBatteryWarning { vbat_mv });
-            }
-        } else if level_mv < self.config.vbat_critical_lockout_mv {
-            self.tier = BatteryTier::CriticalBatteryLockout;
-            self.start_locked_out = true;
-            if !self.warned_this_cycle {
-                self.warned_this_cycle = true;
-                return Some(AlertEvent::LowBatteryWarning { vbat_mv });
-            }
-        } else if level_mv < self.config.vbat_low_warn_mv {
-            self.tier = if self.start_locked_out {
-                BatteryTier::CriticalBatteryLockout
+        let periods = rested_ms / config.vbat_remind_every_ms;
+        let remind_mv = if periods > rest.periods {
+            rest.periods = periods;
+            self.reminded = false;
+            let coldest = rest.coldest_c_x10.take();
+            if coldest.is_some_and(|c_x10| c_x10 > config.vbat_cold_c_x10) {
+                config.vbat_remind_mild_mv
             } else {
-                BatteryTier::LowBatteryWarning
-            };
-            if !self.warned_this_cycle {
-                self.warned_this_cycle = true;
-                return Some(AlertEvent::LowBatteryWarning { vbat_mv });
+                config.vbat_remind_cold_mv
             }
-        } else if level_mv >= self.config.vbat_lockout_clear_mv {
+        } else {
+            config.vbat_low_warn_mv
+        };
+
+        let alert = Some(AlertEvent::LowBatteryWarning { vbat_mv: level_mv });
+        // A broken sense wire locks starts out, but is no reason to begin to sleep.
+        let is_empty = level_mv > 0 && level_mv < config.vbat_hibernate_mv;
+        if is_empty || (was_hibernating && level_mv < config.vbat_critical_lockout_mv) {
+            self.tier = BatteryTier::SelfHibernating;
+            self.start_locked_out = true;
+            return alert.filter(|_| !was_hibernating);
+        }
+        if level_mv < config.vbat_critical_lockout_mv {
+            self.tier = BatteryTier::CriticalBatteryLockout;
+            let was_locked_out = core::mem::replace(&mut self.start_locked_out, true);
+            return alert.filter(|_| !was_locked_out);
+        }
+        if level_mv >= config.vbat_lockout_clear_mv {
             self.start_locked_out = false;
             self.tier = BatteryTier::Normal;
-            self.warned_this_cycle = false;
-        } else if !self.start_locked_out {
-            self.tier = BatteryTier::Normal;
+            self.reminded = false;
+        } else if self.start_locked_out {
+            self.tier = BatteryTier::CriticalBatteryLockout;
+        } else if level_mv < remind_mv && !self.reminded {
+            self.reminded = true;
+            return alert;
         }
-
         None
     }
 }
@@ -442,6 +470,10 @@ const fn isqrt_u128(n: u128) -> u128 {
 
 #[cfg(test)]
 mod tests {
+    extern crate std;
+
+    use std::vec::Vec;
+
     use super::*;
 
     const DRIVING: IgnitionState = IgnitionState::DrivingKey { off_since_ms: None };
@@ -470,7 +502,7 @@ mod tests {
         assert!(battery.refuses_start());
 
         // A start attempt (its readings count as engine running) begins the judging again.
-        battery.update(61_000, 9_800, false, u16::MAX);
+        battery.update(61_000, 9_800, false, 1);
         assert!(!battery.refuses_start());
         // Within the 60 s cooldown after a failed crank the next start is refused again.
         for now_ms in (62_000..=122_000).step_by(1_000) {
@@ -514,7 +546,7 @@ mod tests {
         // The lower divider resistor is open.
         let mut battery = parked_at(31_000, 1_799_000);
         assert!(battery.refuses_start());
-        let alert = AlertEvent::LowBatteryWarning { vbat_mv: 31_000 };
+        let alert = AlertEvent::LowBatteryWarning { vbat_mv: 0 };
         assert_eq!(battery.update(1_800_000, 31_000, false, 0), Some(alert));
         assert_eq!(battery.tier(), BatteryTier::CriticalBatteryLockout);
         assert!(battery.start_locked_out());
@@ -538,6 +570,127 @@ mod tests {
                 .count();
             assert_eq!(battery.tier(), BatteryTier::SelfHibernating);
             assert_eq!(alerts, 1, "warned before: {warned}");
+        }
+    }
+
+    const MINUTE_MS: u64 = 60_000;
+    const HOUR_MS: u64 = 60 * MINUTE_MS;
+    const MILD: Option<i16> = Some(-49);
+
+    /// A battery, and the time.
+    struct Parked(BatteryGuardian, u64);
+
+    impl Parked {
+        fn new() -> Self {
+            Self(BatteryGuardian::new(false), 0)
+        }
+
+        /// Rests for `ms` at `vbat_mv`. Returns after how many whole minutes there were alerts.
+        fn rest(&mut self, ms: u64, vbat_mv: u16, cabin_c_x10: Option<i16>) -> Vec<u64> {
+            let from_ms = self.1;
+            let mut alerts = Vec::new();
+            while self.1 < from_ms + ms {
+                self.0.note_cabin(cabin_c_x10);
+                if let Some(alert) = self.0.update(self.1, vbat_mv, false, 0) {
+                    assert_eq!(alert, AlertEvent::LowBatteryWarning { vbat_mv });
+                    alerts.push((self.1 - from_ms) / MINUTE_MS);
+                }
+                self.1 += 1_000;
+            }
+            alerts
+        }
+
+        /// The engine is started or runs.
+        fn run(&mut self, rpm: u16) {
+            self.0.update(self.1, 14_000, false, rpm);
+            self.1 += MINUTE_MS;
+        }
+    }
+
+    #[test]
+    fn a_weak_battery_brings_a_reminder_after_each_full_day_of_rest() {
+        let days = [24 * 60, 48 * 60];
+        for (vbat_mv, cabin, expected) in [
+            (12_399, Some(-50), &days[..]),
+            (12_400, Some(-50), &[]),
+            (12_399, None, &days[..]),
+            (12_249, MILD, &days[..]),
+            (12_250, MILD, &[]),
+        ] {
+            let mut parked = Parked::new();
+            let alerts = parked.rest(71 * HOUR_MS, vbat_mv, cabin);
+            assert_eq!(alerts, expected, "{vbat_mv} mV, {cabin:?}");
+            assert_eq!(parked.0.is_low(), !expected.is_empty());
+            assert!(!parked.0.refuses_start());
+        }
+    }
+
+    #[test]
+    fn one_cold_hour_makes_a_cold_day_but_not_the_next() {
+        let mut parked = Parked::new();
+        assert_eq!(parked.rest(HOUR_MS, 12_300, Some(-60)), []);
+        assert_eq!(parked.rest(24 * HOUR_MS, 12_300, MILD), [23 * 60]);
+        assert_eq!(parked.rest(48 * HOUR_MS, 12_300, MILD), []);
+        assert!(!parked.0.is_low());
+    }
+
+    #[test]
+    fn a_run_begins_the_day_again() {
+        let mut parked = Parked::new();
+        assert_eq!(parked.rest(23 * HOUR_MS, 12_200, MILD), []);
+        parked.run(900);
+        assert_eq!(parked.rest(24 * HOUR_MS, 12_200, MILD), []);
+        assert_eq!(parked.rest(HOUR_MS, 12_200, MILD), [0]);
+        assert!(parked.0.is_low());
+        parked.run(900);
+        assert!(!parked.0.is_low());
+    }
+
+    #[test]
+    fn a_lower_battery_brings_one_reminder_at_once_and_the_next_with_the_day() {
+        let mut parked = Parked::new();
+        assert_eq!(parked.rest(25 * HOUR_MS, 12_149, MILD), [30, 24 * 60]);
+        // After the reminder of the day it is not told again.
+        let mut parked = Parked::new();
+        assert_eq!(parked.rest(25 * HOUR_MS, 12_200, MILD), [24 * 60]);
+        assert_eq!(parked.rest(22 * HOUR_MS, 12_100, MILD), []);
+        // Nor after a start that failed, but after a run it is.
+        parked.run(200);
+        assert_eq!(parked.rest(HOUR_MS, 12_100, MILD), []);
+        parked.run(900);
+        assert_eq!(parked.rest(HOUR_MS, 12_100, MILD), [30]);
+    }
+
+    #[test]
+    fn the_lockout_and_the_hibernation_bring_one_alert_each() {
+        let mut parked = Parked::new();
+        assert_eq!(parked.rest(HOUR_MS, 12_100, MILD), [30]);
+        assert_eq!(parked.rest(50 * HOUR_MS, 11_800, MILD), [0]);
+        // A little more voltage does not end the lockout, and brings no reminder.
+        assert_eq!(parked.rest(50 * HOUR_MS, 12_100, MILD), []);
+        assert_eq!(parked.0.tier(), BatteryTier::CriticalBatteryLockout);
+        assert_eq!(parked.rest(50 * HOUR_MS, 11_800, MILD), []);
+        assert_eq!(parked.rest(50 * HOUR_MS, 11_500, MILD), [0]);
+        assert_eq!(parked.0.tier(), BatteryTier::SelfHibernating);
+    }
+
+    #[test]
+    fn after_a_sleep_the_first_level_decides_without_an_alert() {
+        for (vbat_mv, tier) in [
+            (0, BatteryTier::SelfHibernating),
+            (11_500, BatteryTier::SelfHibernating),
+            (11_849, BatteryTier::SelfHibernating),
+            (11_850, BatteryTier::CriticalBatteryLockout),
+            (12_399, BatteryTier::CriticalBatteryLockout),
+            (12_400, BatteryTier::Normal),
+        ] {
+            let mut parked = Parked(BatteryGuardian::after_hibernation(), 0);
+            assert_eq!(parked.rest(30_000, vbat_mv, MILD), []);
+            assert_eq!(parked.0.tier(), BatteryTier::SelfHibernating);
+            assert!(!parked.0.has_level() && parked.0.refuses_start());
+            assert_eq!(parked.rest(HOUR_MS, vbat_mv, MILD), []);
+            assert!(parked.0.has_level());
+            assert_eq!(parked.0.tier(), tier, "{vbat_mv} mV");
         }
     }
 

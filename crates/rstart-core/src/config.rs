@@ -333,8 +333,8 @@ pub struct CanProfileConfig {
     /// longer than any gap between two frames of an awake bus.
     pub can_parked_sample_ms: u64,
     /// Longest time CAN stays on in one go while parked, however much the buses talk (ms). It
-    /// saves current only while the regular parked listens are stopped (low battery): otherwise
-    /// the next one hears a bus that still talks, and CAN stays on for as long again.
+    /// hardly saves current: the next parked listen hears a bus that still talks, and CAN stays on
+    /// for as long again.
     pub can_parked_on_max_ms: u64,
     /// How long after a fob press or a session of the module the engine bus may talk because of
     /// it (ms). On the 2009 sedan this was designed for, a lock, unlock or door movement wakes the
@@ -492,11 +492,20 @@ pub struct PowerGpsConfig {
     /// The battery level is the highest reading in a window this long with the engine off (ms).
     /// Longer than a crank, shorter than the cooldown after a failed one.
     pub vbat_low_confirm_ms: u64,
-    /// Low-battery warning threshold (mV).
+    /// The owner is reminded to charge the battery at the end of every period of rest this long
+    /// (ms), when its level is below the threshold for a cold or a mild period.
+    pub vbat_remind_every_ms: u64,
+    /// The threshold after a cold period, or with an unknown cabin temperature (mV).
+    pub vbat_remind_cold_mv: u16,
+    /// The threshold after a mild period (mV).
+    pub vbat_remind_mild_mv: u16,
+    /// A period is cold when the cabin has been this cold or colder in it (tenths of a degree C).
+    pub vbat_cold_c_x10: i16,
+    /// Below this the owner is reminded at once (mV).
     pub vbat_low_warn_mv: u16,
     /// Critical battery lockout threshold (mV).
     pub vbat_critical_lockout_mv: u16,
-    /// Self-hibernation threshold (mV).
+    /// Self-hibernation threshold (mV). It ends at `vbat_critical_lockout_mv` or when charging.
     pub vbat_hibernate_mv: u16,
     /// Settled voltage required to clear `start_locked_out` without starting via key (mV).
     pub vbat_lockout_clear_mv: u16,
@@ -507,10 +516,8 @@ pub struct PowerGpsConfig {
     pub running_rpm_threshold: u16,
     /// Normal parked keepalive interval (ms).
     pub normal_keepalive_ms: u64,
-    /// Keepalive interval in low-battery warning / lockout (ms).
-    pub low_batt_keepalive_ms: u64,
-    /// Deep-sleep poll interval in self-hibernation (ms).
-    pub hibernate_poll_ms: u64,
+    /// Shortest keepalive interval above the data cap (ms).
+    pub over_cap_keepalive_ms: u64,
     /// Settle delay after transitioning from driving to parked before GNSS acquisition (ms).
     pub gps_park_settle_ms: u64,
     /// Minimum displacement (meters) required to overwrite a prior parked fix.
@@ -525,6 +532,10 @@ impl PowerGpsConfig {
         Self {
             vbat_settle_ms: 1_800_000,
             vbat_low_confirm_ms: 30_000,
+            vbat_remind_every_ms: 24 * 60 * 60_000,
+            vbat_remind_cold_mv: 12_400,
+            vbat_remind_mild_mv: 12_250,
+            vbat_cold_c_x10: -50,
             vbat_low_warn_mv: 12_150,
             vbat_critical_lockout_mv: 11_850,
             vbat_hibernate_mv: 11_600,
@@ -532,8 +543,7 @@ impl PowerGpsConfig {
             vbat_charging_mv: 13_200,
             running_rpm_threshold: 400,
             normal_keepalive_ms: 180_000,
-            low_batt_keepalive_ms: 600_000,
-            hibernate_poll_ms: 14_400_000,
+            over_cap_keepalive_ms: 600_000,
             gps_park_settle_ms: 15_000,
             gps_deadband_m: 50,
             driving_hide_speed_kmh: 5,

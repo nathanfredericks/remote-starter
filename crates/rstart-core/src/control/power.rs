@@ -8,17 +8,16 @@ use crate::{BatteryTier, OtaState};
 impl<B: Board> Controller<B> {
     /// Gives the alerts some time to reach the relay, switches everything off and saves. Takes no
     /// command meanwhile. If the battery recovers, the main loop goes on.
+    ///
+    /// After a sleep it first looks at the battery, with the modem off. Only an alert that the relay
+    /// does not have yet brings an attempt to connect, and only one.
     pub(super) async fn sleep_when_settled(&mut self) -> Next {
-        let until_ms = self.car.now_ms().saturating_add(ALERT_SETTLE_MAX_MS);
+        let mut may_connect = !self.battery.has_level();
+        let mut until_ms = self.car.now_ms().saturating_add(ALERT_SETTLE_MAX_MS);
         loop {
             self.car.tick().await;
             self.store_tick_alerts().await;
-            let (now_ms, state) = (self.car.now_ms(), &self.car.state);
-            let (vbat_mv, rpm) = (state.snap.vbat_mv, state.can.rpm);
-            let driving = state.supervisor.state().is_driving_key();
-            if let Some(alert) = self.battery.update(now_ms, vbat_mv, driving, rpm) {
-                self.raise(alert).await;
-            }
+            self.watch_battery().await;
             if self.battery.tier() != BatteryTier::SelfHibernating {
                 B::print(format_args!(
                     "battery: charging or recovered; not going to sleep"
@@ -26,9 +25,15 @@ impl<B: Board> Controller<B> {
                 return Next::Again;
             }
             self.journal.flush(&self.car, &mut self.saves).await;
+            if may_connect && !self.journal.alerts_settled() {
+                may_connect = false;
+                self.connect().await;
+                until_ms = self.car.now_ms().saturating_add(ALERT_SETTLE_MAX_MS);
+            }
             let settled = self.journal.alerts_settled() || !self.link.is_up();
+            let may_sleep = settled || self.car.now_ms() >= until_ms;
             // An accepted fob press is never cut short.
-            if (settled || self.car.now_ms() >= until_ms) && !self.car.state.supervisor.fob_busy() {
+            if may_sleep && self.battery.has_level() && !self.car.state.supervisor.fob_busy() {
                 break;
             }
             self.send_from_log().await;
