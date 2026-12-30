@@ -146,7 +146,7 @@ async fn serve_bench(controller: &mut Controller<EspBoard>, rests: &mut RestTest
                 Err(why) => println!("start: {}", why),
             },
             BenchCommand::ModemVolts => {
-                let test = async |modem: &mut Modem| modem.print_supply().await;
+                let test = async |modem: &mut Modem| modem.print_version_and_supply().await;
                 print_modem_failure(controller.bench_modem(test).await);
             }
             BenchCommand::ModemDns => {

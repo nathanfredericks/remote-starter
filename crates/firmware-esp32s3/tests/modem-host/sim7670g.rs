@@ -419,6 +419,7 @@ impl FakeModem {
                 self.reads_on_request = cmd.ends_with('1');
                 "OK".into()
             }
+            "AT+CGMR" => "+CGMR: 2374B05SIM767XM5A\r\n\r\nOK".into(),
             "AT+CBC" => "+CBC: 3.812V\r\n\r\nOK".into(),
             "AT+CIPOPEN?" => {
                 let socket = ["", ",\"UDP\",\"\",0,-1"][usize::from(self.socket_open)];
@@ -1457,11 +1458,15 @@ fn a_stop_that_was_dropped_half_way_is_finished_by_whatever_comes_next() {
 // Bench console
 
 #[test]
-fn the_supply_voltage_is_printed_while_the_modem_is_on() {
+fn the_version_and_supply_voltage_are_printed_while_the_modem_is_on() {
     let (_clock, _modem, mut driver) = driver();
-    assert_eq!(run(driver.print_supply()), Err(HalError::ModemError));
+    assert_eq!(
+        run(driver.print_version_and_supply()),
+        Err(HalError::ModemError)
+    );
     assert_eq!(run(driver.power_on()), Ok(()));
-    assert_eq!(run(driver.print_supply()), Ok(()));
+    assert_eq!(run(driver.print_version_and_supply()), Ok(()));
+    assert!(was_logged("firmware 2374B05SIM767XM5A"));
     assert!(was_logged("supply 3.812V"));
 }
 

@@ -93,13 +93,13 @@ fn a_probe_fails_for_each_thing_that_is_wrong_and_for_nothing_else() {
     assert_eq!(fails(|r| r.note_clock(950_000, 1_000_000)), 1);
     assert_eq!(fails(|r| r.note_answers(10, 9)), 1);
     assert_eq!(fails(|r| r.note_answers(10, 10)), 0);
-    let pins: [fn(&mut RawInputs) -> &mut u16; 3] = [
-        |pins| &mut pins.start_mv,
-        |pins| &mut pins.brake_mv,
-        |pins| &mut pins.vbat_mv,
+    let pins: [(fn(&mut RawInputs) -> &mut u16, u16); 3] = [
+        (|pins| &mut pins.start_mv, 5),
+        (|pins| &mut pins.brake_mv, 5),
+        (|pins| &mut pins.vbat_mv, 3),
     ];
-    for pin in pins {
-        for (off_mv, failed) in [(5, 0), (6, 1)] {
+    for (pin, limit_mv) in pins {
+        for (off_mv, failed) in [(limit_mv, 0), (limit_mv + 1, 1)] {
             let text = printed(Plan::probe(5, true), |results| {
                 let mut after = PINS;
                 *pin(&mut after) += off_mv;

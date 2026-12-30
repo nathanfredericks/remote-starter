@@ -236,17 +236,17 @@ where
 
     /// The bench tests of the modem are for the `SIM7670G` only.
     #[cfg(feature = "bench")]
-    pub async fn print_supply(&mut self) -> Result<(), HalError> {
+    pub async fn print_version_and_supply(&mut self) -> Result<(), HalError> {
         Err(HalError::Unsupported)
     }
 
-    /// See [`Self::print_supply`].
+    /// See [`Self::print_version_and_supply`].
     #[cfg(feature = "bench")]
     pub async fn ask_only(&mut self) -> Result<(), HalError> {
         Err(HalError::Unsupported)
     }
 
-    /// See [`Self::print_supply`].
+    /// See [`Self::print_version_and_supply`].
     #[cfg(feature = "bench")]
     pub async fn test_joining(&mut self) -> Result<(), HalError> {
         Err(HalError::Unsupported)

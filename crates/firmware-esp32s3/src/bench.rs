@@ -17,7 +17,7 @@
 //! | `out <name> on` / `out <name> off` | Switches one output on or off, leaving the others as they are; `<name>` is `m`, `run`, `acc`, `start`, `bypass`, `lock`, `unlock`, `trunk` or `horn`. A fob output (`lock`, `unlock`, `trunk`, `horn`) on is refused while another fob output or `start` is on, within 100 ms of `start` going off, and within the fob gap of a fob output going off. An output already on keeps its deadline. Each output switches itself off 30 s after its `on`, `start` at the crank cap if that is shorter |
 //! | `out off` | Switches every output off |
 //! | `can on` / `can off` | Powers the CAN boards and asks the engine for RPM, for 2 minutes |
-//! | `modem volts` | Prints the supply voltage that the modem measures (Waveshare board only) |
+//! | `modem volts` | Prints the version of the modem and the supply voltage that it measures (Waveshare board only) |
 //! | `modem dns` | Sends two DNS queries at once and prints whether their replies arrive joined (Waveshare board only) |
 //! | `rest on` / `rest off` | Lets the parked module sleep for up to 5 s at a time, or not. After typing it stays awake for 30 s |
 //! | `rest` | Prints the share of time asleep, and the last results of the tests below |

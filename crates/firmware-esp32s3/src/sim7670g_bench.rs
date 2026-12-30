@@ -1,5 +1,5 @@
 //! What a bench build adds to the `SIM7670G` driver: it prints the APN that the modem has stored, its
-//! supply voltage, and whether it joins datagrams that arrive together. Compiled only with the
+//! version and supply voltage, and whether it joins datagrams that arrive together. Compiled only with the
 //! `bench` feature.
 
 use core::fmt::Write as _;
@@ -27,16 +27,22 @@ const QUESTION: &[u8] =
 const REPLIES_MS: u64 = 4_000;
 
 impl<U: Read + Write, S: OutputPin, A: OutputPin + InputPin> Sim7670g<'_, U, S, A> {
-    /// Prints the supply voltage as the modem measures it.
-    pub async fn print_supply(&mut self) -> Result<(), HalError> {
+    /// Prints the version of the modem's firmware, and its supply voltage as it measures it.
+    pub async fn print_version_and_supply(&mut self) -> Result<(), HalError> {
         let Power::On = self.power else {
             return Err(HalError::ModemError);
         };
         let short_ms = self.at.cfg.timing.at_short_timeout_ms;
-        self.at.write_cmd(b"AT+CBC").await?;
-        let n = self.at.read_result(b"+CBC: ", short_ms).await?;
-        let volts = core::str::from_utf8(&self.at.rx_buf[..n]).map_err(|_| HalError::ModemError)?;
-        println!("modem: supply {volts}");
+        for (cmd, prefix, what) in [
+            (&b"AT+CGMR"[..], &b"+CGMR: "[..], "firmware"),
+            (b"AT+CBC", b"+CBC: ", "supply"),
+        ] {
+            self.at.write_cmd(cmd).await?;
+            let n = self.at.read_result(prefix, short_ms).await?;
+            let value =
+                core::str::from_utf8(&self.at.rx_buf[..n]).map_err(|_| HalError::ModemError)?;
+            println!("modem: {what} {value}");
+        }
         Ok(())
     }
 

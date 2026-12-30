@@ -11,8 +11,10 @@ const PROBE_MS: u64 = 10 * 60 * 1_000;
 /// `rest count` sleeps this often, for [`COUNT_SLEEP_MS`].
 const COUNT: u32 = 120_000;
 const COUNT_SLEEP_MS: u64 = 20;
-/// The most that a sense input may read differently after a sleep (mV at the pin).
+/// The most that START and brake may read differently after a sleep (mV at the pin).
 const READING_MAX_MV: u16 = 5;
+/// The same for the battery, whose levels need 0.03 V: there this is ten times as much.
+const BATTERY_MAX_MV: u16 = 3;
 /// The most that the clock may be wrong by in a sleep (tenths of a percent).
 const CLOCK_MAX_PERMILLE: u32 = 50;
 /// A module that does not wake must have restarted by then (ms).
@@ -162,7 +164,7 @@ impl Results {
             brake_mv,
             vbat_mv,
         } = self.differences;
-        start_mv.max(brake_mv).max(vbat_mv) <= READING_MAX_MV
+        start_mv.max(brake_mv) <= READING_MAX_MV && vbat_mv <= BATTERY_MAX_MV
     }
 
     pub fn print(&self) {
@@ -199,12 +201,14 @@ impl Results {
                 vbat_mv,
             } = self.differences;
             println!(
-                "{}: readings changed by at most: start {} mV, brake {} mV, battery {} mV (limit {} mV, no pin may be open)",
+                "{}: readings changed by at most: start {} mV, brake {} mV, battery {} mV (limits {}, {} and {} mV, no pin may be open)",
                 verdict(self.readings_ok()),
                 start_mv,
                 brake_mv,
                 vbat_mv,
-                READING_MAX_MV
+                READING_MAX_MV,
+                READING_MAX_MV,
+                BATTERY_MAX_MV
             );
         }
         if plan.modem_off {

@@ -18,7 +18,7 @@ build that stays in the car has no USB console and ignores it.
   python3 scripts/bench.py out m off        switch it off
   python3 scripts/bench.py out off          every output off
   python3 scripts/bench.py can on|off       power the CAN boards and ask for RPM (2 minutes)
-  python3 scripts/bench.py modem volts      the supply voltage that the modem measures (modem on)
+  python3 scripts/bench.py modem volts      the modem's version and supply voltage (modem on)
   python3 scripts/bench.py modem dns        two DNS queries at once, to see whether their replies
                                             arrive joined (relay connected; about 10 seconds)
                                             (both modem commands: Waveshare board only)

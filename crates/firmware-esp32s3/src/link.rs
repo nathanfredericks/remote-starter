@@ -107,8 +107,8 @@ impl DualLink<crate::boards::Modem> {
         self.modem.edrx_disable_failed()
     }
 
-    pub async fn print_supply(&mut self) -> Result<(), HalError> {
-        self.modem.print_supply().await
+    pub async fn print_version_and_supply(&mut self) -> Result<(), HalError> {
+        self.modem.print_version_and_supply().await
     }
 
     pub async fn ask_only(&mut self) -> Result<(), HalError> {
