@@ -137,7 +137,7 @@ fn what_was_sent_before_the_look_goes_again_after_it() {
 fn the_relay_can_reach_the_car_while_it_matters() {
     const LONG_MS: u64 = 40_000;
     block_on(async {
-        // The battery was nearly empty before the sleep.
+        // The battery was low before the sleep.
         let low = |state: &mut PersistentState| state.low_battery_lockout = true;
         for (slept_s, looks) in [(Some(1), 0), (None, 1)] {
             let mut module = Module::with_state(low, |settings| settings.slept_s = slept_s).await;

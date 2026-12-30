@@ -49,7 +49,7 @@ impl<B: Board> Controller<B> {
             && !self.updates.ota.awaiting_boot_confirm()
     }
 
-    /// The battery was nearly empty before the deep sleep, and still is.
+    /// The module comes from a deep sleep, and its battery still locks starts out.
     fn battery_forbids_search(&self) -> bool {
         self.settings.slept_s.is_some() && self.battery.start_locked_out()
     }

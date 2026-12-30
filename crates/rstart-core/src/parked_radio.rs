@@ -44,7 +44,7 @@ pub struct ParkedRadioPolicy {
 }
 
 impl ParkedRadioPolicy {
-    /// `woke_from_sleep`: the module had gone to a deep sleep for a nearly empty battery.
+    /// `woke_from_sleep`: the module had gone to a deep sleep for a low battery.
     pub const fn new(now_ms: u64, woke_from_sleep: bool) -> Self {
         Self {
             phase: Phase::Search { since_ms: now_ms },
