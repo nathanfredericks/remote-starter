@@ -183,7 +183,8 @@ struct CopyTests {
 
     @Test func batteryStatuses() {
         #expect(Snapshot(batteryVolts: 12.6).batteryStatus == .good)
-        #expect(Snapshot(batteryVolts: 12.0).batteryStatus == .low)
+        #expect(Snapshot(batteryVolts: 12.2).batteryStatus == .good)
+        #expect(Snapshot(batteryVolts: 12.19).batteryStatus == .low)
         #expect(Snapshot(batteryVolts: 11.5).batteryStatus == .critical)
         #expect(BatteryStatus.critical.label.symbolName == "exclamationmark.octagon")
     }

@@ -20,7 +20,6 @@ public final class AppStateController {
     public private(set) var startAsked: Date?
 
     static let startTapLifetime: TimeInterval = 60
-    static let startNotificationLifetime: TimeInterval = 24 * 60 * 60
 
     @ObservationIgnored private let settings: any SettingsPersistence
 
@@ -47,10 +46,10 @@ public final class AppStateController {
         transition(to: .onboarding)
     }
 
-    /// Start Car was tapped on a notification delivered at `delivered`. An old one says nothing about the car now, so it
-    /// only opens the app.
-    public func askForStart(delivered: Date, now: Date = .now) {
-        guard now.timeIntervalSince(delivered) <= Self.startNotificationLifetime else { return }
+    /// Start Car was tapped on a notification that offers a start `until` then. An old one says nothing about the car now,
+    /// so it only opens the app.
+    public func askForStart(until: Date, now: Date = .now) {
+        guard now <= until else { return }
         startAsked = now
     }
 

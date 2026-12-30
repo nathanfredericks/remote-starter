@@ -169,7 +169,7 @@ public enum PreviewFixtures {
         case .cooldown: s.vehicleState = .faultCooldown(endsAt: now.addingTimeInterval(45))
         case .lowBatteryLockout: s.vehicleState = .lowBatteryLockout; s.startLockout = true; s.lowBatteryWarning = true; s.batteryVolts = 11.6
         case .needsRepair: s.needsRepair = true
-        case .hibernating: s.vehicleState = .hibernating; s.batteryVolts = 11.9; s.lowBatteryWarning = true
+        case .hibernating: s.vehicleState = .hibernating; s.batteryVolts = 12.1; s.lowBatteryWarning = true
         case .offline: break
         case .staleGarageFix: s.location = .staleGarageFix(parkedFix(now: now, ageMinutes: 26 * 60, accuracy: 120))
         case .unknownLocation: s.location = .unknown

@@ -47,11 +47,14 @@ public struct FuelReading: Sendable, Hashable {
 public enum BatteryStatus: Sendable, Hashable, CaseIterable {
     case good, low, critical
 
-    /// PROVISIONAL thresholds, in volts, for a parked car, matching the firmware's `vbat_low_warn_mv` and
+    /// PROVISIONAL thresholds, in volts, for a parked car, matching the firmware's `vbat_hibernate_mv` and
     /// `vbat_critical_lockout_mv`. Each applies when the voltage is below it.
-    public static let lowThreshold = 12.15
+    ///
+    /// Below the first the car gives one last notice, and about an hour later its module switches off.
+    public static let hibernateThreshold = 12.2
     public static let criticalThreshold = 11.85
-    /// Once locked out, starting stays off until the battery is above this (`vbat_lockout_clear_mv`).
+    /// Once locked out, starting stays off until the battery reaches this (`vbat_lockout_clear_mv`). It also wakes a
+    /// module that has switched off.
     public static let lockoutClearThreshold = 12.4
     /// The car refuses a firmware update below this (`ota_min_vbat_mv`).
     public static let otaMinimum = 12.2
@@ -137,7 +140,7 @@ public struct Snapshot: Sendable, Hashable {
 
     public var batteryStatus: BatteryStatus {
         if batteryVolts < BatteryStatus.criticalThreshold { return .critical }
-        if batteryVolts < BatteryStatus.lowThreshold || lowBatteryWarning { return .low }
+        if batteryVolts < BatteryStatus.hibernateThreshold || lowBatteryWarning { return .low }
         return .good
     }
 }

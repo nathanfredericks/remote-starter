@@ -246,12 +246,12 @@ public enum Scenarios {
     // MARK: 11
 
     static let lowBatteryGuardian = Scenario(
-        number: 11, title: "Low battery guardian", summary: "A weak battery warns, then blocks starts, then hibernates the car.",
+        number: 11, title: "Low battery guardian", summary: "A weak battery blocks starts. A low one brings a last notice, then the module sleeps.",
         steps: [
             .annotate("The settled battery voltage falls to 12.1 V."),
             .external(.battery(volts: 12.1)),
             .waitUntil(condition("the low battery warning is shown") { $0.snapshot?.lowBatteryWarning == true }, timeout: 5),
-            .annotate("Warning. The car now checks in only every 10 minutes."),
+            .annotate("The last notice. Start still works and would charge the battery."),
             .wait(4),
             .annotate("It falls to 11.8 V."),
             .external(.battery(volts: 11.8)),
@@ -266,10 +266,12 @@ public enum Scenarios {
             .waitUntil(parked, timeout: 5),
             .expect(condition("start is available again") { $0.availability(for: .start).isAvailable }),
             .wait(3),
-            .annotate("Weeks later the battery falls to 11.55 V."),
-            .external(.battery(volts: 11.55)),
+            .annotate("Weeks later the battery falls to 12.1 V, and nobody starts the car for an hour."),
+            .external(.battery(volts: 12.1)),
+            .wait(2),
+            .external(.hibernation),
             .waitUntil(condition("the car is hibernating") { $0.vehicleState?.isHibernating == true }, timeout: 5),
-            .annotate("The car hibernates and polls every 4 hours to protect the battery."),
+            .annotate("The module sleeps so the car can still start. It looks at the battery every 15 minutes."),
             .wait(3),
         ])
 

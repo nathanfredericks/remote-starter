@@ -140,7 +140,7 @@ struct ScenarioTests {
         let rig = await run(11)
         #expect(rig.store.vehicleState?.isHibernating == true)
         #expect(rig.store.availability(for: .start).disabledReason != nil)
-        #expect(rig.store.activity.contains { $0.kind == .lowBattery })
+        #expect(rig.store.activity.filter { $0.kind == .lowBattery }.count == 3)
     }
 
     @Test func firmwareScenarioEndsRolledBackOnTheNewVersion() async {

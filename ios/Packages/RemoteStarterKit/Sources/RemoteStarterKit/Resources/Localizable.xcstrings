@@ -4181,6 +4181,17 @@
         }
       }
     },
+    "The battery is at %@, so Start is turned off. Drive the car to charge it, or the module switches off within a few hours." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The battery is at %@, so Start is turned off. Drive the car to charge it, or the module switches off within a few hours."
+          }
+        }
+      }
+    },
     "The battery is at %@, so the car is sleeping to save power." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4210,6 +4221,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The battery is at %@. Start the car to charge it. Make sure it’s out in the open first."
+          }
+        }
+      }
+    },
+    "The battery is at %@. The module switches off in about an hour so the car can still start. Drive the car to charge it." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The battery is at %@. The module switches off in about an hour so the car can still start. Drive the car to charge it."
+          }
+        }
+      }
+    },
+    "The battery is at %@. The module switches off in about an hour so the car can still start. Start the car now to charge it. Make sure it’s out in the open first." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The battery is at %@. The module switches off in about an hour so the car can still start. Start the car now to charge it. Make sure it’s out in the open first."
           }
         }
       }

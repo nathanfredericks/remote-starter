@@ -300,7 +300,7 @@ private extension DebugSetup {
         var snapshot = PreviewFixtures.baseSnapshot()
         switch kind {
         case "locked": snapshot.vehicleState = .lowBatteryLockout; snapshot.startLockout = true
-        case "hibernating": snapshot.vehicleState = .hibernating; snapshot.startLockout = true
+        case "hibernating": snapshot.vehicleState = .hibernating
         default: break
         }
         return NotificationContentBuilder.content(for: alert, snapshot: snapshot)
@@ -323,7 +323,7 @@ private extension DebugSetup {
         switch kind {
         case "battery": .lowBatteryWarning(volts: 12.1)
         case "locked": .lowBatteryWarning(volts: 11.8)
-        case "hibernating": .lowBatteryWarning(volts: 11.55)
+        case "hibernating": .lowBatteryWarning(volts: 12.1)
         case "expired": .remoteStartExpired
         case "stall": .fault(.midRunStall)
         case "crankFailed": .fault(.crankFailedNoRpm)

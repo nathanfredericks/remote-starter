@@ -47,13 +47,32 @@ struct NotificationTapTests {
 
     @Test func aButtonRunsAndIsThenAnsweredOnTheMainThread() async {
         await confirmation { ran in
-            let delegate = NotificationCenterDelegate(onAction: { action, refuelID, delivered in
+            let delegate = NotificationCenterDelegate(onAction: { action, refuelID, startUntil in
                 #expect(action == .lock)
                 #expect(refuelID == nil)
-                #expect(delivered == Date(timeIntervalSince1970: 1_800_000_000))
+                #expect(startUntil == Date(timeIntervalSince1970: 1_800_000_000 + 24 * 3600))
                 ran()
             })
             #expect(await tap(NotificationActionKind.lock.rawValue, on: delegate))
+        }
+    }
+
+    /// From the relay's push and from the app's own notification.
+    @Test("Start Car on a last notice counts for an hour", arguments: [(12.1, 1), (12.2, 24)] as [(Double, Double)])
+    func startCarCountsForAsLongAsTheAlertSays(_ volts: Double, _ hours: Double) async throws {
+        let push = try JSONSerialization.jsonObject(
+            with: Data(#"{"alert":{"type":"LowBatteryWarning","vbat_mv":\#(Int(volts * 1000))}}"#.utf8)
+        ) as! [AnyHashable: Any]
+        let content = NotificationContentBuilder.content(for: .lowBatteryWarning(volts: volts))
+        for userInfo in [push, UserNotificationPoster.unContent(content).userInfo] {
+            await confirmation { ran in
+                let delegate = NotificationCenterDelegate(onAction: { action, _, startUntil in
+                    #expect(action == .start)
+                    #expect(startUntil == Date(timeIntervalSince1970: 1_800_000_000 + hours * 3600))
+                    ran()
+                })
+                #expect(await tap(NotificationActionKind.start.rawValue, userInfo: userInfo, on: delegate))
+            }
         }
     }
 

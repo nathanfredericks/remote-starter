@@ -472,46 +472,47 @@ public actor MockVehicleService: VehicleService {
         publish()
     }
 
-    /// The settled battery voltage changes. Like the firmware's guardian it warns below 12.15 V, locks starting out
-    /// below 11.85 V and hibernates below 11.6 V. A lockout holds until the battery is above 12.4 V. The warning flag
-    /// is only set outside the lockout tiers. The firmware's 30 minute settle is not modelled: the reading applies at once.
+    /// The settled battery voltage changes. Like the firmware's guardian it gives its last notice below 12.2 V and locks
+    /// starting out below 11.85 V. At 12.4 V a lockout ends and a sleeping module wakes. The warning flag is only set
+    /// outside the lockout. The firmware's rest before a level counts is not modelled: the reading applies at once.
     public func simulateBattery(volts: Double) {
         snapshot.batteryVolts = volts
-        if volts < 11.6 {
-            runTask?.cancel(); runTask = nil
-            snapshot.vehicleState = .hibernating
-            snapshot.startLockout = true
-            snapshot.lowBatteryWarning = false
+        if volts >= BatteryStatus.lockoutClearThreshold {
+            recoverBattery()
             publish()
-            hub.yield(.alert(.lowBatteryWarning(volts: volts), snapshot, raisedAt: nil))
-        } else if volts < BatteryStatus.criticalThreshold {
-            if snapshot.vehicleState.isParked { snapshot.vehicleState = .lowBatteryLockout }
-            snapshot.startLockout = true
-            snapshot.lowBatteryWarning = false
-            publish()
-            hub.yield(.alert(.lowBatteryWarning(volts: volts), snapshot, raisedAt: nil))
-        } else if snapshot.startLockout, volts <= BatteryStatus.lockoutClearThreshold {
-            // Still locked out: the battery has not recovered enough to clear it.
-            snapshot.lowBatteryWarning = false
-            publish()
-        } else if volts < BatteryStatus.lowThreshold {
-            snapshot.lowBatteryWarning = true
-            publish()
-            hub.yield(.alert(.lowBatteryWarning(volts: volts), snapshot, raisedAt: nil))
-        } else {
-            snapshot.lowBatteryWarning = false
-            snapshot.startLockout = false
-            if case .lowBatteryLockout = snapshot.vehicleState { snapshot.vehicleState = .parked }
-            publish()
+            return
         }
+        let wasLocked = snapshot.startLockout
+        if volts < BatteryStatus.criticalThreshold {
+            snapshot.startLockout = true
+            if snapshot.vehicleState.isParked { snapshot.vehicleState = .lowBatteryLockout }
+        }
+        let isLow = volts < BatteryStatus.hibernateThreshold && !snapshot.startLockout
+        let isNews = isLow || snapshot.startLockout && !wasLocked
+        snapshot.lowBatteryWarning = isLow
+        publish()
+        if isNews, !snapshot.vehicleState.isHibernating {
+            hub.yield(.alert(.lowBatteryWarning(volts: volts), snapshot, raisedAt: nil))
+        }
+    }
+
+    /// The hour after the last notice is over: the module switches off, and says so before.
+    public func simulateHibernation() {
+        runTask?.cancel(); runTask = nil
+        snapshot.vehicleState = .hibernating
+        publish()
+    }
+
+    private func recoverBattery() {
+        snapshot.lowBatteryWarning = false
+        snapshot.startLockout = false
+        if snapshot.vehicleState == .lowBatteryLockout || snapshot.vehicleState.isHibernating { snapshot.vehicleState = .parked }
     }
 
     /// A key start with the engine above 400 RPM: the alternator recovers the battery and ends the lockout.
     public func simulateKeyStartRecovery() {
         snapshot.batteryVolts = 13.8
-        snapshot.lowBatteryWarning = false
-        snapshot.startLockout = false
-        if case .lowBatteryLockout = snapshot.vehicleState { snapshot.vehicleState = .parked }
+        recoverBattery()
         publish()
     }
 

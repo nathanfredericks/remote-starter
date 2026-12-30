@@ -82,6 +82,8 @@ public struct NotificationContent: Sendable, Hashable {
     public var identifier: String
     /// True for notices the Live Activity already says (the run ended, the start failed). Not posted while the activity is up.
     public var coveredByLiveActivity: Bool = false
+    /// The voltage of a low battery alert.
+    public var batteryVolts: Double?
 
     public var categoryIdentifier: String { category.rawValue }
 }
@@ -114,11 +116,12 @@ public enum NotificationContentBuilder {
     ///   - vehicleID: The device ID, used for the thread.
     public static func content(for alert: AlertEvent, snapshot: Snapshot? = nil, vehicleID: String = defaultVehicleID) -> NotificationContent {
         let (title, body, level, category) = parts(for: alert, snapshot: snapshot)
+        let batteryVolts: Double? = if case .lowBatteryWarning(let volts) = alert { volts } else { nil }
         return NotificationContent(
             title: title, body: body, level: level,
             threadIdentifier: threadIdentifier(vehicleID: vehicleID), category: category,
             identifier: identifier(for: alert, vehicleID: vehicleID),
-            coveredByLiveActivity: isCoveredByLiveActivity(alert)
+            coveredByLiveActivity: isCoveredByLiveActivity(alert), batteryVolts: batteryVolts
         )
     }
 
@@ -283,26 +286,38 @@ public enum NotificationContentBuilder {
         }
     }
 
-    /// Three tiers share one alert: a warning, a lockout that blocks starting, and hibernation. Only the last two are time
-    /// sensitive, because the next Start will fail until the driver acts.
+    /// The daily reminder, the last notice before the module switches off, the lockout and hibernation share one alert.
+    /// Only a lockout and hibernation are time sensitive, because the next Start will fail until the driver acts.
     private static func lowBattery(
         volts: Double, snapshot: Snapshot?
     ) -> (String, String, NotificationLevel, NotificationCategoryKind) {
         let reading = Formatting.volts(volts)
-        switch snapshot?.vehicleState {
-        case .hibernating?:
+        if snapshot?.vehicleState.isHibernating == true {
             return (NotificationCopy.hibernatingTitle, NotificationCopy.hibernatingBody(reading), .timeSensitive, .activity)
-        case .lowBatteryLockout?:
-            return (NotificationCopy.lockedTitle, NotificationCopy.lockedBody(reading), .timeSensitive, .activity)
-        default:
-            if snapshot?.startLockout == true {
-                return (NotificationCopy.lockedTitle, NotificationCopy.lockedBody(reading), .timeSensitive, .activity)
-            }
-            if let snapshot, canStart(snapshot) {
-                return (NotificationCopy.batteryLowTitle, NotificationCopy.batteryLowStartBody(reading), .active, .batteryLow)
-            }
-            return (NotificationCopy.batteryLowTitle, NotificationCopy.batteryLowDriveBody(reading), .active, .activity)
         }
+        let isLastNotice = isLastNotice(volts: volts)
+        let isCritical = volts < BatteryStatus.criticalThreshold
+        let isLocked = snapshot?.vehicleState == .lowBatteryLockout || snapshot?.startLockout == true
+        if isLocked, isCritical || !isLastNotice {
+            // The lockout comes up to five hours before the module switches off, the last notice one hour. A broken sense
+            // wire reads 0 and switches nothing off.
+            let body = isCritical && volts > 0 ? NotificationCopy.lockedDriveBody(reading) : NotificationCopy.lockedBody(reading)
+            return (NotificationCopy.lockedTitle, body, .timeSensitive, .activity)
+        }
+        if !isLocked, let snapshot, canStart(snapshot) {
+            let body = isLastNotice ? NotificationCopy.lastNoticeStartBody(reading) : NotificationCopy.batteryLowStartBody(reading)
+            return (NotificationCopy.batteryLowTitle, body, .active, .batteryLow)
+        }
+        let body = isLastNotice ? NotificationCopy.lastNoticeDriveBody(reading) : NotificationCopy.batteryLowDriveBody(reading)
+        return (NotificationCopy.batteryLowTitle, body, .active, .activity)
+    }
+
+    private static func isLastNotice(volts: Double) -> Bool { volts < BatteryStatus.hibernateThreshold }
+
+    /// How long Start Car on a low battery notification starts the car, from its delivery. The daily reminder says nothing
+    /// about the car a day later. An hour after the last notice the module has switched off, or the car was used.
+    static func startOfferLifetime(volts: Double?) -> TimeInterval {
+        volts.map(isLastNotice) == true ? 60 * 60 : 24 * 60 * 60
     }
 
     /// Whether the car would take a start now, as far as `snapshot` tells. The battery is judged apart.
@@ -381,8 +396,18 @@ public enum NotificationCopy {
     }
     static func batteryLowDriveBody(_ reading: String) -> String { tr("The battery is at \(reading). Drive the car to charge it.") }
 
+    static func lastNoticeStartBody(_ reading: String) -> String {
+        tr("The battery is at \(reading). The module switches off in about an hour so the car can still start. Start the car now to charge it. Make sure it’s out in the open first.")
+    }
+    static func lastNoticeDriveBody(_ reading: String) -> String {
+        tr("The battery is at \(reading). The module switches off in about an hour so the car can still start. Drive the car to charge it.")
+    }
+
     static var lockedTitle: String { tr("Start locked") }
     static func lockedBody(_ reading: String) -> String { tr("The battery is at \(reading), so Start is turned off.") }
+    static func lockedDriveBody(_ reading: String) -> String {
+        tr("The battery is at \(reading), so Start is turned off. Drive the car to charge it, or the module switches off within a few hours.")
+    }
 
     static var hibernatingTitle: String { tr("Car hibernating") }
     static func hibernatingBody(_ reading: String) -> String {
@@ -403,7 +428,9 @@ public enum NotificationCopy {
             carFaultBody, canBusFaultBody, engineStillRunningBody, carAwakeBody,
             resetBody, expiredTitle, expiredBody, updatedTitle, updatedBody(version),
             warmTitle, warmBody(coolantC: 55),
-            batteryLowTitle, batteryLowStartBody("12.1 V"), batteryLowDriveBody("12.1 V"), lockedTitle, lockedBody("11.8 V"), hibernatingTitle, hibernatingBody("11.5 V"),
+            batteryLowTitle, batteryLowStartBody("12.3 V"), batteryLowDriveBody("12.3 V"),
+            lastNoticeStartBody("12.1 V"), lastNoticeDriveBody("12.1 V"), lockedTitle, lockedBody("0.0 V"), lockedDriveBody("11.8 V"),
+            hibernatingTitle, hibernatingBody("11.5 V"),
         ]
         out.append(contentsOf: FaultCode.allCases.map(\.headline))
         return out

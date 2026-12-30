@@ -28,6 +28,8 @@ public enum ExternalEvent: Sendable {
     case connectionRestored
     case alert(AlertEvent)
     case battery(volts: Double)
+    /// The hour after the last notice is over, and the module switches off.
+    case hibernation
     case keyStartRecovery
     case historyGap(Bool)
     case doors(DoorSet?)

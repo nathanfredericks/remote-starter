@@ -89,7 +89,7 @@ struct AlertNotificationFixtureTests {
         let f = try fixture()
         let vehicleID = try #require(f["device_id"] as? String)
         let cases = try #require(f["alerts"] as? [[String: Any]])
-        #expect(cases.count == 28)
+        #expect(cases.count == 33)
         for item in cases {
             let event = try alert(try #require(item["alert"] as? [String: Any]))
             let snap = try snapshot(try #require(item["snapshot"] as? [String: Any]))

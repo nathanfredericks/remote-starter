@@ -220,6 +220,7 @@ public final class ScenarioPlayer {
         case .connectionRestored: await service.setConnection(.connected)
         case .alert(let alert): await service.emit(alert: alert)
         case .battery(let volts): await service.simulateBattery(volts: volts)
+        case .hibernation: await service.simulateHibernation()
         case .keyStartRecovery: await service.simulateKeyStartRecovery()
         case .historyGap(let gap): await service.setHistoryGap(gap)
         case .doors(let doors): await service.modifySnapshot { $0.doors = doors }

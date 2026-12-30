@@ -49,12 +49,13 @@ struct StartToChargeTests {
         #expect(store.phase == .idle)
     }
 
-    @Test("A car that can't start is not asked to", arguments: ["lockout", "driving", "fuel", "repair"])
+    @Test("A car that can't start is not asked to", arguments: ["lockout", "driving", "fuel", "repair", "asleep"])
     func aBlockedStartSendsNothing(_ block: String) async {
         let (store, service, authenticator) = rig { snapshot in
             switch block {
             case "lockout": snapshot.startLockout = true
             case "driving": snapshot.vehicleState = .drivingHidden
+            case "asleep": snapshot.vehicleState = .hibernating
             case "fuel": snapshot.fuel = FuelReading(percent: 9.5, observedAt: t0)
             default: snapshot.needsRepair = true
             }
@@ -81,15 +82,19 @@ struct StartToChargeTests {
     func aTapIsSoonForgotten(_ wait: TimeInterval, _ starts: Bool) {
         let appState = AppStateController(settings: InMemorySettingsPersistence())
         #expect(!appState.takeStart(now: t0))
-        appState.askForStart(delivered: t0, now: t0)
+        appState.askForStart(until: t0, now: t0)
         #expect(appState.takeStart(now: t0.addingTimeInterval(wait)) == starts)
         #expect(!appState.takeStart(now: t0), "each tap counts once")
     }
 
-    @Test("A notification older than a day only opens the app", arguments: [(24 * 3600, true), (24 * 3600 + 1, false)] as [(TimeInterval, Bool)])
-    func anOldNotificationStartsNothing(_ age: TimeInterval, _ starts: Bool) {
+    @Test("A notification that is too old only opens the app", arguments: [
+        (12.3, 24 * 3600, true), (12.3, 24 * 3600 + 1, false), (12.2, 24 * 3600, true),
+        (12.199, 3600, true), (12.199, 3601, false), (nil, 24 * 3600, true),
+    ] as [(Double?, TimeInterval, Bool)])
+    func anOldNotificationStartsNothing(_ volts: Double?, _ age: TimeInterval, _ starts: Bool) {
         let appState = AppStateController(settings: InMemorySettingsPersistence())
-        appState.askForStart(delivered: t0.addingTimeInterval(-age), now: t0)
+        let lifetime = NotificationContentBuilder.startOfferLifetime(volts: volts)
+        appState.askForStart(until: t0.addingTimeInterval(lifetime - age), now: t0)
         #expect(appState.takeStart(now: t0) == starts)
     }
 }
