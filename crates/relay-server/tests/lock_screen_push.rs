@@ -23,8 +23,8 @@ use relay_server::run_activity::RunTracker;
 use relay_server::{spawn_relay, AlertNotifier, RecordingAlertNotifier, RelayConfig, RelayHandle};
 use rstart_proto::{
     AlertEvent, CommandOutcome, DistanceQuality, FuelMethod, GpsFix, LocationReport, LogBody,
-    LogChunk, LogEvent, LogRecord, Packet, ParkSource, TelemetrySnapshot, TripRecord, VehicleState,
-    UNKNOWN_FUEL_X2,
+    LogChunk, LogEvent, LogRecord, Packet, ParkSource, TelemetrySnapshot, TripRecord,
+    ValidityFlags, VehicleState, UNKNOWN_FUEL_X2,
 };
 use serde_json::{json, Value};
 use tokio::net::TcpListener;
@@ -792,6 +792,35 @@ async fn alerts_go_only_to_alert_and_config_tokens() {
         .unwrap();
     let sent: Vec<String> = calls.lock().await.iter().map(|c| c.token.clone()).collect();
     assert_eq!(sent, [token(9), token(1)]);
+}
+
+/// A phone that was off for days must not offer a start for the battery of back then.
+#[tokio::test]
+async fn an_offer_to_start_the_car_expires_after_a_day_and_other_alerts_do_not() {
+    let (notifier, calls) = mock_apns(PushTokens::memory()).await;
+    let low = AlertEvent::LowBatteryWarning { vbat_mv: 12_300 };
+    let can_start = TelemetrySnapshot {
+        flags: ValidityFlags::FUEL_VALID,
+        fuel_pct_x2: 100,
+        ..Default::default()
+    };
+    let locked_out = TelemetrySnapshot {
+        vehicle_state: VehicleState::LowBatteryLockout,
+        ..can_start
+    };
+    let unix_s = || SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
+    let before_s = unix_s().as_secs();
+    for snapshot in [can_start, locked_out] {
+        notifier.send_alert(DEV, low, snapshot).await.unwrap();
+    }
+
+    let calls = calls.lock().await;
+    let category = &calls[0].body["aps"]["category"];
+    assert_eq!(category, "rstart.category.batteryLow");
+    let expiry_s: u64 = calls[0].header("apns-expiration").unwrap().parse().unwrap();
+    let day_s = 24 * 60 * 60;
+    assert!((before_s + day_s..=unix_s().as_secs() + day_s).contains(&expiry_s));
+    assert_eq!(calls[1].header("apns-expiration"), None);
 }
 
 /// Each run has a token of its own, so the end of the last one must not give way to the next.

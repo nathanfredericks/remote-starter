@@ -47,6 +47,10 @@ const MIN_JWT_AGE_SECS: u64 = 1200;
 /// A park refresh is no use once the app's auto-lock moment has passed.
 const PARK_REFRESH_EXPIRY_S: i64 = 5 * 60;
 
+/// An offer to start the car says nothing about the car a day later. The app counts its own limit
+/// (`startNotificationLifetime`) only from the delivery.
+const START_OFFER_EXPIRY_S: i64 = 24 * 60 * 60;
+
 /// Cached ES256 JWT with the time signed into it.
 struct CachedJwt {
     token: String,
@@ -340,12 +344,13 @@ impl ApnsNotifier {
     }
 
     fn notification(&self, device_id: [u8; 8], message: Message<'_>) -> Delivery {
+        let offers_start = message.category == notification_copy::category::BATTERY_LOW;
         Delivery {
             id: notification_id(device_id, message.kind),
             push_type: ALERT,
             topic: self.config.bundle_id.clone(),
             priority: message.level.priority(),
-            expiration: None,
+            expiration: offers_start.then(|| system_unix() + START_OFFER_EXPIRY_S),
             payload: message.payload(device_id),
         }
     }
