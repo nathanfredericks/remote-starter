@@ -1,6 +1,7 @@
 //! End-to-end automated verification suite using real `rstart-core`,
 //! real `relay-server` over `127.0.0.1` UDP, real `rstart-ble-ota`, and real `Ed25519` keys.
 
+use std::cell::Cell;
 use std::future::Future;
 use std::pin::pin;
 use std::sync::Arc;
@@ -36,6 +37,8 @@ use crate::vehicle::{
 
 #[cfg(test)]
 mod idle;
+#[cfg(test)]
+mod rest;
 
 /// Sends a signed command through the relay and runs the car until the answer comes.
 pub async fn run_signed_command(
@@ -146,21 +149,42 @@ pub async fn setup_harness(
     SigningKey,
     SigningKey,
 ) {
+    setup_resting_harness(ttl, PARKED_REST.get()).await
+}
+
+/// The same with a module that may rest while parked, or may not.
+pub(crate) async fn setup_resting_harness(
+    ttl: Duration,
+    parked_rest: bool,
+) -> (
+    RelayHandle,
+    Arc<RecordingAlertNotifier>,
+    SimVehicle,
+    SigningKey,
+    SigningKey,
+) {
     let (relay, notifier, wall) = spawn_test_relay(ttl).await;
     let (plant, ignition) = (
         PlantConfig::default_config(),
         IgnitionConfig::default_config(),
     );
-    let veh = SimVehicle::connect(relay.local_addr(), wall, plant, ignition).await;
+    let addr = relay.local_addr();
+    let veh = SimVehicle::connect(addr, wall, plant, ignition, parked_rest).await;
     (relay, notifier, veh, command_key(), image_key())
 }
 
-/// Runs a single scenario by id (see [`ALL_SCENARIO_IDS`]) and returns its summary string.
+thread_local! {
+    /// Whether the module of this scenario, which has a thread of its own, may rest while parked.
+    static PARKED_REST: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Runs a single scenario by id (see [`ALL_SCENARIO_IDS`]), with a module that may rest while
+/// parked or may not, and returns its summary string.
 ///
 /// The scenario runs on its own thread and runtime, so a failed assertion (including a plant
 /// violation of the fob rules) is reported as this scenario's `Err` rather than ending the
 /// whole run.
-pub async fn run_scenario(id: u8) -> Result<String, String> {
+pub async fn run_scenario(id: u8, parked_rest: bool) -> Result<String, String> {
     let (tx, rx) = tokio::sync::oneshot::channel();
     let spawned = std::thread::Builder::new()
         .name(format!("scenario-{id}"))
@@ -172,7 +196,8 @@ pub async fn run_scenario(id: u8) -> Result<String, String> {
                     .enable_all()
                     .build()
                     .expect("scenario runtime");
-                trace::start(id);
+                trace::start(id, parked_rest);
+                PARKED_REST.set(parked_rest);
                 rt.block_on(run_scenario_inner(id))
             }));
             let _ = tx.send(out);
@@ -263,10 +288,10 @@ pub const ALL_SCENARIO_IDS: [u8; 55] = [
 ];
 
 /// Runs all automated end-to-end scenarios.
-pub async fn run_all_scenarios() -> Result<Vec<(u8, String)>, String> {
+pub async fn run_all_scenarios(parked_rest: bool) -> Result<Vec<(u8, String)>, String> {
     let mut results = Vec::with_capacity(ALL_SCENARIO_IDS.len());
     for id in ALL_SCENARIO_IDS {
-        let summary = run_scenario(id).await?;
+        let summary = run_scenario(id, parked_rest).await?;
         results.push((id, summary));
     }
     Ok(results)
@@ -4589,16 +4614,16 @@ async fn scenario_90_wifi_instead_of_a_sim() -> Result<String, String> {
 
 #[cfg(test)]
 mod tests {
-    use std::cell::Cell;
-
     use rstart_core::{CanProfileConfig, StartMode};
 
     use super::*;
 
     #[tokio::test]
     async fn all_end_to_end_scenarios_pass() {
-        let results = run_all_scenarios().await.expect("all scenarios must pass");
-        assert_eq!(results.len(), ALL_SCENARIO_IDS.len());
+        for parked_rest in [false, true] {
+            let results = run_all_scenarios(parked_rest).await;
+            assert_eq!(results.map(|r| r.len()), Ok(ALL_SCENARIO_IDS.len()));
+        }
     }
 
     #[tokio::test]
@@ -4823,7 +4848,8 @@ mod tests {
         ign_cfg.start_mode = StartMode::HoldUntilRunning;
 
         let (relay, _, wall) = spawn_test_relay(AMPLE_TTL).await;
-        let mut veh = SimVehicle::connect(relay.local_addr(), wall, plant_cfg, ign_cfg).await;
+        let mut veh =
+            SimVehicle::connect(relay.local_addr(), wall, plant_cfg, ign_cfg, false).await;
         let ios_sk = command_key();
 
         // Remote start over the real relay; the engine catches while the request is held.

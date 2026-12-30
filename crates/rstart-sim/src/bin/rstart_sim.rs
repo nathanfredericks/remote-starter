@@ -1,10 +1,11 @@
-//! CLI for `rstart-sim`: run automated scenarios (`scenario all` / `scenario <id>`)
-//! or interactive vehicle simulation (`interactive`).
+//! CLI for `rstart-sim`: run automated scenarios (`scenario all` / `scenario <id>`),
+//! the average current of a parked module (`energy`), or interactive vehicle simulation (`interactive`).
 
 use std::io::{self, Write};
 use std::time::Duration;
 
 use rstart_proto::Command;
+use rstart_sim::energy::meter_park;
 use rstart_sim::{run_all_scenarios, run_scenario, run_signed_command, setup_harness};
 
 #[tokio::main]
@@ -13,18 +14,21 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     match args.first().map(|s| s.as_str()) {
         Some("scenario") => {
             let target = args.get(1).map(|s| s.as_str()).unwrap_or("all");
-            if target == "all" {
-                let results = run_all_scenarios().await?;
-                for (id, summary) in &results {
-                    println!("[PASS] Scenario {id:02}: {summary}");
+            for (parked_rest, module) in [(false, "never rests"), (true, "rests while parked")] {
+                if target == "all" {
+                    let results = run_all_scenarios(parked_rest).await?;
+                    for (id, summary) in &results {
+                        println!("[PASS] Scenario {id:02}: {summary}");
+                    }
+                    println!("\nAll {} scenarios passed ({module}).\n", results.len());
+                } else {
+                    let id: u8 = target.parse()?;
+                    let summary = run_scenario(id, parked_rest).await?;
+                    println!("[PASS] Scenario {id:02} ({module}): {summary}");
                 }
-                println!("\nAll {} scenarios passed.", results.len());
-            } else {
-                let id: u8 = target.parse()?;
-                let summary = run_scenario(id).await?;
-                println!("[PASS] Scenario {id:02}: {summary}");
             }
         }
+        Some("energy") => print_energy().await,
         Some("list") => {
             println!("Scenarios: {:?}", rstart_sim::ALL_SCENARIO_IDS);
         }
@@ -35,6 +39,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             eprintln!("Usage:");
             eprintln!("  rstart_sim scenario all");
             eprintln!("  rstart_sim scenario <id>");
+            eprintln!("  rstart_sim energy");
             eprintln!("  rstart_sim list");
             eprintln!("  rstart_sim interactive");
             eprintln!("RSTART_SIM_TRACE=<folder> writes there what the car did in each scenario.");
@@ -42,6 +47,22 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     Ok(())
+}
+
+/// The average current of a parked module, for a day and for a week. Calculated, not measured.
+async fn print_energy() {
+    println!("Average from the battery at 12.6 V, parked with good coverage, calculated:");
+    for (parked_rest, module) in [(false, "never rests"), (true, "rests")] {
+        for (hours, park) in [(24, "day"), (7 * 24, "week")] {
+            let meter = meter_park(parked_rest, hours).await;
+            println!(
+                "{module}, {park}: {:.1} mA ({:.1} % asleep, CAN on {:.1} %)",
+                meter.average_ma(),
+                meter.asleep_pct(),
+                meter.can_pct()
+            );
+        }
+    }
 }
 
 /// Runs an interactive REPL with a car connected to a local `relay-server`.

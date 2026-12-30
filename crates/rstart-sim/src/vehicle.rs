@@ -16,6 +16,7 @@ use rstart_core::{
 use rstart_proto::{x25519_public_from_secret, AlertEvent, OtaBoard, TelemetrySnapshot};
 
 use crate::ble_sim::SimRadio;
+use crate::energy::Meter;
 use crate::net_sim::{NetSim, SimModem, WallTime, WALL_UNIX};
 use crate::plant::{PlantConfig, SimulatedVehiclePlant};
 use crate::sim_board::{
@@ -69,6 +70,7 @@ struct Hardware {
     radio: SimRadio,
     alerts: AlertWatch,
     ignition: IgnitionConfig,
+    parked_rest: bool,
 }
 
 impl Hardware {
@@ -114,7 +116,7 @@ impl Hardware {
                 slept_s,
                 reduced: false,
                 has_cabin_sensor: true,
-                parked_rest: false,
+                parked_rest: self.parked_rest,
             },
         })
         .await
@@ -131,6 +133,9 @@ pub struct SimVehicle {
     /// The version in the other slot.
     other_version: u32,
     asleep_until_ms: Option<u64>,
+    /// A rest ends then, unless a datagram ends it.
+    resting_until_ms: Option<u64>,
+    pub(crate) meter: Meter,
 }
 
 impl SimVehicle {
@@ -141,6 +146,7 @@ impl SimVehicle {
         wall: WallTime,
         plant_config: PlantConfig,
         ignition: IgnitionConfig,
+        parked_rest: bool,
     ) -> Self {
         let mut plant = SimulatedVehiclePlant::with_config(plant_config);
         // One clock for the car and the module.
@@ -156,6 +162,7 @@ impl SimVehicle {
             radio: SimRadio::default(),
             alerts: AlertWatch::new(plant.clone()),
             ignition,
+            parked_rest,
             plant,
         };
         let saved = PersistentState {
@@ -177,6 +184,8 @@ impl SimVehicle {
             version: FIRST_VERSION,
             other_version: FIRST_VERSION,
             asleep_until_ms: None,
+            resting_until_ms: None,
+            meter: Meter::default(),
         };
         vehicle.pass().await;
         assert!(
@@ -213,10 +222,20 @@ impl SimVehicle {
             self.asleep_until_ms = None;
             self.boot(Some(DEEP_SLEEP_S)).await;
         }
+        if let Some(until_ms) = self.resting_until_ms {
+            if self.now_ms() < until_ms && !self.net.announces_datagram() {
+                return;
+            }
+            self.resting_until_ms = None;
+        }
         let next = self.controller.pass().await;
         trace::state(self.now_ms(), self.sup().state());
         match next {
-            Next::Again | Next::Rest { .. } => {}
+            Next::Again => {}
+            Next::Rest { max_ms } => {
+                self.hardware.plant.check_rest();
+                self.resting_until_ms = Some(self.now_ms() + max_ms);
+            }
             Next::Restart(_) => match self.ota_state() {
                 OtaState::Staged { version } => self.boot_new_image(version).await,
                 OtaState::RolledBack => {
@@ -233,8 +252,12 @@ impl SimVehicle {
 
     /// Step size used by [`Self::tick`]: fine while anything is happening (a session, an
     /// engine, powered CAN, relay outputs, a brake pedal the filter does not believe yet),
-    /// coarse while the car sits idle and parked.
+    /// coarse while the car sits idle and parked. A module that may rest is awake only for a
+    /// moment then, so that is always fine.
     fn step_ms(&self) -> u64 {
+        if let Some(until_ms) = self.resting_until_ms {
+            return until_ms.saturating_sub(self.now_ms()).max(1);
+        }
         let plant = self.plant();
         let busy = self.sup().state() != IgnitionState::Parked
             || self.can().can_powered
@@ -243,7 +266,8 @@ impl SimVehicle {
             || plant.key_cranking
             || plant.brake_pressed != self.controller.car.state.snap.brake
             || plant.outputs != OutputMask::NONE
-            || self.sup().fob_busy();
+            || self.sup().fob_busy()
+            || self.hardware.parked_rest;
         if busy {
             10
         } else {
@@ -258,8 +282,18 @@ impl SimVehicle {
         let mut remaining = dt_ms;
         while remaining > 0 {
             let step = remaining.min(self.step_ms());
+            let (began_ms, can_on) = (self.now_ms(), self.can().can_powered);
             self.hardware.plant.step(step);
+            if self.is_resting() {
+                self.hardware.plant.check_rest();
+                self.meter.add_asleep(step);
+            } else {
+                self.meter.add_awake(step, can_on);
+            }
             Box::pin(self.pass()).await;
+            // A pass can take time as well.
+            let pass_ms = self.now_ms() - began_ms - step;
+            self.meter.add_awake(pass_ms, can_on);
             remaining -= step;
         }
         let first = self.alert_log().get(before).copied();
@@ -345,6 +379,10 @@ impl SimVehicle {
 
     pub(crate) const fn is_asleep(&self) -> bool {
         self.asleep_until_ms.is_some()
+    }
+
+    pub(crate) const fn is_resting(&self) -> bool {
+        self.resting_until_ms.is_some()
     }
 
     pub(crate) const fn slots(&self) -> &SimSlots {

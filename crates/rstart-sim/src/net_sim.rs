@@ -186,6 +186,11 @@ impl NetSim {
         !self.inbox.borrow().is_empty()
     }
 
+    /// `true` while the modem tells the module of a datagram.
+    pub(crate) fn announces_datagram(&self) -> bool {
+        self.has_datagram() && self.is_in_reach() && self.is_pinhole_open()
+    }
+
     /// Waits for the next datagram of the relay, which takes no simulated time.
     pub(crate) async fn await_datagram(&self) {
         let received = async {

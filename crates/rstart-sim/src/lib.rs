@@ -3,6 +3,8 @@
 
 /// The module's Bluetooth radio, with the owner's Mac at its other end.
 mod ble_sim;
+/// What a parked module takes from the car's battery.
+pub mod energy;
 /// The module's modem and the mobile network over a local UDP socket.
 pub mod net_sim;
 /// Deterministic vehicle electrical and mechanical plant model.

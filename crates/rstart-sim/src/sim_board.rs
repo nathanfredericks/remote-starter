@@ -27,6 +27,9 @@ use crate::trace;
 /// The module's heartbeat stops when no tick has come for this long (ms).
 const LOOP_GAP_LIMIT_MS: u64 = 500;
 
+/// How long the expander is silent after its reset was held for a rest (ms). Not measured.
+const EXPANDER_WAKE_MS: u64 = 400;
+
 const FLASH_SIZE: usize = 34 * MEM_FLASH_PAGE;
 
 /// As large as in the firmware's partition table.
@@ -121,6 +124,10 @@ pub struct SharedPlant {
     stopped: Rc<Cell<bool>>,
     /// The cabin sensor has power.
     aux_on: Rc<Cell<bool>>,
+    /// KILL holds the expander in reset for a rest.
+    reset_held: Rc<Cell<bool>>,
+    /// After that the expander answers from this time on.
+    expander_up_at_ms: Rc<Cell<u64>>,
 }
 
 impl SharedPlant {
@@ -129,6 +136,8 @@ impl SharedPlant {
             plant: Rc::new(RefCell::new(plant)),
             stopped: Rc::default(),
             aux_on: Rc::default(),
+            reset_held: Rc::default(),
+            expander_up_at_ms: Rc::default(),
         }
     }
 
@@ -147,6 +156,19 @@ impl SharedPlant {
         let output = real_time.await;
         self.stopped.set(false);
         output
+    }
+
+    fn expander_answers(&self) -> bool {
+        !self.reset_held.get() && self.now_ms() >= self.expander_up_at_ms.get()
+    }
+
+    /// Fails the scenario when the module sleeps although an output could be on.
+    pub fn check_rest(&self) {
+        let outputs = self.borrow().outputs;
+        assert!(
+            outputs == OutputMask::NONE && self.reset_held.get(),
+            "asleep with {outputs:?} on or without KILL"
+        );
     }
 
     /// The car lives through `ms` at once. Fails the scenario when an output stays on although
@@ -173,6 +195,9 @@ impl SharedPlant {
 
 impl RelayOutputs for SharedPlant {
     async fn set_outputs(&mut self, mask: OutputMask) -> Result<(), HalError> {
+        if !self.expander_answers() {
+            return Err(HalError::BusFault);
+        }
         let mut plant = self.borrow_mut();
         // The plant fails the scenario at once if the module ever asks for two fob buttons,
         // or a fob button together with START. It checks before the HAL invariants do, so a
@@ -190,10 +215,14 @@ impl RelayOutputs for SharedPlant {
         self.borrow_mut().kill();
     }
 
-    fn hold_reset(&mut self, _hold: bool) {}
+    fn hold_reset(&mut self, hold: bool) {
+        self.reset_held.set(hold);
+        self.aux_on.set(false);
+        self.expander_up_at_ms.set(self.now_ms() + EXPANDER_WAKE_MS);
+    }
 
     async fn probe(&mut self) -> Result<(), HalError> {
-        if self.borrow().expander_read_fail {
+        if self.borrow().expander_read_fail || !self.expander_answers() {
             return Err(HalError::BusFault);
         }
         Ok(())

@@ -48,10 +48,11 @@ impl Trace {
 }
 
 /// Starts the file of this scenario when `RSTART_SIM_TRACE` names a folder.
-pub(crate) fn start(scenario: u8) {
+pub(crate) fn start(scenario: u8, parked_rest: bool) {
     if let Some(dir) = std::env::var_os("RSTART_SIM_TRACE") {
         fs::create_dir_all(&dir).expect("create the trace folder");
-        let path = Path::new(&dir).join(format!("{scenario:02}.txt"));
+        let rest = if parked_rest { "-rest" } else { "" };
+        let path = Path::new(&dir).join(format!("{scenario:02}{rest}.txt"));
         TRACE.set(Some(Trace::create(&path).expect("create the trace")));
     }
 }
