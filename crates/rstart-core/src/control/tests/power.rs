@@ -172,6 +172,34 @@ fn a_module_that_is_plugged_in_again_takes_a_start() {
     });
 }
 
+/// The news of the sleep goes out above the data cap, so its end does too: until then the app offers
+/// no start.
+#[test]
+fn the_relay_hears_at_once_that_the_module_is_awake_again() {
+    let is_news = |p: &Packet| {
+        matches!(p, Packet::TelemetryPush(batch)
+            if batch.as_slice()[0].vehicle_state == VehicleState::Parked)
+    };
+    block_on(async {
+        for (is_over_cap, was_unplugged) in [(false, false), (true, false), (true, true)] {
+            let mut module = before_a_sleep(Answers::All).await;
+            if is_over_cap {
+                module.use_up_data();
+            }
+            let next = module.run_to_end(MINUTE_MS).await;
+            assert!(told_of_sleep(&module.network));
+            module.world.vbat_mv.set(12_500);
+            let mut module = if was_unplugged {
+                module.reboot().await
+            } else {
+                wake(module, next).await
+            };
+            module.run(40_000).await;
+            assert_eq!(module.count(is_news), 1, "{is_over_cap} {was_unplugged}");
+        }
+    });
+}
+
 #[test]
 fn a_battery_that_gets_too_low_in_the_sleep_locks_starts_out_with_one_save() {
     block_on(async {

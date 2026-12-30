@@ -24,11 +24,12 @@ pub struct LiveStatus {
 }
 
 impl LiveStatus {
-    /// `boot_id` keeps the batch numbers of two boots apart: the relay ignores a repeated one.
+    /// `boot_id` keeps the batch numbers of two boots apart: the relay ignores a repeated one. The
+    /// relay may believe from before the boot that the car hibernates, so the first snapshot goes.
     pub const fn new(boot_id: u16) -> Self {
         Self {
             batch_seq: (boot_id as u32) << 16,
-            state: VehicleState::Parked,
+            state: VehicleState::Hibernating,
             lock_state: LockState::Unknown,
             lock_from_press: false,
             doors_ajar_mask: 0,
@@ -36,9 +37,15 @@ impl LiveStatus {
         }
     }
 
+    /// The relay may believe that the car hibernates. The app then offers no start.
+    pub fn told_of_sleep(&self) -> bool {
+        self.state == VehicleState::Hibernating
+    }
+
     /// The packet to send now, if any: when the vehicle state, the locks or the doors have
     /// changed, and every [`RUN_STATUS_INTERVAL_MS`] of a remote run. It counts as sent. Call it
-    /// only while the link is up and the data budget allows telemetry.
+    /// only while the link is up, and while the data budget allows telemetry or after
+    /// [`Self::told_of_sleep`].
     pub fn next(&mut self, now_ms: u64, snapshot: TelemetrySnapshot) -> Option<Packet> {
         let state = snapshot.vehicle_state;
         let changed = discriminant(&state) != discriminant(&self.state)
@@ -93,7 +100,11 @@ mod tests {
         let running = |remaining_s| VehicleState::RemoteRunning { remaining_s };
         let cranking = VehicleState::Cranking { attempt: 1 };
         let mut l = LiveStatus::new(3);
-        let first = 3 << 16 | 1;
+        let first = 3 << 16 | 2;
+        assert_eq!(
+            sent(&mut l, 0, VehicleState::Parked),
+            Some((3 << 16 | 1, VehicleState::Parked))
+        );
         assert_eq!(sent(&mut l, HOUR, VehicleState::Parked), None);
         assert_eq!(sent(&mut l, HOUR + 1, cranking), Some((first, cranking)));
         assert_eq!(sent(&mut l, HOUR + 2, cranking), None);

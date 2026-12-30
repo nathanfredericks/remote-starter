@@ -97,10 +97,13 @@ impl<B: Board> Controller<B> {
         }
     }
 
-    /// Sends the car's state when it changes: its records stay in the car during a remote run.
+    /// Sends the car's state when it changes: its records stay in the car during a remote run. The end
+    /// of a deep sleep goes out above the data cap too, as its begin does.
     pub(super) async fn send_live_status(&mut self) {
         let now_ms = self.car.now_ms();
-        if !self.link.is_up() || !self.link.budget.allow_optional_telemetry(now_ms) {
+        let is_allowed =
+            self.live_status.told_of_sleep() || self.link.budget.allow_optional_telemetry(now_ms);
+        if !self.link.is_up() || !is_allowed {
             return;
         }
         if let Some(packet) = self.live_status.next(now_ms, self.snapshot()) {

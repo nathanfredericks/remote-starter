@@ -1169,10 +1169,12 @@ async fn scenario_11_low_battery_guardian() -> Result<String, String> {
     assert_eq!(veh.battery().tier(), BatteryTier::SelfHibernating);
     check(veh.is_asleep(), "a deep sleep with everything off")?;
     check(!veh.battery().start_locked_out(), "no start lockout")?;
-    let shadow = relay.shadow_state(veh.device_id).await.ok_or("no shadow")?;
-    let told = shadow
-        .latest_snapshot
-        .map(|snapshot| snapshot.vehicle_state);
+    let device_id = veh.device_id;
+    let told_state = async || {
+        let shadow = relay.shadow_state(device_id).await?;
+        Some(shadow.latest_snapshot?.vehicle_state)
+    };
+    let told = told_state().await;
     check(
         told == Some(VehicleState::Hibernating),
         &format!("the relay knows that the car sleeps: {told:?}"),
@@ -1203,6 +1205,11 @@ async fn scenario_11_low_battery_guardian() -> Result<String, String> {
     veh.plant_mut().open_circuit_vbat_mv = 12_600;
     veh.tick(17 * 60_000).await;
     check(!veh.is_asleep(), "awake again")?;
+    let told = told_state().await;
+    check(
+        told == Some(VehicleState::Parked),
+        &format!("the relay knows that the car is awake: {told:?}"),
+    )?;
     start_and_run(&relay, &mut veh, &ios_sk, &mut counter, 900).await?;
 
     relay.shutdown().await;

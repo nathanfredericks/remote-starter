@@ -358,13 +358,14 @@ fn the_state_of_the_car_is_sent_when_it_changes() {
             Packet::TelemetryPush(batch) => batch.batch_seq >> 16 == boot_id,
             _ => false,
         };
+        // The relay may believe that the car still hibernates.
         module.run(MINUTE_MS).await;
-        assert_eq!(module.count(is_status), 0);
+        assert_eq!(module.count(is_status), 1);
         // The start, the run, and the end.
         module.start(60).await;
         module.run(MINUTE_MS + 5_000).await;
         assert!(!module.is_running());
-        assert_eq!(module.count(is_status), 3);
+        assert_eq!(module.count(is_status), 4);
     });
 }
 
@@ -385,14 +386,14 @@ fn a_run_that_began_out_of_reach_is_told_in_the_next_session() {
         module.run(1_000).await;
 
         let is_status = |p: &Packet| matches!(p, Packet::TelemetryPush(_));
-        assert_eq!(module.count(is_status), 0);
+        let earlier = module.count(is_status);
         module.network.out_of_reach.set(false);
         module
             .run_until(|module| module.controller.link.is_up())
             .await;
         module.run(1_000).await;
         assert!(module.is_running());
-        assert_eq!(module.count(is_status), 1);
+        assert_eq!(module.count(is_status), earlier + 1);
     });
 }
 
