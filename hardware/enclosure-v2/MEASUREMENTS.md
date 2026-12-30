@@ -57,7 +57,7 @@ From the maker's 3D model of version 1 and the drawing of version 2. **Only vers
 
 - **Place.** It lies parts side down with the modem end to the right, X 24.0 to 134.0 and Y 6.5 to 37.0 in the front half, parts side at Z 22.5, back at Z 24.1.
   The USB port meets the opening that is printed already. The front half was drawn for a LilyGO T-SIM7080G-S3, and its shape is the same for both boards.
-- **What holds it.** Two supports and two clamps from `print/waveshare-parts.gcode`. The left support stands on the shelf in the lower left corner, the right one on the floor.
+- **What holds it.** Two supports and two clamps from `print/waveshare-and-can-parts.gcode`. The left support stands on the shelf in the lower left corner, the right one on the floor.
   M3×20 at (15.54, 7.28) and (160.85, 21.9), M3×12 at (142.3, 28.2) and (142.3, 10.45) into nuts in the right support. The heads of both M3×20 rest on little plastic (6 to 7 mm²): tighten them gently.
 - **Where it may be touched.** Both ends of the back, and on the parts side the corners and the outer 1.4 of the edge beside the modem. The modem's solder pads begin right after that.
 - **The battery holder comes off.** With it on, the board would overlap the MCP2515 by 11 and the CAN boards by 9. What is left of it may be 3 high.
@@ -183,10 +183,10 @@ Wires to the two CAN boards and the MCP2515 are new and 200 long. The tightest o
 
 ## Printing (PrusaSlicer 2.9.6)
 
-`plates.py` writes one project and one G-code file for each of four Prusa MINI+ printers, one for the CAN brackets and one for the Waveshare board's supports and clamps, into `print/` and reads every file back. There are no print pauses: every nut slides into its own slot, 27 from the outer walls and 5 from inside. STL and STEP
+`plates.py` writes one project and one G-code file for each of four Prusa MINI+ printers, one for the CAN brackets alone and one for the CAN brackets with the Waveshare board's supports and clamps, into `print/` and reads every file back. There are no print pauses: every nut slides into its own slot, 27 from the outer walls and 5 from inside. STL and STEP
 of every part are in `print/parts/`. 0.4 nozzle, 0.25 layers. One small support, only inside the USB opening, because its
 13 wide roof gave a "Long bridging extrusions" warning. `plates.py` fails on any slicer warning. Spacers and clamps: 4 outlines of 0.45, 240. The two
-halves: 3 outlines of 0.55, 4 top layers, adaptive cubic, 245 (`FASTER` in `plates.py`). Front half 4 h 51, rear half 4 h 31, spacers and antenna block 1 h 31, clamps 1 h 27, Waveshare parts 49 min. The two controller clamps and the plain relay clamp in `printer-4-clamps` are not used.
+halves: 3 outlines of 0.55, 4 top layers, adaptive cubic, 245 (`FASTER` in `plates.py`). Front half 4 h 51, rear half 4 h 31, spacers and antenna block 1 h 31, clamps 1 h 27, Waveshare and CAN parts 1 h 35 (38 g). The two controller clamps and the plain relay clamp in `printer-4-clamps` are not used.
 Use 0.4 nozzles: the two halves need accurate nut slots.
 
 ## CAN boards
@@ -197,7 +197,7 @@ Two SN65HVD230 modules (seller: 28 × 10, 11 tall with the screw terminal, no ho
   one end, one M3×12 holds the other. Where the chip and the yellow pins sit was read off the seller's picture (`UNCONFIRMED` in `components.py`): measure one board before printing.
 - **MCP2515:** on a shelf above the fob, on the fob clamp's two bolts (M3×30), held by three M3×8. The hole beside VCC gets no bolt.
 - **The corner made for an older small CAN board** in the front half carries the left support of the Waveshare board. One of its two nut slots is used, the one nearest the corner.
-- **Print file:** `print/extra-can-parts.gcode`: relay clamp, bar, shelf. The plain relay clamp in `printer-4-clamps` is not used.
+- **Print file:** relay clamp, bar and shelf are in `print/waveshare-and-can-parts.gcode`. `extra-can-parts` holds the same three alone. The plain relay clamp in `printer-4-clamps` is not used.
 - The wire tangle has 32 on average beside the shelf and needs 30.
 
 ## Still unknown

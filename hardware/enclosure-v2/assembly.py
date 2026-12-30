@@ -73,12 +73,12 @@ STORY = [
           ["2.5 mm hex key", "1", "Long arm. All bolts are from the black kit"]], [57, 25, 98]),
     Spacer(1, 6),
     text("<b>Printed parts that stay in the box:</b> the two controller clamps and the plain relay clamp from the file printer-4-clamps. "
-         "The files waveshare-parts and extra-can-parts take their place."),
+         "The file waveshare-and-can-parts takes their place."),
     PageBreak(),
 
     text("Measure, then print", HEAD),
-    text("Do this page when the boards arrive, before any soldering. Use calipers: the printed parts have little play. Measure the Waveshare board before you print <b>waveshare-parts</b> (about 50 min), "
-         "and one new CAN board before you print <b>extra-can-parts</b>."),
+    text("Do this page when the boards arrive, before any soldering. Use calipers: the printed parts have little play. Measure the Waveshare board and one new CAN board "
+         "before you print <b>waveshare-and-can-parts</b>: one plate with seven parts, about 1 h 35 min."),
     Spacer(1, 4),
     grid([["Measure", "It must be"],
           ["Text on the back of the Waveshare board", "VER 2.0"],
@@ -153,7 +153,7 @@ STORY = [
     picture("rear-half-first.png", 140 * mm),
     steps(["<b>Relay foam:</b> cut strips 3 to 4 mm wide. Stick one along each end of every relay's underside, the narrow side beside blade 30 (the outer copper blade). "
            "Do the same on one broad side of START, ACC and M. Leave the middle free for the air slots.",
-           "<b>Relays:</b> RUN, START, ACC, M from the left. Blades point away from you, blade 30 at the bottom. Slide one nut into the slot in the edge of the relay clamp from <b>extra-can-parts</b>. "
+           "<b>Relays:</b> RUN, START, ACC, M from the left. Blades point away from you, blade 30 at the bottom. Slide one nut into the slot in the edge of the relay clamp from <b>waveshare-and-can-parts</b>. "
            "Then the clamp, three M3 × 30.",
            "<b>Power converter:</b> move its loose wire off the gray block. Foam on its back and on its top edge. Stand it on its long edge at the far wall, "
            "solder side to the wall, VOUT end and all wires to the left. Clamp, one M3 × 30.",

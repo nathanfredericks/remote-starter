@@ -606,12 +606,12 @@ cd hardware/enclosure-v2
 python3.12 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 .venv/bin/python concept.py
-.venv/bin/python plates.py 1 2 3 4 5
+.venv/bin/python plates.py 1 2 3 4
 RSTART_CASE_BOARD=waveshare .venv/bin/python concept.py
 RSTART_CASE_BOARD=waveshare .venv/bin/python plates.py 6
 ```
 
-The halves and most clamps are the same for both boards. Plate 6 makes `waveshare-parts`, the supports and clamps for the Waveshare board. Plate 5 makes `extra-can-parts`. Print these two only after you have measured your boards. From plate 4, `printer-4-clamps`, leave out the two controller clamps and the plain relay clamp. No real Waveshare board had been measured when these parts were drawn.
+The halves and most clamps are the same for both boards. Plate 6 makes `waveshare-and-can-parts`: the supports and clamps for the Waveshare board, and the parts that hold the two CAN boards and the MCP2515. Print it only after you have measured your boards. From plate 4, `printer-4-clamps`, leave out the two controller clamps and the plain relay clamp. No real Waveshare board had been measured when these parts were drawn.
 
 ## 9. Check your car
 
