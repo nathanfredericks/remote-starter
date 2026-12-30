@@ -5,6 +5,9 @@
 //! not proved themselves. Every start adds itself. A start that has run for [`GOOD_RUN_MS`], or
 //! restarts on purpose, sets the word back to [`kept_word`]`(0)`; one that crashes leaves it.
 //!
+//! A second word of that memory guards the rests: [`resting_word`] stands there while the processor
+//! sleeps, and [`RestHistory`] tells what a start makes of it.
+//!
 //! [`RestartGate`] holds back a restart on purpose until the relay has the alerts.
 
 /// A start that has run this long did not crash at start-up (ms).
@@ -20,6 +23,11 @@ const REDUCED_MODE_CRASHES: u32 = 3;
 /// something else, does not have it.
 const TAG: u32 = 0x5253_0000;
 const COUNT_MASK: u32 = 0xFFFF;
+
+/// Upper half of the second word during a sleep. The lower half is the version of the image.
+const RESTING_TAG: u32 = 0x5254_0000;
+/// The same after a sleep that did not end as it should.
+const NO_REST_TAG: u32 = 0x4E52_0000;
 
 /// How many starts in a row have crashed, from the word the last start left and whether that
 /// start ended by a watchdog or a software reset. Any other reset begins afresh.
@@ -37,6 +45,49 @@ pub const fn kept_word(count: u32) -> u32 {
         COUNT_MASK
     } else {
         count
+    }
+}
+
+/// The word to keep while the processor sleeps. It is 0 at any other time.
+pub const fn resting_word(version: u32) -> u32 {
+    RESTING_TAG | (version & COUNT_MASK)
+}
+
+/// Whether this image has slept well since the module got its power.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum RestHistory {
+    Fine,
+    /// The last start ended in a sleep. That is no crash for the reduced mode.
+    JustFailed,
+    /// An earlier start did.
+    FailedBefore,
+}
+
+impl RestHistory {
+    /// From the word that the last start left, and from how it ended: by the RTC watchdog, which
+    /// runs only during a sleep, or by another watchdog or a software reset. Any other end, such as
+    /// a voltage dip while someone cranks the engine, says nothing against the sleep.
+    pub const fn at_start(kept: u32, version: u32, rtc_watchdog: bool, crash_reset: bool) -> Self {
+        if rtc_watchdog || (crash_reset && kept == resting_word(version)) {
+            Self::JustFailed
+        } else if kept == Self::JustFailed.word(version) {
+            Self::FailedBefore
+        } else {
+            Self::Fine
+        }
+    }
+
+    /// The word to keep from this start on. Another image, or memory without power, does not
+    /// have it.
+    pub const fn word(self, version: u32) -> u32 {
+        match self {
+            Self::Fine => 0,
+            Self::JustFailed | Self::FailedBefore => NO_REST_TAG | (version & COUNT_MASK),
+        }
+    }
+
+    pub const fn allows_rest(self) -> bool {
+        matches!(self, Self::Fine)
     }
 }
 
@@ -122,6 +173,42 @@ mod tests {
             assert_eq!(crashes_in_a_row(kept, true), 0, "{kept:#x}");
         }
         assert_eq!(crashes_in_a_row(kept_word(u32::MAX), true), COUNT_MASK);
+    }
+
+    #[test]
+    fn after_a_sleep_that_did_not_end_no_start_of_that_image_rests() {
+        const V: u32 = 7;
+        let start = |kept, rtc_watchdog, crash_reset| {
+            let history = RestHistory::at_start(kept, V, rtc_watchdog, crash_reset);
+            (history, history.word(V))
+        };
+        assert_eq!(start(0, false, false), (RestHistory::Fine, 0));
+        assert_eq!(start(0, false, true), (RestHistory::Fine, 0));
+
+        // The RTC watchdog, also without the word, or a crash during the sleep.
+        for (kept, rtc_watchdog, crash_reset) in [
+            (resting_word(V), true, false),
+            (0, true, false),
+            (resting_word(V), false, true),
+        ] {
+            let (history, word) = start(kept, rtc_watchdog, crash_reset);
+            assert_eq!(history, RestHistory::JustFailed);
+            assert!(!history.allows_rest());
+            // Later starts, whatever ended the one before.
+            for crash_reset in [false, true] {
+                let later = start(word, false, crash_reset);
+                assert_eq!(later, (RestHistory::FailedBefore, word));
+                assert!(!later.0.allows_rest());
+            }
+            let updated = RestHistory::at_start(word, V + 1, false, true);
+            assert!(updated.allows_rest(), "an update may try again");
+        }
+    }
+
+    #[test]
+    fn a_voltage_dip_during_a_sleep_does_not_end_the_rests() {
+        let history = RestHistory::at_start(resting_word(7), 7, false, false);
+        assert_eq!((history, history.word(7)), (RestHistory::Fine, 0));
     }
 
     #[test]
