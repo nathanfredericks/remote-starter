@@ -11,8 +11,10 @@
 //! | `take_parts!` | Moves this board's pins and own peripherals into [`Parts`] |
 //! | `ConsolePort`, `Console`, `ConsoleRx` | Where the log goes and the bench commands come from |
 //! | `ModemPowerParts`, `ModemPower`, `Modem` | The modem with its pins, its supply and its driver |
+//! | `is_modem_supplied` | Whether the modem may have something to say |
 //! | `CabinParts`, `Cabin`, `HAS_CABIN_SENSOR` | The input of the cabin sensor |
-//! | `PARKED_REST` | Whether the processor may sleep for a few seconds at a time while parked |
+//! | `CAN_REST` | Whether [`crate::rest`] was written for the board: the modem's line can end a sleep |
+//! | `PARKED_REST` | Whether the processor may sleep for a few seconds at a time while parked. A bench build needs `rest on` besides |
 //!
 //! A board file also declares the drivers of the chips that only its board has. Its
 //! `Console::into_rx` must keep the sending half of a UART: dropping that disconnects the pin,

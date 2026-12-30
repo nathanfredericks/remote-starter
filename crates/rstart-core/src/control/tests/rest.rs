@@ -668,3 +668,79 @@ fn a_command_during_a_rest_is_answered_within_seconds() {
         }
     });
 }
+
+#[test]
+fn a_sleep_test_of_the_console_begins_only_with_everything_off_and_kill_held() {
+    type Change = fn(&mut Module);
+    let refused: [(&str, Change); 8] = [
+        ("bench output", |m| m.world.bench_output.set(true)),
+        ("can", |m| m.world.wants_can.set(true)),
+        ("press", |m| {
+            let car = &mut m.controller.car;
+            assert_eq!(block_on(car.press(FobCommand::Lock)), CONFIRMED);
+        }),
+        ("cooldown after a failed press", |m| {
+            m.world.expander_up_at_ms.set(u64::MAX);
+            let car = &mut m.controller.car;
+            assert_eq!(block_on(car.press(FobCommand::Lock)), NO_EXPANDER);
+            assert!(!car.outputs_busy());
+        }),
+        ("reduced mode", |m| {
+            m.controller.car.state.supervisor.reduced = true;
+        }),
+        ("bluetooth", |m| m.air.radio_on.set(true)),
+        ("command", |m| {
+            let now_ms = m.world.now_ms();
+            m.controller.link.hold.on_challenge(now_ms);
+        }),
+        ("update", |m| {
+            let controller = &mut m.controller;
+            let begun = block_on(controller.updates.begin(manifest(), &controller.car));
+            assert!(begun.is_ok());
+        }),
+    ];
+    let module = || async {
+        let mut module = Module::new().await;
+        module.run(MINUTE_MS).await;
+        module
+    };
+    block_on(async {
+        for (what, change) in refused {
+            let mut module = module().await;
+            change(&mut module);
+            let world = module.world.clone();
+            let answer = module.controller.bench_before_sleep().await;
+            assert!(answer.is_err(), "{what}");
+            assert!(!world.reset_held.get(), "{what}");
+        }
+
+        let mut module = module().await;
+        let world = module.world.clone();
+        // Also when a listen has just begun.
+        module.controller.car.state.can.listen_now();
+        let answer = module.controller.bench_before_sleep().await;
+        assert_eq!(answer, Ok(()));
+        assert!(!module.controller.car.state.can.can_powered);
+        assert!(world.reset_held.get());
+
+        // Off again, the expander works again without a command.
+        module.controller.bench_allow_rest(false);
+        module.run(2_000).await;
+        assert!(module.controller.car.state.expander_ok);
+    });
+}
+
+#[test]
+fn the_console_switches_the_rests_on_and_off() {
+    block_on(async {
+        let mut module = Module::new().await;
+        module.controller.bench_allow_rest(true);
+        module.run(2 * MINUTE_MS).await;
+        let rests = module.world.rests.borrow().len();
+        assert!(rests > 0);
+        module.controller.bench_allow_rest(false);
+        module.run(MINUTE_MS).await;
+        assert_eq!(module.world.rests.borrow().len(), rests);
+        assert!(module.controller.car.state.expander_ok);
+    });
+}

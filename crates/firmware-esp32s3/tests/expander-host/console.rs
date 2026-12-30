@@ -11,6 +11,7 @@ use rstart_proto::{CommandOutcome, FaultCode};
 
 use crate::bench::{self, BenchCommand};
 use crate::bench_console::BenchConsole;
+use crate::bench_rest::RestCommand;
 use crate::clock::{run, CLOCK};
 use crate::mcp23017::{mask_to_olats, Mcp23017};
 use crate::timed_i2c::TimedI2c;
@@ -213,6 +214,44 @@ fn a_console_line_that_always_fails_leaves_time_for_the_rest() {
     assert!(run(reading).is_err());
 }
 
+/// A console port that has one text to give.
+struct OneText(&'static [u8]);
+
+impl embedded_io_async::ErrorType for OneText {
+    type Error = embedded_io_async::ErrorKind;
+}
+
+impl embedded_io_async::Read for OneText {
+    async fn read(&mut self, buf: &mut [u8]) -> Result<usize, Self::Error> {
+        if self.0.is_empty() {
+            std::future::pending::<()>().await;
+        }
+        let (now, later) = self.0.split_at(self.0.len().min(buf.len()));
+        buf[..now.len()].copy_from_slice(now);
+        self.0 = later;
+        Ok(now.len())
+    }
+}
+
+#[test]
+fn whoever_types_is_noticed_and_empty_lines_count_but_are_no_command() {
+    let _clock = CLOCK.lock().unwrap();
+    while bench::COMMANDS.try_receive().is_ok() {}
+    run(Timer::after(Duration::from_secs(40)));
+    assert!(!bench::typed_within(30_000));
+    let lines = bench::lines_typed();
+    let reading =
+        embassy_time::with_timeout(TICK, bench::read_commands(OneText(b"\n\nrest off\n")));
+    assert!(run(reading).is_err());
+    assert!(bench::typed_within(30_000));
+    assert_eq!(bench::lines_typed(), lines + 3);
+    let (command, _) = bench::COMMANDS.try_receive().unwrap();
+    assert_eq!(command, BenchCommand::Rest(RestCommand::Allow(false)));
+    assert!(bench::COMMANDS.try_receive().is_err());
+    run(Timer::after(Duration::from_secs(30)));
+    assert!(!bench::typed_within(30_000));
+}
+
 #[test]
 fn no_output_that_kill_ended_comes_back_with_the_next_one() {
     let _clock = CLOCK.lock().unwrap();
@@ -300,13 +339,14 @@ fn a_stop_cancels_a_start_that_the_main_loop_has_already_taken() {
 }
 
 #[test]
-fn a_modem_test_waits_for_the_main_loop_and_is_refused_while_the_modem_is_busy() {
+fn a_modem_or_sleep_test_waits_for_the_main_loop_and_is_refused_while_the_modem_is_busy() {
     let _clock = CLOCK.lock().unwrap();
     let mut bench = Bench::new();
     run(async {
         for (line, cmd) in [
             ("modem volts", BenchCommand::ModemVolts),
             ("modem dns", BenchCommand::ModemDns),
+            ("rest count", BenchCommand::Rest(RestCommand::Count)),
         ] {
             type_only(line);
             bench.tick(true).await;

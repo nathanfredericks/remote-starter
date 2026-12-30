@@ -242,6 +242,12 @@ where
 
     /// See [`Self::print_supply`].
     #[cfg(feature = "bench")]
+    pub async fn ask_only(&mut self) -> Result<(), HalError> {
+        Err(HalError::Unsupported)
+    }
+
+    /// See [`Self::print_supply`].
+    #[cfg(feature = "bench")]
     pub async fn test_joining(&mut self) -> Result<(), HalError> {
         Err(HalError::Unsupported)
     }

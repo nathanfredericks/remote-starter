@@ -690,6 +690,11 @@ impl<B: Board> Car<B> {
         let _ = self.drivers.can.set_power(false).await;
     }
 
+    #[cfg(any(test, feature = "bench"))]
+    pub(super) fn read_raw_inputs(&mut self) -> crate::RawInputs {
+        self.drivers.inputs.read_raw()
+    }
+
     /// What the bench console needs to switch an output on.
     #[cfg(any(test, feature = "bench"))]
     pub fn bench_parts(&mut self) -> (&mut B::Hooks, &mut CarState, &mut B::Outputs) {

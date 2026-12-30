@@ -33,6 +33,8 @@ mod bench_console;
 #[cfg(feature = "bench")]
 mod bench_outputs;
 #[cfg(feature = "bench")]
+mod bench_rest;
+#[cfg(feature = "bench")]
 mod bench_sense;
 mod ble_driver;
 mod board;
@@ -51,6 +53,9 @@ mod mcp23017;
 mod modem_uart;
 mod ota_storage;
 mod partitions;
+mod rest;
+#[cfg(feature = "bench")]
+mod rest_tests;
 mod restarts;
 #[cfg(feature = "bench")]
 mod stop_tests;
@@ -58,6 +63,7 @@ mod testbuild;
 mod timed_i2c;
 #[cfg(feature = "wifi-dev")]
 mod wifi_link;
+mod woken;
 
 use ed25519_dalek::VerifyingKey;
 use embassy_executor::Spawner;
@@ -68,7 +74,6 @@ esp_bootloader_esp_idf::esp_app_desc!();
 use esp_hal::gpio::{Input, InputConfig, Level, Output, OutputConfig, Pin, Pull};
 use esp_hal::i2c::master::{Config as I2cConfig, I2c};
 use esp_hal::rng::Rng;
-use esp_hal::rtc_cntl::sleep::{LowPower, RtcSleepConfig};
 use esp_hal::spi::master::{Config as SpiConfig, Spi};
 use esp_hal::time::Rate;
 use esp_hal::timer::timg::TimerGroup;
@@ -104,7 +109,11 @@ use crate::flash_ota::{AsyncFlashAdapter, EspWatchdog, RawFlash};
 use crate::inputs_adc::EspSafetyInputs;
 use crate::mcp23017::Mcp23017;
 use crate::ota_storage::{EspOtaStorage, OtaSlot};
+use crate::rest::Sleeper;
+#[cfg(feature = "bench")]
+use crate::rest_tests::{report_hang, RestTests};
 use crate::timed_i2c::TimedI2c;
+use crate::woken::Woken;
 
 #[cfg(feature = "bench")]
 type Modem = <EspBoard as rstart_core::control::Board>::Modem;
@@ -123,7 +132,7 @@ async fn bench_task(console: boards::ConsoleRx) {
 /// After a pass of the main loop, which began at `began_ms`: runs the bench commands that wait for
 /// it, and keeps what `sense` tells of the main loop. The ticks do the rest.
 #[cfg(feature = "bench")]
-async fn serve_bench(controller: &mut Controller<EspBoard>, began_ms: u64) {
+async fn serve_bench(controller: &mut Controller<EspBoard>, rests: &mut RestTests, began_ms: u64) {
     while let Some(cmd) = controller.car.bench_parts().0.take_waiting() {
         match cmd {
             BenchCommand::Output(channel, true) => {
@@ -144,6 +153,7 @@ async fn serve_bench(controller: &mut Controller<EspBoard>, began_ms: u64) {
                 let test = async |modem: &mut Modem| modem.test_joining().await;
                 print_modem_failure(controller.bench_modem(test).await);
             }
+            BenchCommand::Rest(command) => rests.run(command, controller).await,
             _ => {}
         }
     }
@@ -153,6 +163,7 @@ async fn serve_bench(controller: &mut Controller<EspBoard>, began_ms: u64) {
     let report = &mut controller.car.bench_parts().0.main_loop;
     report.cabin_c_x10 = (cabin_c_x10 != UNKNOWN_CABIN_C_X10).then_some(cabin_c_x10);
     report.edrx_failed = edrx_failed;
+    report.asleep_pct = rests.asleep_pct();
     let pass_ms = config::mono_now_ms().saturating_sub(began_ms);
     report.longest_pass_ms = report.longest_pass_ms.max(pass_ms);
 }
@@ -211,7 +222,11 @@ async fn main(spawner: Spawner) {
     // The port must stay open for as long as anything prints.
     #[cfg(not(feature = "bench"))]
     core::mem::forget(console);
-    let reduced = is_reduced(restarts::count_start());
+    let last_start = restarts::count_start();
+    let reduced = is_reduced(last_start.crashes);
+    let sleeper = Sleeper::new(peripherals.LPWR, peripherals.RTC_TIMER);
+    #[cfg(feature = "bench")]
+    report_hang(&sleeper, &last_start);
     if reduced {
         println!("*** REDUCED MODE: no outputs, CAN or offline log; link and updates work ***");
     }
@@ -403,11 +418,18 @@ async fn main(spawner: Spawner) {
             slept_s: woke_from_hibernate_timer.then_some(hw_cfg.hibernate_sleep_secs),
             reduced,
             has_cabin_sensor: boards::HAS_CABIN_SENSOR,
-            parked_rest: boards::PARKED_REST,
+            // A bench build rests only after `rest on`.
+            parked_rest: boards::PARKED_REST
+                && rest::POSSIBLE
+                && !cfg!(feature = "bench")
+                && last_start.rests.allows_rest(),
         },
     })
     .await;
-    let mut lpwr = LowPower::new(peripherals.LPWR);
+    #[cfg(not(feature = "bench"))]
+    let mut sleeper = sleeper;
+    #[cfg(feature = "bench")]
+    let mut rests = RestTests::new(sleeper, &last_start);
 
     if testbuild::ACTIVE {
         println!("*** TEST BUILD {:?}: never ship ***", testbuild::NAMES);
@@ -426,22 +448,28 @@ async fn main(spawner: Spawner) {
             restarts::forget_crashes();
         }
         match controller.pass().await {
-            // Nothing sleeps here: the ticks go on through a rest.
-            Next::Again | Next::Rest { .. } => controller.car.idle().await,
+            Next::Again => controller.car.idle().await,
+            Next::Rest { max_ms } => {
+                #[cfg(not(feature = "bench"))]
+                let end = sleeper.rest(max_ms);
+                #[cfg(feature = "bench")]
+                let end = rests.rest(max_ms);
+                if end == Woken::NoSleep {
+                    controller.car.idle().await;
+                }
+            }
             Next::Restart(why) => {
                 println!("restart: {}", why);
                 restarts::forget_crashes();
                 esp_hal::system::software_reset();
             }
             Next::Sleep => {
-                lpwr.set_wakeup_deadline(
-                    esp_hal::time::Instant::now()
-                        + esp_hal::time::Duration::from_secs(hw_cfg.hibernate_sleep_secs.into()),
-                );
-                lpwr.sleep_deep(RtcSleepConfig::deep());
+                #[cfg(feature = "bench")]
+                let sleeper = &mut rests.sleeper;
+                sleeper.hibernate(hw_cfg.hibernate_sleep_secs);
             }
         }
         #[cfg(feature = "bench")]
-        serve_bench(&mut controller, began_ms).await;
+        serve_bench(&mut controller, &mut rests, began_ms).await;
     }
 }

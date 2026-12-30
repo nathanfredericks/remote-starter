@@ -6,15 +6,35 @@ use embassy_sync::blocking_mutex::raw::CriticalSectionRawMutex;
 use embassy_sync::pipe::Pipe;
 use embassy_time::{Duration, Timer};
 use embedded_io_async::{ErrorType, Read, Write};
-use esp_hal::uart::{UartRx, UartTx};
+use esp_hal::peripherals::UART1;
+use esp_hal::uart::{UartRx, UartTx, WakeupConfig};
 use esp_hal::Async;
+
+use crate::{boards, rest};
 
 /// Received bytes the driver has not read yet; room for the largest datagram twice over.
 static RECEIVED: Pipe<CriticalSectionRawMutex, 2048> = Pipe::new();
 
+/// Something that the modem sent waits to be read, here or still in the hardware. What is left of a
+/// modem that was switched off does not count: nobody reads it before the next power-on.
+pub fn data_waits() -> bool {
+    let in_hardware = UART1::regs().status().read().rxfifo_cnt().bits();
+    boards::is_modem_supplied() && (!RECEIVED.is_empty() || in_hardware > 0)
+}
+
+/// Throws away what waits.
+#[cfg(feature = "bench")]
+pub fn discard() {
+    RECEIVED.clear();
+}
+
 /// Moves everything the modem sends into [`RECEIVED`].
 #[embassy_executor::task]
 pub async fn modem_rx_task(mut rx: UartRx<'static, Async>) {
+    // The first few edges on the line end a sleep of the processor.
+    if rest::POSSIBLE && rx.enable_wakeup(&WakeupConfig::default()).is_err() {
+        esp_println::println!("modem: cannot wake the processor");
+    }
     // Half the hardware buffer: the other half fills while this task waits for its turn.
     let mut buf = [0u8; 64];
     loop {

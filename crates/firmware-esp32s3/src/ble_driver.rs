@@ -53,6 +53,7 @@
 
 use core::cell::RefCell;
 use core::convert::Infallible;
+use core::sync::atomic::{AtomicBool, Ordering};
 
 use embassy_futures::select::{select, select3, Either, Either3};
 use embassy_sync::blocking_mutex::raw::CriticalSectionRawMutex;
@@ -259,6 +260,14 @@ static OUT_READY: Signal<CriticalSectionRawMutex, ()> = Signal::new();
 static IN_SPACE: Signal<CriticalSectionRawMutex, ()> = Signal::new();
 /// The link with this id is to be ended (shim -> task).
 static DROP_LINK: Signal<CriticalSectionRawMutex, u16> = Signal::new();
+
+/// The controller is up, or on its way up or down. That lasts longer than the request for it.
+static RADIO_ON: AtomicBool = AtomicBool::new(false);
+
+/// The radio would not outlast a sleep of the processor.
+pub fn is_radio_on() -> bool {
+    RADIO_ON.load(Ordering::Relaxed)
+}
 
 fn with_shared<R>(f: impl FnOnce(&mut Shared) -> R) -> R {
     SHARED.lock(|s| f(&mut s.borrow_mut()))
@@ -527,6 +536,7 @@ pub async fn ble_task(mut bt: BT<'static>) {
             }
             WAKE.wait().await;
         };
+        RADIO_ON.store(true, Ordering::Relaxed);
         // Either the radio session fails or the request ends; both drop every radio object
         // (stack, controller, `BleConnector`), which powers the controller down.
         let session = radio_session(bt.reborrow(), address, &server, generation);
@@ -535,6 +545,7 @@ pub async fn ble_task(mut bt: BT<'static>) {
             Either::First(Ok(never)) => match never {},
             Either::Second(()) => None,
         };
+        RADIO_ON.store(false, Ordering::Relaxed);
         println!(
             "ble: radio off, {} bytes of heap free",
             esp_alloc::HEAP.free()

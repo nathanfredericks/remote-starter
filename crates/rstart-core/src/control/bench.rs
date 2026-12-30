@@ -63,6 +63,47 @@ impl<B: Board> Controller<B> {
         Ok(outcome)
     }
 
+    /// The console's `rest on` and `rest off`. Off, the expander is let go at once.
+    pub fn bench_allow_rest(&mut self, on: bool) {
+        self.settings.parked_rest = on;
+        if !on {
+            self.car.wake_outputs();
+        }
+    }
+
+    /// Before each sleep of a test of the console: a tick, and as many more as a CAN listen takes.
+    /// Then KILL holds the expander in reset. An `Err` says why nothing may sleep now. No pass of
+    /// the main loop comes in between, so nothing goes to the relay during such a test.
+    pub async fn bench_before_sleep(&mut self) -> Result<(), &'static str> {
+        const LISTEN_MAX_MS: u64 = 10_000;
+        let began_ms = self.car.now_ms();
+        self.car.note_wake();
+        self.car.tick().await;
+        while self.car.state.can.can_powered {
+            if self.car.now_ms() - began_ms > LISTEN_MAX_MS {
+                return Err("refused: CAN stays on (can off, or the car is awake)");
+            }
+            self.car.idle().await;
+            self.car.tick().await;
+        }
+        if !self.is_parked() || self.car.outputs_busy() {
+            return Err("refused: an output is on, or the car is not parked");
+        }
+        if self.car.state.supervisor.reduced {
+            return Err(REDUCED_REFUSAL);
+        }
+        if self.updates.is_busy() || self.link.hold.active(self.car.now_ms()) {
+            return Err("refused: an update, Bluetooth or a command is in progress");
+        }
+        self.car.begin_rest();
+        Ok(())
+    }
+
+    /// The voltages at the sense inputs now, without a tick.
+    pub fn bench_read_inputs(&mut self) -> crate::RawInputs {
+        self.car.read_raw_inputs()
+    }
+
     /// Lends the modem to a test of the console, between two passes. The ticks go on meanwhile.
     pub async fn bench_modem<T>(&mut self, test: impl AsyncFnOnce(&mut B::Modem) -> T) -> T {
         self.link.bench_modem(&mut self.car, test).await

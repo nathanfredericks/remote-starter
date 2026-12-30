@@ -111,6 +111,10 @@ impl DualLink<crate::boards::Modem> {
         self.modem.print_supply().await
     }
 
+    pub async fn ask_only(&mut self) -> Result<(), HalError> {
+        self.modem.ask_only().await
+    }
+
     pub async fn test_joining(&mut self) -> Result<(), HalError> {
         self.modem.test_joining().await
     }

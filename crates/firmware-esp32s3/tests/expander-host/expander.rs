@@ -7,6 +7,8 @@ mod bench;
 mod bench_console;
 #[path = "../../src/bench_outputs.rs"]
 mod bench_outputs;
+#[path = "../../src/bench_rest.rs"]
+mod bench_rest;
 #[path = "../../src/bench_sense.rs"]
 mod bench_sense;
 mod clock;
@@ -16,12 +18,15 @@ mod console;
 mod crash_test;
 #[path = "../../src/mcp23017.rs"]
 mod mcp23017;
+mod rest;
 #[path = "../../src/stop_tests.rs"]
 mod stop_tests;
 #[path = "../../src/testbuild.rs"]
 mod testbuild;
 #[path = "../../src/timed_i2c.rs"]
 mod timed_i2c;
+#[path = "../../src/woken.rs"]
+mod woken;
 
 use std::cell::RefCell;
 use std::rc::Rc;

@@ -36,6 +36,8 @@ pub const LOOP_GAP_LIMIT_MS: u32 = 500;
 
 static LAST_KICK_MS: AtomicU32 = AtomicU32::new(0);
 static INHIBITED: AtomicBool = AtomicBool::new(false);
+/// The KILL pin is driven low.
+static KILLED: AtomicBool = AtomicBool::new(false);
 #[cfg(feature = "test-single-path")]
 static KILL_DISABLED: AtomicBool = AtomicBool::new(false);
 
@@ -105,6 +107,11 @@ fn loop_alive() -> bool {
     now_ms32().wrapping_sub(LAST_KICK_MS.load(Ordering::Relaxed)) <= LOOP_GAP_LIMIT_MS
 }
 
+/// `true` while KILL holds the expander in reset.
+pub fn is_killed() -> bool {
+    KILLED.load(Ordering::Relaxed)
+}
+
 /// Creates the heartbeat output, starting low. It takes the [`KillPin`] as proof
 /// that KILL came first: a heartbeat would keep alive what the expander still holds.
 pub fn heartbeat_pin(gpio: HeartbeatGpio, _after_kill: &KillPin) -> Output<'static> {
@@ -125,6 +132,8 @@ pub async fn heartbeat_task(mut pin: Output<'static>) {
         ticker.next().await;
         if is_inhibited() {
             pin.set_low();
+            // The edges that did not come are not made up for afterwards.
+            ticker.reset();
         } else if loop_alive() {
             pin.toggle();
         }
@@ -179,11 +188,13 @@ impl KillPin {
         }
         self.pin.set_level(Level::Low);
         self.pin.set_output_enable(true);
+        KILLED.store(true, Ordering::Relaxed);
     }
 
     /// Stops driving the pin. `/RESET` then follows the heartbeat circuit again.
     #[inline]
     pub fn release(&mut self) {
+        KILLED.store(false, Ordering::Relaxed);
         self.pin.set_output_enable(false);
     }
 

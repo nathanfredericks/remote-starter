@@ -22,6 +22,8 @@ pub struct LoopReport {
     pub edrx_failed: bool,
     /// Longest main-loop pass since the last report (ms).
     pub longest_pass_ms: u64,
+    /// The share of time asleep since `rest on` (%). `None` while that is off.
+    pub asleep_pct: Option<u64>,
 }
 
 /// Prints everything. `held` are the outputs the console holds on.
@@ -54,6 +56,10 @@ pub fn print_sense<I: I2c, SPI, PWR>(
         "longest main-loop pass since last sense: {} ms (modem and GNSS waits included)",
         core::mem::take(&mut main_loop.longest_pass_ms)
     );
+    match main_loop.asleep_pct {
+        Some(pct) => println!("rest: on, asleep {} % of the time", pct),
+        None => println!("rest: off"),
+    }
     println!("--- end ---");
 }
 

@@ -19,16 +19,25 @@
 //! | `can on` / `can off` | Powers the CAN boards and asks the engine for RPM, for 2 minutes |
 //! | `modem volts` | Prints the supply voltage that the modem measures (Waveshare board only) |
 //! | `modem dns` | Sends two DNS queries at once and prints whether their replies arrive joined (Waveshare board only) |
+//! | `rest on` / `rest off` | Lets the parked module sleep for up to 5 s at a time, or not. After typing it stays awake for 30 s |
+//! | `rest` | Prints the share of time asleep, and the last results of the tests below |
+//! | `rest probe <s>` / `rest probe <s> off` | Sleeps for `<s>` seconds (1 to 5) again and again for 10 minutes, and judges the sense inputs, the clock and the wakes by the modem. With `off` the modem is switched off first |
+//! | `rest count` | 120,000 short sleeps, in about an hour |
+//! | `rest hang` | One sleep that nothing ends but the watchdog. The result comes at the boot |
+//! |  | The `rest` tests are refused while an output is on, and hold KILL. All of `rest`: Waveshare board only |
 //! | `start` | Sends a start (the full remote-start session) |
 //! | `stop` | Sends a stop |
 //! | `clear` | Clears a latched fault |
 //! | `crash panic` / `crash load` / `crash stack` | Crashes the firmware by a panic, an illegal load or a stack overflow; refused while no `out` output is on (`test-crash` build only) |
+
+use core::sync::atomic::{AtomicU32, Ordering};
 
 use embassy_sync::blocking_mutex::raw::CriticalSectionRawMutex;
 use embassy_sync::channel::Channel;
 use embassy_time::{Duration, Timer};
 use embedded_io_async::Read;
 
+use crate::bench_rest::{self, RestCommand};
 #[cfg(feature = "test-crash")]
 use crate::crash_test::Crash;
 use crate::mcp23017::Channel as OutputChannel;
@@ -54,6 +63,8 @@ pub enum BenchCommand {
     ModemVolts,
     /// `modem dns`
     ModemDns,
+    /// `rest ...`
+    Rest(RestCommand),
     /// `start`
     Start,
     /// `stop`
@@ -85,10 +96,31 @@ impl BenchCommand {
 /// supervisory clock).
 pub static COMMANDS: Channel<CriticalSectionRawMutex, (BenchCommand, u64), 4> = Channel::new();
 
+/// When something was last typed (ms, the lower half), and how many lines so far.
+static LAST_TYPED_MS: AtomicU32 = AtomicU32::new(0);
+static LINES: AtomicU32 = AtomicU32::new(0);
+
+/// Something was typed now.
+pub fn note_typed() {
+    LAST_TYPED_MS.store(crate::config::mono_now_ms() as u32, Ordering::Relaxed);
+}
+
+/// Someone has typed in the last `ms`.
+pub fn typed_within(ms: u64) -> bool {
+    let now_ms = crate::config::mono_now_ms() as u32;
+    u64::from(now_ms.wrapping_sub(LAST_TYPED_MS.load(Ordering::Relaxed))) < ms
+}
+
+/// Counts every end of a line, also of an empty one.
+pub fn lines_typed() -> u32 {
+    LINES.load(Ordering::Relaxed)
+}
+
 /// The text printed by `help`.
 pub const HELP: &str = "commands: sense | hb stop | hb start | kill | release | \
 out <m|run|acc|start|bypass|lock|unlock|trunk|horn> <on|off> | out off | \
-can <on|off> | modem <volts|dns> | start | stop | clear";
+can <on|off> | modem <volts|dns> | \
+rest [on|off|probe <1-5> [off]|count|hang] | start | stop | clear";
 
 fn parse_on_off(word: Option<&str>) -> Option<bool> {
     match word {
@@ -119,6 +151,9 @@ pub fn parse(line: &str) -> BenchCommand {
     let Some(first) = words.next() else {
         return BenchCommand::Unknown;
     };
+    if first == "rest" {
+        return bench_rest::parse(words).map_or(BenchCommand::Unknown, BenchCommand::Rest);
+    }
     let second = words.next();
     let third = words.next();
     match (first, second, third) {
@@ -167,8 +202,10 @@ pub async fn read_commands(mut rx: impl Read) -> ! {
                 continue;
             }
         };
+        note_typed();
         for &byte in &buf[..n] {
             if byte == b'\n' || byte == b'\r' {
+                LINES.fetch_add(1, Ordering::Relaxed);
                 if len > 0 || overflow {
                     let cmd = if overflow {
                         BenchCommand::Unknown

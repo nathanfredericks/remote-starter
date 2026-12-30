@@ -1,7 +1,7 @@
 //! Runs the commands of the bench console ([`crate::bench`]) at the end of the safety tick.
 //!
-//! `start` and `out <name> on` switch something on, and the `modem` commands need the modem. They
-//! only wait here until the main loop runs them between two passes
+//! `start` and `out <name> on` switch something on, the `modem` commands need the modem, and the
+//! `rest` commands put the processor to sleep. They only wait here until the main loop runs them between two passes
 //! ([`BenchConsole::take_waiting`]).
 
 use embedded_hal_async::i2c::I2c;
@@ -136,7 +136,8 @@ impl BenchConsole {
             cmd @ (BenchCommand::Start
             | BenchCommand::Output(_, true)
             | BenchCommand::ModemVolts
-            | BenchCommand::ModemDns) => {
+            | BenchCommand::ModemDns
+            | BenchCommand::Rest(_)) => {
                 // Nothing new is energised while a slow modem step runs.
                 if in_guard {
                     println!(

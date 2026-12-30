@@ -173,7 +173,13 @@ impl ModemPower {
     }
 }
 
+/// Only a rest needs to know, and this board has none.
+pub fn is_modem_supplied() -> bool {
+    true
+}
+
 /// This board never rests: nothing was built or measured for it.
+pub const CAN_REST: bool = false;
 pub const PARKED_REST: bool = false;
 
 /// `ADC2` cannot be read while Wi-Fi is on, so the `wifi-dev` build has no cabin reading.

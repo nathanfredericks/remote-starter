@@ -32,11 +32,12 @@ use esp_hal::analog::adc::{Adc, AdcCalCurve, AdcConfig, AdcPin, Attenuation};
 use esp_hal::efuse;
 use esp_hal::gpio::{AnyPin, DriveStrength, Flex, Level, Output, OutputConfig};
 use esp_hal::peripherals::{
-    ADC1, GPIO10, GPIO2, GPIO21, GPIO4, GPIO43, GPIO44, GPIO45, GPIO5, GPIO6, GPIO8, GPIO9, UART0,
+    ADC1, GPIO, GPIO10, GPIO2, GPIO21, GPIO4, GPIO43, GPIO44, GPIO45, GPIO5, GPIO6, GPIO8, GPIO9,
+    UART0,
 };
-#[cfg(feature = "bench")]
-use esp_hal::uart::UartTx;
 use esp_hal::uart::{Config as UartConfig, Uart, UartRx};
+#[cfg(feature = "bench")]
+use esp_hal::uart::{UartTx, WakeupConfig};
 use esp_hal::{Async, Blocking};
 use esp_println::println;
 use rstart_proto::OtaBoard;
@@ -44,6 +45,8 @@ use rstart_proto::OtaBoard;
 use crate::at::ModemConfig;
 use crate::inputs_adc::CABIN_SAMPLES;
 use crate::modem_uart::ModemUart;
+#[cfg(feature = "bench")]
+use crate::rest;
 
 // The modem that only this board has.
 #[path = "../sim7670g.rs"]
@@ -128,7 +131,11 @@ impl Console {
     /// The receiving half, for the bench commands.
     #[cfg(feature = "bench")]
     pub fn into_rx(self) -> ConsoleRx {
-        let (rx, tx) = self.uart.into_async().split();
+        let (mut rx, tx) = self.uart.into_async().split();
+        // The few bytes that end a sleep are lost.
+        if rest::POSSIBLE && rx.enable_wakeup(&WakeupConfig::default()).is_err() {
+            println!("bench: the console cannot wake the processor");
+        }
         ConsoleRx { rx, _tx: tx }
     }
 }
@@ -173,6 +180,14 @@ struct ModemPins {
     antenna: Flex<'static>,
     rx: AnyPin<'static>,
     tx: AnyPin<'static>,
+}
+
+/// GPIO 21, which switches the modem's supply, in the register of the output levels.
+const SUPPLY_BIT: u32 = 1 << 21;
+
+/// Whether the modem's supply is switched on, from the level that its pin is driven to.
+pub fn is_modem_supplied() -> bool {
+    GPIO::regs().out().read().bits() & SUPPLY_BIT != 0
 }
 
 /// The size of the PSRAM in the chip as its eFuses tell it: 1 is 8 MB. The first version of this
@@ -228,11 +243,13 @@ impl ModemPower {
     }
 }
 
+pub const CAN_REST: bool = true;
+
 /// Must stay `false` until these bench checks have passed on this board: the watchdog restarts a
 /// module that does not wake, within 20 s and with every output off; its mark in RTC memory outlasts
 /// that restart; 120,000 short sleeps end as they should; brake, START and battery read the same
 /// after a sleep as before; a byte from the modem ends a sleep; and the pins of the modem's supply,
-/// CAN's supply and KILL keep their levels in it. Never with Wi-Fi on, which does not outlast one.
+/// CAN's supply and KILL keep their levels in it. The console's `rest` commands are these checks.
 pub const PARKED_REST: bool = false;
 
 /// `ADC1` can also be read while Wi-Fi is on.

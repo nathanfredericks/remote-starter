@@ -40,6 +40,14 @@ impl<U: Read + Write, S: OutputPin, A: OutputPin + InputPin> Sim7670g<'_, U, S, 
         Ok(())
     }
 
+    /// Asks for the signal strength and leaves the answer: it ends a sleep of the processor.
+    pub async fn ask_only(&mut self) -> Result<(), HalError> {
+        let Power::On = self.power else {
+            return Err(HalError::ModemError);
+        };
+        self.at.write_cmd(b"AT+CSQ").await
+    }
+
     /// Sends two DNS queries, one right behind the other, through the socket of the relay, and prints
     /// how their replies arrive: once when they are read on request, as this driver does, and once
     /// when the modem pushes them. What the relay sends meanwhile is lost.
