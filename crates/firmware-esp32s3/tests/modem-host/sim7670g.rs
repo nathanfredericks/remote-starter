@@ -25,7 +25,7 @@ use std::rc::Rc;
 use std::sync::MutexGuard;
 
 use embassy_time::{with_timeout, Duration, Instant, MockDriver};
-use embedded_hal::digital::OutputPin;
+use embedded_hal::digital::{InputPin, OutputPin};
 use rstart_core::{CellularModem, GnssFix, HalError};
 
 use at::{ModemConfig, ModemTimingConfig};
@@ -102,6 +102,12 @@ struct FakeModem {
     sent: Vec<(String, Vec<u8>)>,
 
     gnss_on: bool,
+    /// The antenna's supply is on.
+    antenna_on: bool,
+    /// Each time that it was switched: on or off, and whether the receiver was on.
+    antenna_switched: Vec<(bool, bool)>,
+    /// How many more looks at the antenna's supply find it up.
+    good_antenna_reads: usize,
     cgnssinfo: &'static str,
     cgpsinfo: &'static str,
     searches: usize,
@@ -152,6 +158,9 @@ impl Default for FakeModem {
             shortfall: 0,
             sent: Vec::new(),
             gnss_on: false,
+            antenna_on: false,
+            antenna_switched: Vec::new(),
+            good_antenna_reads: usize::MAX,
             cgnssinfo: NO_FIX,
             cgpsinfo: NO_POSITION,
             searches: 0,
@@ -211,6 +220,13 @@ impl FakeModem {
             commands: std::mem::take(&mut self.commands),
             ..Self::default()
         };
+    }
+
+    fn switch_antenna(&mut self, on: bool) {
+        if on != self.antenna_on {
+            self.antenna_on = on;
+            self.antenna_switched.push((on, self.gnss_on));
+        }
     }
 
     fn is_running(&self) -> bool {
@@ -520,7 +536,37 @@ impl FakePort for FakeModem {
 }
 
 type Shared = Rc<RefCell<FakeModem>>;
-type Driver<P> = Sim7670g<'static, Uart<FakeModem>, P>;
+type Driver<P> = Sim7670g<'static, Uart<FakeModem>, P, Antenna>;
+
+/// The pin that feeds the antenna.
+struct Antenna(Shared);
+
+impl embedded_hal::digital::ErrorType for Antenna {
+    type Error = std::convert::Infallible;
+}
+
+impl OutputPin for Antenna {
+    fn set_low(&mut self) -> Result<(), Self::Error> {
+        self.0.borrow_mut().switch_antenna(false);
+        Ok(())
+    }
+    fn set_high(&mut self) -> Result<(), Self::Error> {
+        self.0.borrow_mut().switch_antenna(true);
+        Ok(())
+    }
+}
+
+impl InputPin for Antenna {
+    fn is_high(&mut self) -> Result<bool, Self::Error> {
+        let mut modem = self.0.borrow_mut();
+        let is_good = modem.good_antenna_reads > 0;
+        modem.good_antenna_reads = modem.good_antenna_reads.saturating_sub(1);
+        Ok(modem.antenna_on && is_good)
+    }
+    fn is_low(&mut self) -> Result<bool, Self::Error> {
+        self.is_high().map(|is_high| !is_high)
+    }
+}
 
 /// The driver on a new fake modem, whose supply is off.
 fn driver() -> (MutexGuard<'static, ()>, Shared, Driver<impl OutputPin>) {
@@ -538,6 +584,7 @@ fn driver_for(
     let driver = Sim7670g::new(
         Uart(modem.clone()),
         Some(Pin(move |on| supply.borrow_mut().switch_supply(on))),
+        Some(Antenna(modem.clone())),
         config(relay_host),
     );
     (clock, modem, driver)
@@ -597,7 +644,12 @@ fn without_a_supply_pin_the_modem_is_off_and_nothing_waits_for_it() {
     let _clock = hold_clock();
     let modem = Shared::default();
     let no_pin = None::<Pin<fn(bool)>>;
-    let mut driver = Sim7670g::new(Uart(modem.clone()), no_pin, config("relay.test"));
+    let mut driver = Sim7670g::new(
+        Uart(modem.clone()),
+        no_pin,
+        None::<Antenna>,
+        config("relay.test"),
+    );
     let began = Instant::now();
     assert!(run(driver.power_on()).is_err());
     assert!(run(driver.acquire_gnss_fix(30_000)).is_err());
@@ -1246,6 +1298,34 @@ fn the_receiver_goes_off_although_a_reply_is_lost() {
         modem.borrow_mut().fault(command, lost_or_refused, 1);
         assert_eq!(run(driver.acquire_gnss_fix(1_000)).is_err(), is_error);
         assert!(!modem.borrow().gnss_on);
+        assert_eq!(run(driver.udp_send(b"x")), Ok(()));
+    }
+}
+
+#[test]
+fn the_antenna_has_power_before_the_receiver_is_on_until_after_it_is_off() {
+    let (_clock, modem, mut driver) = connected();
+    assert!(modem.borrow().antenna_switched.is_empty());
+    assert_eq!(run(driver.acquire_gnss_fix(1_000)), Ok(None));
+    assert_eq!(modem.borrow().searches, 1);
+    let switched = [(true, false), (false, false)];
+    assert_eq!(modem.borrow().antenna_switched, switched);
+}
+
+#[test]
+fn a_shorted_antenna_goes_off_at_once_and_ends_the_search() {
+    // Shorted before the search, and during it.
+    for (good_reads, searches) in [(0, 0), (3, 1)] {
+        let (_clock, modem, mut driver) = connected();
+        modem.borrow_mut().good_antenna_reads = good_reads;
+        let began = Instant::now();
+        assert_eq!(run(driver.acquire_gnss_fix(1_000)), Ok(None));
+        assert!(began.elapsed() < Duration::from_secs(20));
+        assert!(was_logged("gnss: antenna cable shorted"));
+        assert_eq!(modem.borrow().searches, searches);
+        assert!(!modem.borrow().antenna_on && !modem.borrow().gnss_on);
+        let off_with_receiver_on = modem.borrow().antenna_switched[1].1;
+        assert_eq!(off_with_receiver_on, searches == 1);
         assert_eq!(run(driver.udp_send(b"x")), Ok(()));
     }
 }

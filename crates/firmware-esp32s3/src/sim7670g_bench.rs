@@ -5,7 +5,7 @@
 use core::fmt::Write as _;
 
 use embassy_time::{Duration, Instant};
-use embedded_hal::digital::OutputPin;
+use embedded_hal::digital::{InputPin, OutputPin};
 use embedded_io_async::{Read, Write};
 use esp_println::println;
 use rstart_core::HalError;
@@ -26,7 +26,7 @@ const QUESTION: &[u8] =
 /// How long both replies may take (ms).
 const REPLIES_MS: u64 = 4_000;
 
-impl<U: Read + Write, S: OutputPin> Sim7670g<'_, U, S> {
+impl<U: Read + Write, S: OutputPin, A: OutputPin + InputPin> Sim7670g<'_, U, S, A> {
     /// Prints the supply voltage as the modem measures it.
     pub async fn print_supply(&mut self) -> Result<(), HalError> {
         let Power::On = self.power else {

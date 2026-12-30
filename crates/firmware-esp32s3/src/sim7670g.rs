@@ -19,6 +19,10 @@
 //! - The modem never sleeps: its UART would be dead, and nothing could wake the ESP32.
 //! - LTE stays up during a search for satellites.
 //!
+//! # GNSS antenna
+//! The antenna has an amplifier of its own. A pin feeds it, and only during a search. The pin also
+//! reads its own level: a shorted cable pulls it down, and then it goes off at once.
+//!
 //! # One datagram or two
 //! The manual does not say whether a read ends where a datagram ends. Its reply holds the bytes
 //! read and the bytes left, and no length of a datagram. The driver tells two joined datagrams from
@@ -31,7 +35,7 @@ use core::fmt::Write as _;
 use core::net::Ipv4Addr;
 
 use embassy_time::{with_timeout, Duration, Instant, Timer};
-use embedded_hal::digital::OutputPin;
+use embedded_hal::digital::{InputPin, OutputPin};
 use embedded_io_async::{Read, Write};
 use rstart_core::{utc_from_cgnsinf, CellularModem, GnssFix, HalError};
 
@@ -76,6 +80,9 @@ const GNSS_SESSION_WINDOW_MS: u32 = 60_000;
 /// Shortest search without a session, which it could hold up (ms).
 const GNSS_WINDOW_MS: u32 = 90_000;
 
+/// From switching the antenna on until its supply must be up (ms).
+const ANTENNA_UP_MS: u64 = 1;
+
 /// The UDP port on the modem's side. The manual wants one named.
 const LOCAL_PORT: u16 = 50_000;
 
@@ -96,10 +103,12 @@ enum Power {
 }
 
 /// Zero-heap async `SIM7670G` driver implementing [`rstart_core::CellularModem`].
-pub struct Sim7670g<'a, U, S> {
+pub struct Sim7670g<'a, U, S, A> {
     at: AtPort<'a, U>,
     /// `None`: this modem stays off.
     supply: Option<S>,
+    /// Feeds the GNSS antenna while it is high.
+    antenna: Option<A>,
     power: Power,
     /// The relay's address while the socket is open.
     relay: Option<Ipv4Addr>,
@@ -109,14 +118,15 @@ pub struct Sim7670g<'a, U, S> {
     edrx_disable_failed: bool,
 }
 
-impl<'a, U: Read + Write, S: OutputPin> Sim7670g<'a, U, S> {
+impl<'a, U: Read + Write, S: OutputPin, A: OutputPin + InputPin> Sim7670g<'a, U, S, A> {
     /// Creates the driver. `supply` switches the modem's supply on when it is high, and must
     /// already be low. Without it, for a board that is not the expected one, the modem counts as
-    /// off for good and every use of it fails at once.
-    pub fn new(uart: U, supply: Option<S>, cfg: ModemConfig<'a>) -> Self {
+    /// off for good and every use of it fails at once. `antenna` must be low too.
+    pub fn new(uart: U, supply: Option<S>, antenna: Option<A>, cfg: ModemConfig<'a>) -> Self {
         Self {
             at: AtPort::new(uart, cfg),
             supply,
+            antenna,
             // A restart of the ESP32 has just cut the supply.
             power: Power::Off(Instant::now()),
             relay: None,
@@ -404,8 +414,16 @@ impl<'a, U: Read + Write, S: OutputPin> Sim7670g<'a, U, S> {
         Err(HalError::ModemError)
     }
 
-    /// The search of [`CellularModem::acquire_gnss_fix`]; the modem must be on.
+    /// The search of [`CellularModem::acquire_gnss_fix`]; the modem must be on. There is no fix
+    /// with a shorted antenna.
     async fn search(&mut self, window_ms: u32) -> Result<Option<GnssFix>, HalError> {
+        if let Some(antenna) = self.antenna.as_mut() {
+            let _ = antenna.set_high();
+            Timer::after(Duration::from_millis(ANTENNA_UP_MS)).await;
+        }
+        if self.antenna_is_shorted() {
+            return Ok(None);
+        }
         let result = match self.at.send_at(b"AT+CGNSSPWR=1", GNSS_POWER_MS).await {
             Ok(_) => Ok(self.poll_fix(window_ms).await),
             Err(e) => Err(e),
@@ -419,7 +437,7 @@ impl<'a, U: Read + Write, S: OutputPin> Sim7670g<'a, U, S> {
     async fn poll_fix(&mut self, window_ms: u32) -> Option<GnssFix> {
         let interval = Duration::from_millis(self.at.cfg.timing.gnss_poll_interval_ms);
         let deadline = Instant::now() + Duration::from_millis(u64::from(window_ms));
-        while Instant::now() < deadline {
+        while Instant::now() < deadline && !self.antenna_is_shorted() {
             if let Some(acc_m) = self.ask(b"AT+CGNSSINFO", parse_accuracy).await {
                 if let Some(fix) = self.ask(b"AT+CGPSINFO", |r| parse_position(r, acc_m)).await {
                     return Some(fix);
@@ -430,6 +448,19 @@ impl<'a, U: Read + Write, S: OutputPin> Sim7670g<'a, U, S> {
         None
     }
 
+    /// Whether the antenna's supply stays low while it is on. Then it is switched off.
+    fn antenna_is_shorted(&mut self) -> bool {
+        let Some(antenna) = self.antenna.as_mut() else {
+            return false;
+        };
+        let is_shorted = antenna.is_low().unwrap_or(false);
+        if is_shorted {
+            let _ = antenna.set_low();
+            esp_println::println!("gnss: antenna cable shorted");
+        }
+        is_shorted
+    }
+
     /// Sends `cmd` and gives what `parse` finds in its reply.
     async fn ask<T>(&mut self, cmd: &[u8], parse: impl FnOnce(&str) -> Option<T>) -> Option<T> {
         let med_ms = self.at.cfg.timing.at_medium_timeout_ms;
@@ -437,17 +468,15 @@ impl<'a, U: Read + Write, S: OutputPin> Sim7670g<'a, U, S> {
         parse(core::str::from_utf8(&self.at.rx_buf[..n]).ok()?)
     }
 
-    /// Switches the receiver off, trying twice: it would take current from the parked car.
+    /// Switches the receiver off, trying twice, and then its antenna: they would take current from
+    /// the parked car.
     async fn gnss_off(&mut self) {
-        for _ in 0..2 {
-            if self
-                .at
-                .send_at(b"AT+CGNSSPWR=0", GNSS_POWER_MS)
-                .await
-                .is_ok()
-            {
-                return;
-            }
+        let off = b"AT+CGNSSPWR=0";
+        if self.at.send_at(off, GNSS_POWER_MS).await.is_err() {
+            let _ = self.at.send_at(off, GNSS_POWER_MS).await;
+        }
+        if let Some(antenna) = self.antenna.as_mut() {
+            let _ = antenna.set_low();
         }
     }
 }
@@ -461,7 +490,9 @@ async fn limited(
         .unwrap_or(Err(HalError::Timeout))
 }
 
-impl<U: Read + Write, S: OutputPin> CellularModem for Sim7670g<'_, U, S> {
+impl<U: Read + Write, S: OutputPin, A: OutputPin + InputPin> CellularModem
+    for Sim7670g<'_, U, S, A>
+{
     async fn power_on(&mut self) -> Result<(), HalError> {
         self.no_sim = false;
         limited(async {

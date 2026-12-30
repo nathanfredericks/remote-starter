@@ -93,7 +93,7 @@ use crate::bench_console::BenchConsole;
 use crate::ble_driver::EspBleRadio;
 use crate::board::{EmbassyClock, EspAlive, EspBoard, EspCsprng};
 use crate::boards::{Console, ModemPower};
-use crate::can_drivers::{CsSpiDevice, CanPins, DualCanBus, EspTwai, Mcp2515};
+use crate::can_drivers::{CanPins, CsSpiDevice, DualCanBus, EspTwai, Mcp2515};
 use crate::config::{
     BoardHardwareConfig, FIRMWARE_VERSION, RSTART_APN, RSTART_BLE_CLIENT_STATIC_PUB,
     RSTART_CLIENT_VERIFYING_PUB, RSTART_DEVICE_ID, RSTART_DEVICE_STATIC_PRIV,

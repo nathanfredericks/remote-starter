@@ -7,6 +7,7 @@
 //!
 //! | GPIO | Function | From a reset |
 //! |---|---|---|
+//! | 2 | Supply of the GPS antenna: high during a search, low otherwise. May be left open | floats: off |
 //! | 4 | KILL: an input normally, output-low to kill, never driven high | floats: KILL is not sent |
 //! | 5 | KY-028 cabin sensor output (`ADC1`), never driven | floats |
 //! | 6 | Heartbeat, a 20 Hz software toggle | floats: no heartbeat, so `/RESET` falls |
@@ -29,9 +30,9 @@
 use embedded_io_async::{ErrorType, Read};
 use esp_hal::analog::adc::{Adc, AdcCalCurve, AdcConfig, AdcPin, Attenuation};
 use esp_hal::efuse;
-use esp_hal::gpio::{AnyPin, Level, Output, OutputConfig};
+use esp_hal::gpio::{AnyPin, DriveStrength, Flex, Level, Output, OutputConfig};
 use esp_hal::peripherals::{
-    ADC1, GPIO10, GPIO21, GPIO4, GPIO43, GPIO44, GPIO45, GPIO5, GPIO6, GPIO8, GPIO9, UART0,
+    ADC1, GPIO10, GPIO2, GPIO21, GPIO4, GPIO43, GPIO44, GPIO45, GPIO5, GPIO6, GPIO8, GPIO9, UART0,
 };
 #[cfg(feature = "bench")]
 use esp_hal::uart::UartTx;
@@ -73,6 +74,7 @@ macro_rules! take_parts {
             },
             modem_power: $crate::boards::ModemPowerParts {
                 supply: $p.GPIO21,
+                antenna: $p.GPIO2,
                 dtr: $p.GPIO45,
                 rx: $p.GPIO17.into(),
                 tx: $p.GPIO18.into(),
@@ -153,13 +155,14 @@ impl Read for ConsoleRx {
 /// The pins that reach the modem.
 pub struct ModemPowerParts {
     pub supply: GPIO21<'static>,
+    pub antenna: GPIO2<'static>,
     pub dtr: GPIO45<'static>,
     /// The modem's UART, as the ESP32 sees it.
     pub rx: AnyPin<'static>,
     pub tx: AnyPin<'static>,
 }
 
-pub type Modem = Sim7670g<'static, ModemUart, Output<'static>>;
+pub type Modem = Sim7670g<'static, ModemUart, Output<'static>, Flex<'static>>;
 
 /// The switch of the modem's supply, which is on while its pin is high. `None` on a board that is
 /// not this one: its modem stays off and none of these pins is driven.
@@ -167,6 +170,7 @@ pub struct ModemPower(Option<ModemPins>);
 
 struct ModemPins {
     supply: Output<'static>,
+    antenna: Flex<'static>,
     rx: AnyPin<'static>,
     tx: AnyPin<'static>,
 }
@@ -188,8 +192,17 @@ impl ModemPower {
         // Low for good. The modem ignores it, but its own pull-up must not reach this strapping pin
         // at a reset. An `Output` leaves its pin as it is when it is dropped.
         let _ = Output::new(parts.dtr, Level::Low, OutputConfig::default());
+        // An output that can read its own level, with the most current that a pin can give.
+        let mut antenna = Flex::new(parts.antenna);
+        antenna.set_low();
+        antenna.apply_output_config(
+            &OutputConfig::default().with_drive_strength(DriveStrength::_40mA),
+        );
+        antenna.set_output_enable(true);
+        antenna.set_input_enable(true);
         Self(Some(ModemPins {
             supply,
+            antenna,
             rx: parts.rx,
             tx: parts.tx,
         }))
@@ -202,12 +215,16 @@ impl ModemPower {
         uart: Uart<'static, Blocking>,
         cfg: ModemConfig<'static>,
     ) -> (UartRx<'static, Async>, Modem) {
-        let (uart, supply) = match self.0 {
-            Some(pins) => (uart.with_rx(pins.rx).with_tx(pins.tx), Some(pins.supply)),
-            None => (uart, None),
+        let (uart, supply, antenna) = match self.0 {
+            Some(pins) => (
+                uart.with_rx(pins.rx).with_tx(pins.tx),
+                Some(pins.supply),
+                Some(pins.antenna),
+            ),
+            None => (uart, None, None),
         };
         let (rx, tx) = uart.into_async().split();
-        (rx, Sim7670g::new(ModemUart(tx), supply, cfg))
+        (rx, Sim7670g::new(ModemUart(tx), supply, antenna, cfg))
     }
 }
 
