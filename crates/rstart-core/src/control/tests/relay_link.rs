@@ -285,7 +285,7 @@ impl Module {
         self.link.send_keepalive(&mut self.car, 12_600, 0).await
     }
 
-    fn keepalive_due(&self, interval_ms: u64) -> bool {
+    fn keepalive_due(&mut self, interval_ms: u64) -> bool {
         self.link.keepalive_due(&self.car, interval_ms)
     }
 
@@ -605,14 +605,36 @@ fn a_keepalive_is_due_at_once_in_a_new_session_and_then_at_its_interval() {
     block_on(async {
         let mut module = Module::online().await;
         assert!(module.keepalive_due(NEVER_MS));
+        let due_ms = module.world.now_ms() + INTERVAL_MS;
         assert_eq!(module.send_keepalive().await, Ok(()));
-        module.world.clock.advance(INTERVAL_MS - 1);
+        module.answer(&Packet::TimeSync { unix_s: 1 });
+        assert!(module.receive().await.is_some());
+        let clock = module.world.clock.clone();
+        clock.advance(due_ms - 1 - clock.now_ms());
         assert!(!module.keepalive_due(INTERVAL_MS));
         module.world.clock.advance(1);
         assert!(module.keepalive_due(INTERVAL_MS));
         assert!(!module.keepalive_due(NEVER_MS));
         module.network.max_keepalive_ms.set(Some(INTERVAL_MS));
         assert!(module.keepalive_due(NEVER_MS));
+    });
+}
+
+#[test]
+fn an_unanswered_keepalive_is_repeated_soon_but_not_above_the_data_cap() {
+    const REPLY_MS: u64 = 15_000;
+    block_on(async {
+        for over_cap in [false, true] {
+            let mut module = Module::online().await;
+            if over_cap {
+                module.link.budget.record_datagram(0, usize::MAX);
+            }
+            assert_eq!(module.send_keepalive().await, Ok(()));
+            module.world.clock.advance(REPLY_MS - 1);
+            assert!(!module.keepalive_due(NEVER_MS));
+            module.world.clock.advance(1);
+            assert_eq!(module.keepalive_due(NEVER_MS), !over_cap);
+        }
     });
 }
 
@@ -698,7 +720,6 @@ fn a_fix_is_no_silence_and_the_next_keepalive_goes_at_once() {
     block_on(async {
         let mut module = Module::online().await;
         module.send_unanswered_keepalives().await;
-        assert!(!module.keepalive_due(NEVER_MS));
         let fix = module.link.take_fix(&mut module.car, 30_000).await;
         assert!(fix.is_some());
         assert!(module.link.is_up());

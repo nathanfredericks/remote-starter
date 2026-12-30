@@ -94,7 +94,7 @@ const ACK_SILENCE_MS: u64 = 180_000;
 const ACK_SILENCE_DOUBLINGS: u32 = 3;
 /// This many keepalives in a row without a sign of life from the relay end the session.
 const MAX_UNANSWERED_KEEPALIVES: u8 = 2;
-/// How long the relay has to answer the last of them (ms).
+/// How long the relay has to answer one of them (ms). Then the next one goes, or the session ends.
 const KEEPALIVE_REPLY_MS: u64 = 15_000;
 /// This many failed receives in a row end the session. The firmware polls every 250 ms.
 const MAX_RECEIVE_ERRORS: u8 = 8;
@@ -150,6 +150,16 @@ impl SessionWatch {
     pub fn on_keepalive(&mut self, now_ms: u64) {
         self.unanswered_keepalives = self.unanswered_keepalives.saturating_add(1);
         self.last_keepalive_ms = now_ms;
+    }
+
+    /// The time from the last keepalive to the next: `interval_ms`, or less while the relay may
+    /// have missed one. Never less once enough have gone unanswered to end the session.
+    pub fn keepalive_interval_ms(&self, interval_ms: u64) -> u64 {
+        if (1..MAX_UNANSWERED_KEEPALIVES).contains(&self.unanswered_keepalives) {
+            interval_ms.min(KEEPALIVE_REPLY_MS)
+        } else {
+            interval_ms
+        }
     }
 
     /// The modem was asked for a datagram; `ok` also when there was none.

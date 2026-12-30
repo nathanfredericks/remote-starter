@@ -98,6 +98,8 @@ fn a_silent_relay_is_given_up_sooner_while_something_waits_for_it() {
         for (alert_waits, sessions) in [(false, 1), (true, 2)] {
             let mut module = Module::new().await;
             module.run(MINUTE_MS).await;
+            // No keepalive tells of the silence in this time.
+            module.use_up_data();
             module.relay.answers = Answers::Nothing;
             if alert_waits {
                 module.raise(AlertEvent::RemoteStartExpired).await;
@@ -105,6 +107,18 @@ fn a_silent_relay_is_given_up_sooner_while_something_waits_for_it() {
             module.run(4 * MINUTE_MS).await;
             assert_eq!(module.network.relay.borrow().car_keys.len(), sessions);
         }
+    });
+}
+
+#[test]
+fn a_relay_that_has_forgotten_the_session_gets_a_new_one_within_a_minute_of_a_keepalive() {
+    let interval_ms = crate::PowerGpsConfig::default_config().normal_keepalive_ms;
+    block_on(async {
+        let mut module = Module::new().await;
+        module.run(MINUTE_MS).await;
+        module.relay.answers = Answers::Nothing;
+        module.rest(interval_ms + MINUTE_MS + 5_000).await;
+        assert_eq!(module.network.relay.borrow().car_keys.len(), 2);
     });
 }
 

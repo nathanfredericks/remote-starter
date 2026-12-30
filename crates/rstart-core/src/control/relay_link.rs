@@ -192,11 +192,16 @@ impl<B: Board> RelayLink<B> {
         Ok(())
     }
 
-    /// Whether the last keepalive is `interval_ms` ago, or as long as the current link allows.
-    pub(super) fn keepalive_due(&self, car: &Car<B>, interval_ms: u64) -> bool {
-        let interval_ms = interval_ms.min(self.modem.max_keepalive_ms().unwrap_or(u64::MAX));
+    /// Whether the last keepalive is `interval_ms` ago, or as long as the current link allows. An
+    /// unanswered one is soon followed by the next, except above the data cap.
+    pub(super) fn keepalive_due(&mut self, car: &Car<B>, interval_ms: u64) -> bool {
+        let now_ms = car.now_ms();
+        let mut interval_ms = interval_ms.min(self.modem.max_keepalive_ms().unwrap_or(u64::MAX));
+        if !self.budget.over_cap(now_ms) {
+            interval_ms = self.watch.keepalive_interval_ms(interval_ms);
+        }
         self.last_keepalive_ms
-            .is_none_or(|last_ms| car.now_ms().saturating_sub(last_ms) >= interval_ms)
+            .is_none_or(|last_ms| now_ms.saturating_sub(last_ms) >= interval_ms)
     }
 
     /// Sends a keepalive, which the relay answers. If that fails, the session has ended.
