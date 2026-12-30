@@ -175,6 +175,16 @@ class OpenPort(unittest.TestCase):
         ioctl.assert_called_once_with(mock.ANY, 0x80085402, struct.pack("L", 921600))
         self.assertFalse(termios.tcgetattr(self.mac)[2] & (termios.HUPCL | termios.CRTSCTS))
 
+    def test_empty_lines_wake_the_module_before_the_command(self):
+        port = bench.Port.__new__(bench.Port)
+        port.fd = 7
+        written = []
+        with mock.patch.object(
+            bench.os, "write", lambda _, data: written.append(data)
+        ), mock.patch.object(bench.time, "sleep", lambda _: written.append("pause")):
+            port.send("rest off")
+        self.assertEqual(written, [b"\n\n\n", "pause", b"rest off\n"])
+
 
 if __name__ == "__main__":
     unittest.main()

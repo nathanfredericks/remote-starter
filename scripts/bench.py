@@ -22,6 +22,14 @@ build that stays in the car has no USB console and ignores it.
   python3 scripts/bench.py modem dns        two DNS queries at once, to see whether their replies
                                             arrive joined (relay connected; about 10 seconds)
                                             (both modem commands: Waveshare board only)
+  python3 scripts/bench.py rest on|off      let the parked module sleep for up to 5 s at a time
+  python3 scripts/bench.py rest             the share of time asleep, and the last results
+  python3 scripts/bench.py rest probe 5     10 minutes of 5 s sleeps, with PASS or FAIL at the end;
+                                            `rest probe 5 off` switches the modem off first
+  python3 scripts/bench.py rest count       120,000 short sleeps, in about an hour
+  python3 scripts/bench.py rest hang        a sleep that only the watchdog ends, with a restart
+                                            (all rest commands: Waveshare board only. Any other
+                                            command ends a test)
   python3 scripts/bench.py start            send a start
   python3 scripts/bench.py stop             send a stop
   python3 scripts/bench.py clear            clear a latched fault
@@ -45,7 +53,8 @@ out <name> on and the modem commands, which answer "busy": type them again a lit
 Options:
   --port PATH    serial port (default: the only /dev/cu.usbmodem* or /dev/cu.wchusbserial* found)
   --wait SECS    how long to keep printing the module's answer (default 4; hb stop: 6;
-                 modem dns: 25; start: 60)
+                 modem dns: 25; rest hang: 30; rest probe: 11 minutes; rest count: 2 hours;
+                 start: 60)
 
 The command list lives in crates/firmware-esp32s3/src/bench.rs.
 """
@@ -73,7 +82,19 @@ CRANK_IS_NEXT = r"(?m)^state: WakeWait"
 # The console speed of the Waveshare board. The LilyGo's USB port works at any speed.
 BAUD = 921600
 # How long to print the answer of a command (s), if not DEFAULT_WAIT.
-WAITS = {"start": 60, "hb stop": 6, "modem dns": 25}
+WAITS = {
+    "start": 60,
+    "hb stop": 6,
+    "modem dns": 25,
+    "rest probe": 660,
+    "rest count": 7200,
+    "rest hang": 30,
+}
+# The last line of a report that may come long before that.
+REPORT_ENDS = r"(?m)^--- end ---"
+REPORTS = ("rest probe", "rest count")
+# A module that sleeps loses what wakes it. It is awake this long after the first bytes (s).
+WAKE_S = 0.1
 DEFAULT_WAIT = 4
 
 
@@ -121,6 +142,9 @@ class Port:
         termios.tcflush(self.fd, termios.TCIFLUSH)
 
     def send(self, command):
+        # Empty lines are no command, but they wake a module that sleeps.
+        os.write(self.fd, b"\n\n\n")
+        time.sleep(WAKE_S)
         os.write(self.fd, (command + "\n").encode("ascii"))
 
     def read(self, timeout):
@@ -241,12 +265,14 @@ def main():
         if words == ["countdown"]:
             countdown(port)
             return
+        until = None
         if words != ["log"]:
-            command = " ".join(words)
-            port.send(command)
+            port.send(" ".join(words))
+            name = " ".join(words[:2])
             if wait is None:
-                wait = WAITS.get(command, DEFAULT_WAIT)
-        listen(port, wait)
+                wait = WAITS.get(name, DEFAULT_WAIT)
+            until = REPORT_ENDS if name in REPORTS else None
+        listen(port, wait, until)
     except KeyboardInterrupt:
         pass
     finally:
