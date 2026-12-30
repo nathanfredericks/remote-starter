@@ -4,7 +4,7 @@
 #   scripts/check.sh              everything
 #   scripts/check.sh host         tests, simulator scenarios, lints and format on the Mac
 #   scripts/check.sh firmware     type-checks the bench, car, Wi-Fi and test builds for the LilyGo,
-#                                 and all but the test builds for the Waveshare
+#                                 and all but the stop tests for the Waveshare
 #   scripts/check.sh image        builds the car image for each board and the LilyGo's Wi-Fi image,
 #                                 checks that each fits its update slot and names its build and
 #                                 board, and prints what RAM it needs
@@ -36,10 +36,16 @@ host() {
   # The dry check of the heartbeat alone is another build.
   cargo test --quiet --manifest-path "$FIRMWARE/tests/expander-host/Cargo.toml" --test expander \
     --no-default-features --features bench,test-hb-starve,test-single-path
+  # So is the crash test.
+  cargo test --quiet --manifest-path "$FIRMWARE/tests/expander-host/Cargo.toml" --test expander \
+    --no-default-features --features bench,test-crash
   step "bench script tests"
   PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover --quiet --start-directory scripts
   step "modem driver and update storage tests"
   cargo test --quiet --manifest-path "$FIRMWARE/tests/modem-host/Cargo.toml"
+  # The bench build prints more, so it also asks the modem for more.
+  cargo test --quiet --manifest-path "$FIRMWARE/tests/modem-host/Cargo.toml" --test sim7670g \
+    --features bench
   step "simulator scenarios"
   cargo run --quiet -p rstart-sim --bin rstart_sim -- scenario all
   step "clippy"
@@ -82,12 +88,14 @@ firmware() {
     --features test-hb-starve,test-single-path,test-crank-cap-3s,test-run-cap-30s
   # The build of the first real crank.
   esp_cargo check --release --quiet --features test-kill-1s,test-hb-starve,test-crank-cap-3s
-  # The test builds differ in nothing that a board brings.
-  step "firmware: Waveshare bench, car and Wi-Fi development builds"
+  esp_cargo check --release --quiet --features bench,test-crash
+  # The stop tests differ in nothing that a board brings.
+  step "firmware: Waveshare bench, car, Wi-Fi development and crash test builds"
   esp_cargo check --release --quiet "${WAVESHARE[@]}" --features bench
   esp_cargo check --release --quiet "${WAVESHARE[@]}"
   esp_cargo check --release --quiet "${WAVESHARE[@]}" --features wifi-dev
   esp_cargo check --release --quiet "${WAVESHARE[@]}" --features bench,wifi-dev
+  esp_cargo check --release --quiet "${WAVESHARE[@]}" --features bench,test-crash
 }
 
 # Where every release build of the firmware ends up.

@@ -1,4 +1,4 @@
-//! Test builds for the dry stop runs and first cranks (docs/checks.md). **They never ship.**
+//! Test builds for the dry stop runs, the first cranks and the crash test (docs/checks.md). **They never ship.**
 //!
 //! Each is a cargo feature; the release image has none of them. A test build prints a
 //! banner at boot and in the `sense` report, and does not compile with `prod-secure`.
@@ -10,6 +10,7 @@
 //! | `test-single-path` | Dry check: START is held until the stop under test acts; with `test-hb-starve`, the KILL pin stays an input |
 //! | `test-crank-cap-3s` | KILL 3 s after START-on if the engine does not run by then; `out start on` ends then too |
 //! | `test-run-cap-30s` | The session ends 30 s after START is released |
+//! | `test-crash` | The console has `crash panic`, `crash load` and `crash stack` ([`crate::crash_test`]). Alone: no build that cranks an engine can crash on command |
 //!
 //! `test-kill-1s` and `test-hb-starve` score the stop ([`rstart_core::stop_test`]): PASS if
 //! the START wire dies within 1 s of KILL, or within 3.5 s of the last heartbeat. A wire
@@ -39,10 +40,23 @@ use rstart_core::IgnitionConfig;
         feature = "test-hb-starve",
         feature = "test-single-path",
         feature = "test-crank-cap-3s",
-        feature = "test-run-cap-30s"
+        feature = "test-run-cap-30s",
+        feature = "test-crash"
     )
 ))]
 compile_error!("a test build must never be built with prod-secure");
+
+#[cfg(all(
+    feature = "test-crash",
+    any(
+        feature = "test-kill-1s",
+        feature = "test-hb-starve",
+        feature = "test-single-path",
+        feature = "test-crank-cap-3s",
+        feature = "test-run-cap-30s"
+    )
+))]
+compile_error!("test-crash is a build of its own: leave the other test features out");
 
 #[cfg(all(
     feature = "test-single-path",
@@ -63,7 +77,8 @@ pub const ACTIVE: bool = cfg!(any(
     feature = "test-hb-starve",
     feature = "test-single-path",
     feature = "test-crank-cap-3s",
-    feature = "test-run-cap-30s"
+    feature = "test-run-cap-30s",
+    feature = "test-crash"
 ));
 
 /// Both stops act on every START of a session, each without the other.
@@ -101,6 +116,8 @@ pub const NAMES: &[&str] = &[
     "crank-cap-3s",
     #[cfg(feature = "test-run-cap-30s")]
     "run-cap-30s",
+    #[cfg(feature = "test-crash")]
+    "crash",
 ];
 
 /// The ignition configuration: the release values, changed only by test features.

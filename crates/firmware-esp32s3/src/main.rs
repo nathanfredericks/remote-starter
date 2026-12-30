@@ -40,6 +40,8 @@ mod boards;
 mod can_drivers;
 mod config;
 mod crash;
+#[cfg(feature = "test-crash")]
+mod crash_test;
 mod failsafe;
 mod flash_ota;
 mod inputs_adc;

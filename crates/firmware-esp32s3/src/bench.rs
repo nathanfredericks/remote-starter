@@ -22,12 +22,15 @@
 //! | `start` | Sends a start (the full remote-start session) |
 //! | `stop` | Sends a stop |
 //! | `clear` | Clears a latched fault |
+//! | `crash panic` / `crash load` / `crash stack` | Crashes the firmware by a panic, an illegal load or a stack overflow; refused while no `out` output is on (`test-crash` build only) |
 
 use embassy_sync::blocking_mutex::raw::CriticalSectionRawMutex;
 use embassy_sync::channel::Channel;
 use embassy_time::{Duration, Timer};
 use embedded_io_async::Read;
 
+#[cfg(feature = "test-crash")]
+use crate::crash_test::Crash;
 use crate::mcp23017::Channel as OutputChannel;
 
 /// One parsed bench command.
@@ -57,6 +60,9 @@ pub enum BenchCommand {
     Stop,
     /// `clear`
     ClearFault,
+    /// `crash panic|load|stack`
+    #[cfg(feature = "test-crash")]
+    Crash(Crash),
     /// A line that is not a command.
     Unknown,
 }
@@ -136,6 +142,12 @@ pub fn parse(line: &str) -> BenchCommand {
         ("start", None, None) => BenchCommand::Start,
         ("stop", None, None) => BenchCommand::Stop,
         ("clear", None, None) => BenchCommand::ClearFault,
+        #[cfg(feature = "test-crash")]
+        ("crash", Some("panic"), None) => BenchCommand::Crash(Crash::Panic),
+        #[cfg(feature = "test-crash")]
+        ("crash", Some("load"), None) => BenchCommand::Crash(Crash::Load),
+        #[cfg(feature = "test-crash")]
+        ("crash", Some("stack"), None) => BenchCommand::Crash(Crash::Stack),
         _ => BenchCommand::Unknown,
     }
 }

@@ -11,6 +11,9 @@ mod bench_outputs;
 mod bench_sense;
 mod clock;
 mod console;
+#[cfg(feature = "test-crash")]
+#[path = "../../src/crash_test.rs"]
+mod crash_test;
 #[path = "../../src/mcp23017.rs"]
 mod mcp23017;
 #[path = "../../src/stop_tests.rs"]

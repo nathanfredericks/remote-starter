@@ -542,7 +542,7 @@ fn the_console_does_not_disturb_the_heartbeat_test() {
 
 /// In the car, an engine that keeps cranking must be ended by either stop, whatever became of
 /// the other.
-#[cfg(not(feature = "test-single-path"))]
+#[cfg(all(feature = "test-kill-1s", feature = "test-hb-starve"))]
 #[test]
 fn both_stops_act_on_a_real_crank_and_then_let_go() {
     let _clock = CLOCK.lock().unwrap();
@@ -574,4 +574,34 @@ fn both_stops_act_on_a_real_crank_and_then_let_go() {
         after_start(Some(config::mono_now_ms())),
         testbuild::HEARTBEAT_OFF_MS
     );
+}
+
+#[cfg(not(feature = "test-crash"))]
+#[test]
+fn only_the_crash_test_build_can_crash_on_command() {
+    assert_eq!(bench::parse("crash panic"), BenchCommand::Unknown);
+    assert!(!testbuild::NAMES.contains(&"crash"));
+}
+
+/// The other two crashes would take the tests with them.
+#[cfg(feature = "test-crash")]
+#[test]
+fn a_crash_happens_in_the_tick_and_only_with_an_output_on() {
+    use std::panic::{catch_unwind, AssertUnwindSafe};
+
+    let _clock = CLOCK.lock().unwrap();
+    let mut bench = Bench::new();
+    for crash in ["crash panic", "crash load", "crash stack"] {
+        run(bench.type_line(crash));
+        let printed = PRINTED.take();
+        assert!(printed.contains("crash: not run"), "{printed}");
+    }
+    assert_eq!(bench::parse("crash"), BenchCommand::Unknown);
+
+    run(bench.type_line("out m on"));
+    type_only("crash panic");
+    let tick = catch_unwind(AssertUnwindSafe(|| run(bench.tick(false))));
+    assert_eq!(tick.unwrap_err().downcast_ref(), Some(&"crash test"));
+    assert_eq!(bench.outputs(), OutputMask::M);
+    assert!(testbuild::ACTIVE);
 }

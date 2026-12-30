@@ -25,6 +25,9 @@ build that stays in the car has no USB console and ignores it.
   python3 scripts/bench.py start            send a start
   python3 scripts/bench.py stop             send a stop
   python3 scripts/bench.py clear            clear a latched fault
+  python3 scripts/bench.py crash panic|load|stack
+                                            crash the firmware while an output is on
+                                            (needs the build with test-crash; never in the car)
   python3 scripts/bench.py countdown        spoken 20 s countdown, then 3 starts 30 s apart
                                             (needs the build with test-kill-1s,
                                             test-hb-starve and test-crank-cap-3s);

@@ -9,12 +9,14 @@ license = "MIT"
 publish = false
 
 # Named here only because the included files have code for them. The stop tests are those of the
-# build for a real crank. scripts/check.sh also runs those of the heartbeat's dry check.
+# build for a real crank. scripts/check.sh also runs those of the heartbeat's dry
+# check, and the build of the crash test.
 [features]
 default = ["bench", "test-kill-1s", "test-hb-starve", "test-crank-cap-3s"]
 bench = []
 prod-secure = []
 test-crank-cap-3s = []
+test-crash = []
 test-hb-starve = []
 test-kill-1s = []
 test-run-cap-30s = []

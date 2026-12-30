@@ -175,6 +175,8 @@ impl BenchConsole {
             BenchCommand::Sense => {
                 print_sense(state, self.outputs.held(), &mut self.main_loop, drivers)
             }
+            #[cfg(feature = "test-crash")]
+            BenchCommand::Crash(crash) => self.run_crash(crash),
             BenchCommand::Help => println!("{}", bench::HELP),
             BenchCommand::Unknown => println!("unknown command; {}", bench::HELP),
         }
@@ -223,6 +225,17 @@ impl BenchConsole {
                 }
             ),
         }
+    }
+
+    /// Crashes here, in the safety tick. Without an output on, the test would show nothing.
+    #[cfg(feature = "test-crash")]
+    fn run_crash(&self, crash: crate::crash_test::Crash) {
+        if self.outputs.held() == OutputMask::NONE {
+            println!("crash: not run, no output is on; type out m on first");
+            return;
+        }
+        println!("crash test: {:?}", crash);
+        crate::crash_test::crash_now(crash);
     }
 
     fn run_heartbeat(&mut self, stop: bool) {

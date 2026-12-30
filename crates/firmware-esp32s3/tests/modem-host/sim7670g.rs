@@ -687,6 +687,61 @@ fn an_apn_that_the_modem_replaces_when_the_sim_starts_is_put_right() {
     }
 }
 
+/// What was printed about the APN, in order.
+#[cfg(feature = "bench")]
+fn apn_lines() -> Vec<String> {
+    let lines = LOG.take().into_iter();
+    lines.filter(|line| line.contains("modem: APN")).collect()
+}
+
+#[cfg(feature = "bench")]
+#[test]
+fn a_bench_build_prints_the_apn_before_and_after_the_sim_starts_and_when_it_writes_it() {
+    let (_clock, modem, mut driver) = driver();
+    modem.borrow_mut().sim_apn = Some("other");
+    assert_eq!(run(driver.power_on()), Ok(()));
+    assert_eq!(
+        apn_lines(),
+        [
+            "modem: APN after the start: +CGDCONT: 1,\"IP\",\"test\",\"0.0.0.0\",0,0,,,,",
+            "modem: APN with the SIM ready: +CGDCONT: 1,\"IP\",\"other\",\"0.0.0.0\",0,0,,,,",
+            "modem: APN written by the driver: \"test\"",
+        ]
+    );
+    // The modem runs on, so nothing has just started.
+    assert_eq!(run(driver.power_on()), Ok(()));
+    let lines = apn_lines();
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert!(lines[0].contains("with the SIM ready"));
+}
+
+#[cfg(feature = "bench")]
+#[test]
+fn an_apn_that_cannot_be_read_never_fails_the_start() {
+    for reply in [None, Some("\r\nERROR\r\n"), Some("\r\nOK\r\n")] {
+        let (_clock, modem, mut driver) = driver();
+        modem.borrow_mut().fault("AT+CGDCONT?", reply, 1);
+        assert_eq!(run(driver.power_on()), Ok(()));
+        let lines = apn_lines();
+        let expected = match reply {
+            Some("\r\nOK\r\n") => "after the start: no entry 1",
+            _ => "after the start: no answer",
+        };
+        assert!(lines[0].contains(expected), "{lines:?}");
+        assert!(lines[1].contains("\"test\""), "{lines:?}");
+    }
+}
+
+#[cfg(not(feature = "bench"))]
+#[test]
+fn a_car_build_asks_for_the_apn_once_and_prints_nothing_about_it() {
+    let (_clock, modem, mut driver) = driver();
+    modem.borrow_mut().stored_apn = "other".into();
+    assert_eq!(run(driver.power_on()), Ok(()));
+    assert_eq!(modem.borrow().count("AT+CGDCONT?"), 1);
+    assert!(!was_logged("APN"));
+}
+
 #[test]
 fn an_apn_that_cannot_be_stored_does_not_leave_the_radio_off() {
     let (_clock, modem, mut driver) = driver();

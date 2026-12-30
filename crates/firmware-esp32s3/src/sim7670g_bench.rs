@@ -1,5 +1,6 @@
-//! The tests of the bench console that need the `SIM7670G`: its supply voltage, and whether it joins
-//! datagrams that arrive together. Compiled only with the `bench` feature.
+//! What a bench build adds to the `SIM7670G` driver: it prints the APN that the modem has stored, its
+//! supply voltage, and whether it joins datagrams that arrive together. Compiled only with the
+//! `bench` feature.
 
 use core::fmt::Write as _;
 
@@ -137,6 +138,19 @@ impl<U: Read + Write, S: OutputPin> Sim7670g<'_, U, S> {
             }
         }
         Ok(n)
+    }
+}
+
+/// Prints entry 1 of the `answer` to `AT+CGDCONT?` as the modem wrote it.
+pub fn print_apn(when: &str, answer: Result<&[u8], HalError>) {
+    let entry = answer.map(|reply| {
+        let mut lines = reply.split(|&b| b == b'\n').map(<[u8]>::trim_ascii);
+        let line = lines.find(|line| line.starts_with(b"+CGDCONT: 1,"));
+        line.map_or("no entry 1", |l| core::str::from_utf8(l).unwrap_or("?"))
+    });
+    match entry {
+        Ok(entry) => println!("modem: APN {when}: {entry}"),
+        Err(e) => println!("modem: APN {when}: no answer to AT+CGDCONT? ({e:?})"),
     }
 }
 

@@ -138,6 +138,8 @@ impl<'a, U: Read + Write, S: OutputPin> Sim7670g<'a, U, S> {
             self.power_off().await?;
         }
         let supply = self.supply.as_mut().ok_or(HalError::Unsupported)?;
+        #[cfg(feature = "bench")]
+        let was_off = matches!(self.power, Power::Off(_));
         if let Power::Off(since) = self.power {
             Timer::at(since + Duration::from_millis(OFF_MS)).await;
             supply.set_high().map_err(|_| HalError::IoError)?;
@@ -151,6 +153,12 @@ impl<'a, U: Read + Write, S: OutputPin> Sim7670g<'a, U, S> {
 
         self.at.send_at(b"ATE0", t.at_short_timeout_ms).await?;
         self.at.send_at(b"AT+CMEE=1", t.at_short_timeout_ms).await?;
+        #[cfg(feature = "bench")]
+        if was_off {
+            let answer = self.at.send_at(b"AT+CGDCONT?", t.at_medium_timeout_ms);
+            let answer = answer.await.map(|n| &self.at.rx_buf[..n]);
+            bench::print_apn("after the start", answer);
+        }
         self.gnss_off().await;
         // eDRX off: a long paging cycle could outlast the relay's 15 s challenge TTL. A refusal is
         // not fatal; it is kept for the bench `sense` output.
@@ -215,7 +223,10 @@ impl<'a, U: Read + Write, S: OutputPin> Sim7670g<'a, U, S> {
         let _ = write!(wanted, "+CGDCONT: 1,\"IP\",\"{apn}\"");
         let wanted = wanted.as_bytes();
 
-        let n = self.at.send_at(b"AT+CGDCONT?", med_ms).await?;
+        let answer = self.at.send_at(b"AT+CGDCONT?", med_ms).await;
+        #[cfg(feature = "bench")]
+        bench::print_apn("with the SIM ready", answer.map(|n| &self.at.rx_buf[..n]));
+        let n = answer?;
         let is_stored = self.at.rx_buf[..n].split(|&b| b == b'\n').any(|line| {
             line.get(..wanted.len())
                 .is_some_and(|start| start.eq_ignore_ascii_case(wanted))
@@ -225,6 +236,10 @@ impl<'a, U: Read + Write, S: OutputPin> Sim7670g<'a, U, S> {
             let mut cmd: StackBuf<96> = StackBuf::new();
             let _ = write!(cmd, "AT+CGDCONT=1,\"IP\",\"{apn}\"");
             let written = self.at.send_at(cmd.as_bytes(), med_ms).await;
+            #[cfg(feature = "bench")]
+            if written.is_ok() {
+                esp_println::println!("modem: APN written by the driver: \"{apn}\"");
+            }
             self.switch_radio_on().await?;
             written?;
         }

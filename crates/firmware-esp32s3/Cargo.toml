@@ -39,8 +39,9 @@ board-waveshare = []
 bench = ["rstart-core/bench"]
 # Production build: does not compile together with a development feature.
 prod-secure = []
-# Test builds for the dry stop runs and first cranks (docs/checks.md). They never ship: each one prints a
-# banner at boot, each turns on `bench`, and none compiles together with `prod-secure`.
+# Test builds for the dry stop runs, the first cranks and the crash test (docs/checks.md). They never
+# ship: each one prints a banner at boot, each turns on `bench`, and none compiles together with
+# `prod-secure`.
 # KILL is driven low 1.0 s after the START output turns on.
 test-kill-1s = ["bench"]
 # The heartbeat stops when the START output turns on.
@@ -52,6 +53,8 @@ test-single-path = ["bench"]
 test-crank-cap-3s = ["bench"]
 # The session ends 30 s after START is released.
 test-run-cap-30s = ["bench"]
+# Bench commands that crash the firmware with an output on. Not together with the builds above.
+test-crash = ["bench"]
 # Dev-only Wi-Fi station uplink (src/wifi_link.rs), on only while parked. Needs RSTART_WIFI_SSID
 # and RSTART_WIFI_PASS at build time, prints a banner at boot and fails to build with `prod-secure`.
 wifi-dev = ["dep:embassy-net", "esp-radio/wifi", "esp-radio/coex"]

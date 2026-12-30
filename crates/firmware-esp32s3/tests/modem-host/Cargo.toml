@@ -8,7 +8,8 @@ edition = "2021"
 license = "MIT"
 publish = false
 
-# Named here only because the drivers have code for them.
+# Named here because the drivers have code for them. scripts/check.sh runs the tests of the SIM7670G
+# without `bench`, as in the car, and with it.
 [features]
 bench = []
 wifi-dev = []
