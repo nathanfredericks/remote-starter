@@ -13,6 +13,8 @@ pub const HIBERNATE_SLEEP_S: u32 = 15 * 60;
 const TELL_AGAIN_MS: u64 = 10_000;
 /// How long a sleep waits after the starter has turned (ms). By then the alternator charges.
 const AFTER_CRANK_MS: u64 = 10_000;
+/// The longest look at the battery that a START wire can bring (ms).
+const LOOK_MAX_MS: u64 = 60_000;
 
 impl<B: Board> Controller<B> {
     /// Whether a deep sleep that is due may begin now: with the car parked, and no output, command,
@@ -28,18 +30,27 @@ impl<B: Board> Controller<B> {
     /// The short look at the battery after a deep sleep, with the modem off. When there is nothing
     /// new the module sleeps on, and nothing was written to flash: hundreds of looks in a row would
     /// wear it out. `None` when the pass goes on.
+    ///
+    /// When the starter turns, the look goes on until the alternator charges. A sense wire that is
+    /// always high makes it no longer than [`LOOK_MAX_MS`].
     pub(super) async fn look_at_battery(&mut self) -> Option<Next> {
         let locked_out = self.battery.start_locked_out();
-        while self.battery.tier() == BatteryTier::SelfHibernating && !self.battery.has_level() {
+        let end_ms = self.car.now_ms().saturating_add(LOOK_MAX_MS);
+        let mut not_before_ms = 0;
+        while self.battery.tier() == BatteryTier::SelfHibernating
+            && (!self.battery.has_level() || self.car.now_ms() < not_before_ms)
+        {
             self.car.idle().await;
             self.car.tick().await;
             self.watch_battery().await;
+            if self.car.state.snap.start_sense {
+                not_before_ms = end_ms.min(self.car.now_ms() + AFTER_CRANK_MS);
+            }
         }
         let save_age_s = self.save_age_s();
         let alert_is_due = !self.journal.alerts_settled() && save_age_s >= ALERT_RETRY_S;
         let is_unchanged = self.battery.tier() == BatteryTier::SelfHibernating
             && self.battery.start_locked_out() == locked_out
-            && !self.car.state.snap.start_sense
             && !self.car.state.has_alert();
         if is_unchanged && !alert_is_due {
             self.switch_everything_off().await;

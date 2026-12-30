@@ -451,6 +451,28 @@ fn a_start_sense_wire_that_is_always_high_does_not_hold_up_a_sleep_for_long() {
     });
 }
 
+/// It is not taken for someone who starts the engine at every look.
+#[test]
+fn a_start_sense_wire_that_is_always_high_makes_no_look_write_or_connect() {
+    block_on(async {
+        let mut module = Module::new().await;
+        module.network.out_of_reach.set(true);
+        module.world.vbat_mv.set(LOW_MV);
+        module.rest(AWAKE_MS - 10_000).await;
+        // The relay does not have the last notice.
+        let mut next = module.run_to_end(MINUTE_MS).await;
+        for _ in 0..10 {
+            module = wake(module, next).await;
+            module.world.start_stuck.set(true);
+            next = module.controller.pass().await;
+            assert!(matches!(next, Next::Sleep { .. }), "{next:?}");
+            assert!(uptime_ms(module.world.now_ms()) < 65_000);
+            assert_eq!(module.world.flash_writes.get(), 0);
+            assert!(module.network.calls_of("power_on").is_empty());
+        }
+    });
+}
+
 /// Whatever goes on when the hour ends goes on to its own end.
 #[test]
 fn a_sleep_waits_for_a_command_an_update_and_the_bluetooth_window() {
@@ -569,6 +591,7 @@ fn a_sleep_waits_for_a_fob_press() {
             if module.pass().await == ASLEEP {
                 break;
             }
+            assert!(module.world.now_ms() < end_ms + MINUTE_MS);
         }
         assert!(accepted > 5);
         assert_eq!(module.world.presses.borrow().len(), 2 * accepted);
