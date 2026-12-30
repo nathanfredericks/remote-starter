@@ -313,10 +313,13 @@ pub struct CanProfileConfig {
     pub warmup_threshold_c: i16,
     /// Minimum RPM required before any fuel, coolant or MAF request is sent.
     pub can_tx_min_rpm: u16,
-    /// Quiet window: while parked, CAN power is switched off once neither bus has carried a
-    /// frame for this long (ms). On the 2009 sedan this was designed for, HS-CAN stops about
+    /// Quiet window after a drive or a session: while parked, CAN power is switched off once
+    /// neither bus has carried a frame for this long (ms). On the 2009 sedan this was designed for, HS-CAN stops about
     /// 9 s after key-off and MS-CAN about 7 s after the last lock event, so 60 s is ample.
     pub can_quiet_poweroff_ms: u64,
+    /// The quiet window when a parked listen found the bus awake (ms). The longest gap between two
+    /// frames of an awake bus was 111 ms on the 2009 sedan this was designed for.
+    pub can_quiet_after_listen_ms: u64,
     /// While parked with CAN power off, CAN is powered for a short listen this often (ms),
     /// so a lock or door change made while the car was asleep is seen: the car's own bus
     /// stays awake for a while after such a change. `0` switches the listen off.
@@ -326,7 +329,8 @@ pub struct CanProfileConfig {
     /// bus (docs/checks.md).
     pub can_parked_sample_interval_ms: u64,
     /// Length of each parked listen (ms). A frame inside it keeps CAN on until the quiet
-    /// window has passed.
+    /// window has passed. The CAN boards hear nothing for about the first 17 ms, and the rest is
+    /// longer than any gap between two frames of an awake bus.
     pub can_parked_sample_ms: u64,
     /// Longest time CAN stays on in one go while parked, however much the buses talk (ms). It
     /// saves current only while the regular parked listens are stopped (low battery): otherwise
@@ -411,8 +415,9 @@ impl CanProfileConfig {
             warmup_threshold_c: 55,
             can_tx_min_rpm: 400,
             can_quiet_poweroff_ms: 60_000,
+            can_quiet_after_listen_ms: 5_000,
             can_parked_sample_interval_ms: 5_000,
-            can_parked_sample_ms: 400,
+            can_parked_sample_ms: 170,
             can_parked_on_max_ms: 300_000,
             own_wake_window_ms: 20_000,
             drove_speed_threshold_kmh: 5,

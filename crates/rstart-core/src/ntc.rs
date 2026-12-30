@@ -97,6 +97,8 @@ pub fn cabin_c_x10_from_mv(mv: u16, cfg: &NtcConfig) -> Result<i16, NtcError> {
 pub const CABIN_POWER_UP_MS: u64 = 100;
 /// Periodic read interval while the engine is running (ms).
 pub const CABIN_RUNNING_INTERVAL_MS: u64 = 30_000;
+/// Time from one read to the next while the car is parked (ms).
+pub const CABIN_PARKED_INTERVAL_MS: u64 = 15 * 60_000;
 /// Minimum spacing between two reads (ms).
 pub const CABIN_MIN_READ_SPACING_MS: u64 = 2_000;
 /// A read that has not completed this long after it started counts as failed (ms).
@@ -158,7 +160,7 @@ impl CabinSensor {
         }
     }
 
-    /// Requests one read (e.g. ahead of a parked keepalive). Ignored while one is in flight.
+    /// Requests one read, for a parked car. Ignored while one is in flight.
     pub fn request_read(&mut self) {
         self.want_read = true;
     }

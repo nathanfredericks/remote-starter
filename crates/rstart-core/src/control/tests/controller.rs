@@ -260,7 +260,7 @@ fn the_cabin_is_measured_now_and_then_and_its_sensor_is_off_between() {
         assert!(!module.world.aux_on.get());
         let writes = module.world.aux_writes.get();
         module.rest(30 * MINUTE_MS).await;
-        assert_eq!(module.world.aux_writes.get() - writes, 20);
+        assert_eq!(module.world.aux_writes.get() - writes, 4);
 
         let mut module = Module::with(|settings| settings.has_cabin_sensor = false).await;
         module.run(5_000).await;

@@ -138,6 +138,8 @@ pub struct VehicleCanState {
     parked_on_since_ms: Option<u64>,
     /// Start of the parked listen in progress, until a frame arrives or it ends.
     sample_started_ms: Option<u64>,
+    /// CAN is on because of a parked listen.
+    on_for_listen: bool,
     next_sample_ms: u64,
     parked_sampling: bool,
     /// One parked listen is wanted whatever `parked_sampling` says.
@@ -205,6 +207,7 @@ impl VehicleCanState {
             powered_ms: 0,
             parked_on_since_ms: None,
             sample_started_ms: None,
+            on_for_listen: false,
             next_sample_ms: 0,
             parked_sampling: true,
             listen_requested: false,
@@ -694,8 +697,9 @@ impl VehicleCanState {
     /// - ON whenever `keep_on` (not parked).
     /// - Otherwise it stays on while frames are present and is switched OFF once neither
     ///   bus has carried a frame for `config.can_quiet_poweroff_ms` (the quiet window), so
-    ///   lock and door changes made after parking are still seen until the car sleeps. It is
-    ///   switched OFF in any case after `config.can_parked_on_max_ms`.
+    ///   lock and door changes made after parking are still seen until the car sleeps. After a
+    ///   parked listen the window is `config.can_quiet_after_listen_ms`. It is switched OFF in
+    ///   any case after `config.can_parked_on_max_ms`.
     /// - Once off, it is powered for `config.can_parked_sample_ms` every
     ///   `config.can_parked_sample_interval_ms` (the parked listen), and stays on if a
     ///   frame arrives, so a change made while the car slept is seen too. A lock press that the
@@ -715,6 +719,7 @@ impl VehicleCanState {
         if keep_on {
             self.parked_on_since_ms = None;
             self.sample_started_ms = None;
+            self.on_for_listen = false;
             if !self.can_powered {
                 can.set_power(true).await?;
                 self.can_powered = true;
@@ -725,12 +730,14 @@ impl VehicleCanState {
             let parked_on_since = *self.parked_on_since_ms.get_or_insert(now_ms);
             let too_long =
                 now_ms.saturating_sub(parked_on_since) >= self.config.can_parked_on_max_ms;
+            let quiet_window_ms = if self.on_for_listen {
+                self.config.can_quiet_after_listen_ms
+            } else {
+                self.config.can_quiet_poweroff_ms
+            };
             let quiet = match self.sample_started_ms {
                 Some(started) => now_ms.saturating_sub(started) >= self.config.can_parked_sample_ms,
-                None => {
-                    now_ms.saturating_sub(self.last_activity_ms)
-                        >= self.config.can_quiet_poweroff_ms
-                }
+                None => now_ms.saturating_sub(self.last_activity_ms) >= quiet_window_ms,
             };
             if quiet || too_long {
                 can.set_power(false).await?;
@@ -759,6 +766,7 @@ impl VehicleCanState {
             self.powered_ms = now_ms;
             self.last_activity_ms = now_ms;
             self.sample_started_ms = Some(now_ms);
+            self.on_for_listen = true;
         }
         Ok(())
     }
@@ -1044,6 +1052,31 @@ mod tests {
         block_on(can.update_power(3_000, true, &mut NullCan)).unwrap();
         block_on(can.update_power(9_000, true, &mut NullCan)).unwrap();
         assert_eq!(can.engine_view(9_000).last_listen_ms, Some(9_000));
+    }
+
+    #[test]
+    fn a_parked_listen_finds_an_awake_bus_and_ends_soon_after_it_sleeps() {
+        // From recordings of the car, and how long the CAN boards take to hear anything.
+        const LONGEST_GAP_MS: u64 = 111;
+        const POWER_UP_MS: u64 = 17;
+        const AWAKE_MS: u64 = 6_000;
+        const T: u64 = 1_000_000;
+        for first_ms in 0..LONGEST_GAP_MS {
+            let mut can = VehicleCanState::new();
+            let mut on_ms = 0;
+            for t in T..T + 20_000 {
+                block_on(can.update_power(t, false, &mut NullCan)).unwrap();
+                on_ms += u64::from(can.can_powered);
+                let is_sent = (t - T) % LONGEST_GAP_MS == first_ms && t < T + AWAKE_MS;
+                if is_sent && can.can_powered && t >= can.powered_ms + POWER_UP_MS {
+                    can.on_frame(CanBusId::Ms, hs_frame(0x041), t);
+                }
+            }
+            assert!(
+                (AWAKE_MS + 4_500..AWAKE_MS + 5_500).contains(&on_ms),
+                "{first_ms}: {on_ms}"
+            );
+        }
     }
 
     #[test]
@@ -1942,7 +1975,7 @@ mod tests {
             let (every, len, quiet) = (
                 cfg.can_parked_sample_interval_ms,
                 cfg.can_parked_sample_ms,
-                cfg.can_quiet_poweroff_ms,
+                cfg.can_quiet_after_listen_ms,
             );
             assert!(every > len && len > 0);
 

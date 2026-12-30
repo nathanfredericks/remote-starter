@@ -11,6 +11,7 @@ use relay_server::{
     spawn_relay, RecordingAlertNotifier, RelayCommandResult, RelayConfig, RelayHandle,
 };
 use rstart_ble_ota::{BleCentralTransport, BleOtaClient, FirmwarePush};
+use rstart_core::ntc::CABIN_PARKED_INTERVAL_MS;
 use rstart_core::{
     BatteryTier, BleRadio, FobCommand, GnssFix, IgnitionConfig, IgnitionState, OtaState,
     OutputMask, PowerGpsConfig, SelfTestFailure, StateStore, TripStore, VehicleCanState,
@@ -1310,21 +1311,6 @@ async fn scenario_14_trunk_release() -> Result<String, String> {
     veh.tick(1_000).await;
     veh.tick(1_800_000).await;
     check(veh.battery().start_locked_out(), "start locked out")?;
-    // The periodic CAN listen is off in the lockout, so each challenge starts one. The command comes
-    // before that listen is over, so it serves the next command here.
-    let out = send_outcome(
-        &relay,
-        &mut veh,
-        &ios_sk,
-        &mut counter,
-        Command::TrunkRelease,
-    )
-    .await?;
-    check(
-        out == CommandOutcome::Refused(RefusalReason::NotParked),
-        "trunk refused while the bus is not known to be quiet",
-    )?;
-    veh.tick(2_000).await;
     let out = send_outcome(
         &relay,
         &mut veh,
@@ -2430,8 +2416,8 @@ async fn scenario_24_cabin_telemetry() -> Result<String, String> {
         .state
         .can
         .restore_cached_fuel(140, Some(now_ms));
-    // The module reads the sensor once per keepalive while parked.
-    veh.tick(181_000).await;
+    // The time from one reading of a parked car's sensor to the next.
+    veh.tick(CABIN_PARKED_INTERVAL_MS + 1_000).await;
     let (_, snap) = completed(
         run_signed_command(
             &relay,

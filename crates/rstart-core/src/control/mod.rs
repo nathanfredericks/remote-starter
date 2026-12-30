@@ -30,7 +30,7 @@ use rstart_proto::{
     AlertEvent, FaultCode, LogBody, LogEvent, OtaChunkReq, Packet, TelemetrySnapshot,
 };
 
-use crate::ntc::CABIN_POWER_UP_MS;
+use crate::ntc::CABIN_PARKED_INTERVAL_MS;
 use crate::restarts::RestartGate;
 use crate::snapshot::{build_snapshot, TelemetryCadence};
 use crate::{
@@ -304,13 +304,8 @@ impl<B: Board> Controller<B> {
         let (now_ms, can) = (self.car.now_ms(), &self.car.state.can);
         let engine_running = can.rpm > can.config().can_tx_min_rpm;
         if self.is_parked() {
-            // Early enough for the next keepalive.
-            let interval_ms = self
-                .battery
-                .recommended_keepalive_ms()
-                .saturating_sub(CABIN_POWER_UP_MS + 500);
-            let asked_ms = self.cabin_asked_ms;
-            if asked_ms.is_none_or(|at_ms| now_ms.saturating_sub(at_ms) >= interval_ms) {
+            let is_due = |at_ms: u64| now_ms.saturating_sub(at_ms) >= CABIN_PARKED_INTERVAL_MS;
+            if self.cabin_asked_ms.is_none_or(is_due) {
                 self.cabin_asked_ms = Some(now_ms);
                 self.cabin.request_read();
             }
