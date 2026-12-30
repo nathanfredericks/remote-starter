@@ -167,6 +167,7 @@ fn print_can<SPI, PWR>(state: &CarState, can: &DualCanBus<SPI, PWR>) {
             ""
         }
     );
+    println!("longest gap between frames: {} ms", can.longest_gap_ms);
     match state.engine.rpm {
         Some(rpm) => println!("rpm: {}", rpm),
         None => println!("rpm: no reply"),

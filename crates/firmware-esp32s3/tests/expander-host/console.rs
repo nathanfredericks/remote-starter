@@ -39,6 +39,7 @@ pub mod can_drivers {
     pub struct DualCanBus<SPI, PWR> {
         pub hs_rx_count: u32,
         pub ms_rx_count: u32,
+        pub longest_gap_ms: u64,
         pub parts: (SPI, PWR),
     }
 

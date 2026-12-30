@@ -11,26 +11,39 @@
 //!
 //! # Power sequencing
 //! No pin may drive an unpowered chip. Powering down stops `TWAI`, turns the output drivers
-//! of the [`DrivenPins`] off, and only then switches the rail off. Powering up
+//! of the [`CanPins`] off, and only then switches the rail off. Powering up
 //! does the reverse: rail on, wait, `TWAI`, then SPI with CS idle high.
+//!
+//! While the rail is off, pull-downs in the ESP32 keep the pins from floating; they cannot feed the
+//! unpowered chips. `TWAI` TX has none: the transceiver holds it with its own pull-up resistor to the
+//! rail, and a low level there while the rail falls would send a pulse to the car's bus.
 
 use core::task::Poll;
 
 use embassy_futures::poll_once;
-use embassy_time::{with_timeout, Duration, Timer};
+use embassy_time::{with_timeout, Duration, Instant, Timer};
 use embedded_can::Frame;
 use embedded_hal::digital::OutputPin;
 use embedded_hal_async::spi::{Operation, SpiBus, SpiDevice};
 use esp_hal::twai::{EspTwaiFrame, StandardId, Twai, TwaiConfiguration};
 use rstart_core::{CanBus, CanBusId, CanFrame, HalError};
 
-/// `GPIO` numbers of the pins that drive the CAN chips.
-pub struct DrivenPins {
+/// `GPIO` numbers of the pins at the CAN chips, except the body bus's MISO, whose pull-down is
+/// always on.
+pub struct CanPins {
     pub twai_tx: u8,
+    pub twai_rx: u8,
     /// The body bus's SPI pins.
     pub sck: u8,
     pub mosi: u8,
     pub cs: u8,
+}
+
+/// Switches the pull-down resistor of one pin.
+fn set_pull_down(gpio: u8, on: bool) {
+    esp_hal::peripherals::IO_MUX::regs()
+        .gpio(usize::from(gpio))
+        .modify(|_, w| w.fun_wpd().bit(on));
 }
 
 /// Turns the output driver of one pin on or off without touching what is routed to it.
@@ -425,13 +438,16 @@ impl EspTwai {
     }
 }
 
+/// A pause this long means that both buses slept (ms).
+const SLEEP_GAP_MS: u64 = 1_000;
+
 /// Dual-bus CAN manager implementing [`rstart_core::CanBus`] with the active-low
 /// `CAN_PWR_EN` switch.
 pub struct DualCanBus<SPI, PWR> {
     hs: EspTwai,
     ms: Mcp2515<SPI>,
     pwr_en_active_low: PWR,
-    driven_pins: DrivenPins,
+    pins: CanPins,
     powered: bool,
     ms_ok: bool,
     /// The last start-up result of the `MCP2515` that was printed.
@@ -440,6 +456,10 @@ pub struct DualCanBus<SPI, PWR> {
     pub hs_rx_count: u32,
     /// Body-bus frames received since boot.
     pub ms_rx_count: u32,
+    /// The longest time between two frames, on whichever bus, while a bus was awake (ms, since
+    /// boot). A parked listen must be longer than this.
+    pub longest_gap_ms: u64,
+    last_rx: Option<Instant>,
 }
 
 impl<SPI, PWR> DualCanBus<SPI, PWR>
@@ -454,18 +474,38 @@ where
         hs: EspTwai,
         ms: Mcp2515<SPI>,
         pwr_en_active_low: PWR,
-        driven_pins: DrivenPins,
+        pins: CanPins,
     ) -> Self {
         Self {
             hs,
             ms,
             pwr_en_active_low,
-            driven_pins,
+            pins,
             powered: true,
             ms_ok: false,
             ms_printed_ok: true,
             hs_rx_count: 0,
             ms_rx_count: 0,
+            longest_gap_ms: 0,
+            last_rx: None,
+        }
+    }
+
+    fn note_frame(&mut self) {
+        let now = Instant::now();
+        let gap_ms = self
+            .last_rx
+            .replace(now)
+            .map_or(0, |last| (now - last).as_millis());
+        if gap_ms < SLEEP_GAP_MS {
+            self.longest_gap_ms = self.longest_gap_ms.max(gap_ms);
+        }
+    }
+
+    fn set_pull_downs(&self, on: bool) {
+        let pins = &self.pins;
+        for gpio in [pins.twai_rx, pins.sck, pins.mosi, pins.cs] {
+            set_pull_down(gpio, on);
         }
     }
 }
@@ -494,16 +534,18 @@ where
         }
         if on {
             // Rail on (active low), wait, then TWAI, then SPI with CS idle high.
+            self.set_pull_downs(false);
             self.pwr_en_active_low
                 .set_low()
                 .map_err(|_| HalError::IoError)?;
             Timer::after(Duration::from_millis(10)).await;
-            set_pin_drive(self.driven_pins.twai_tx, true);
+            set_pin_drive(self.pins.twai_tx, true);
             self.hs.start();
-            set_pin_drive(self.driven_pins.cs, true);
-            set_pin_drive(self.driven_pins.sck, true);
-            set_pin_drive(self.driven_pins.mosi, true);
+            set_pin_drive(self.pins.cs, true);
+            set_pin_drive(self.pins.sck, true);
+            set_pin_drive(self.pins.mosi, true);
             self.powered = true;
+            self.last_rx = None;
             // The engine bus works without the body bus: a missing or misconfigured
             // MCP2515 only loses lock and door state.
             self.ms_ok = self.ms.init_listen_only().await.is_ok();
@@ -521,13 +563,14 @@ where
         } else {
             // Stop TWAI, make every driven pin an input, then switch the rail off.
             self.hs.stop();
-            set_pin_drive(self.driven_pins.twai_tx, false);
-            set_pin_drive(self.driven_pins.sck, false);
-            set_pin_drive(self.driven_pins.mosi, false);
-            set_pin_drive(self.driven_pins.cs, false);
+            set_pin_drive(self.pins.twai_tx, false);
+            set_pin_drive(self.pins.sck, false);
+            set_pin_drive(self.pins.mosi, false);
+            set_pin_drive(self.pins.cs, false);
             self.pwr_en_active_low
                 .set_high()
                 .map_err(|_| HalError::IoError)?;
+            self.set_pull_downs(true);
             self.powered = false;
             self.ms_ok = false;
         }
@@ -540,11 +583,13 @@ where
         }
         if let Some(frame) = self.hs.try_recv() {
             self.hs_rx_count = self.hs_rx_count.wrapping_add(1);
+            self.note_frame();
             return Some((CanBusId::Hs, frame));
         }
         if self.ms_ok {
             if let Ok(Some(frame)) = self.ms.try_recv_frame().await {
                 self.ms_rx_count = self.ms_rx_count.wrapping_add(1);
+                self.note_frame();
                 return Some((CanBusId::Ms, frame));
             }
         }

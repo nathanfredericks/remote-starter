@@ -93,7 +93,7 @@ use crate::bench_console::BenchConsole;
 use crate::ble_driver::EspBleRadio;
 use crate::board::{EmbassyClock, EspAlive, EspBoard, EspCsprng};
 use crate::boards::{Console, ModemPower};
-use crate::can_drivers::{CsSpiDevice, DrivenPins, DualCanBus, EspTwai, Mcp2515};
+use crate::can_drivers::{CsSpiDevice, CanPins, DualCanBus, EspTwai, Mcp2515};
 use crate::config::{
     BoardHardwareConfig, FIRMWARE_VERSION, RSTART_APN, RSTART_BLE_CLIENT_STATIC_PUB,
     RSTART_CLIENT_VERIFYING_PUB, RSTART_DEVICE_ID, RSTART_DEVICE_STATIC_PRIV,
@@ -273,8 +273,9 @@ async fn main(spawner: Spawner) {
     //    an unpowered chip; the proper power-down sequence then runs before the main loop
     //    starts.
     //    Engine bus: TWAI 500 kbit/s. Body bus: MCP2515 on SPI2, no INT.
-    let driven_pins = DrivenPins {
+    let can_pins = CanPins {
         twai_tx: parts.can_tx.number(),
+        twai_rx: parts.can_rx.number(),
         sck: parts.sck.number(),
         mosi: parts.mosi.number(),
         cs: parts.cs.number(),
@@ -312,7 +313,7 @@ async fn main(spawner: Spawner) {
         hw_cfg.ms_can_bitrate,
     )
     .expect("MCP2515 bit timing");
-    let mut can = DualCanBus::new_powered(EspTwai::new(twai_cfg), mcp2515, can_pwr_en, driven_pins);
+    let mut can = DualCanBus::new_powered(EspTwai::new(twai_cfg), mcp2515, can_pwr_en, can_pins);
     let _ = can.set_power(false).await;
 
     // 7. The modem on UART1, 115200 baud.
