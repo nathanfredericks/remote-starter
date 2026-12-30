@@ -1,7 +1,7 @@
 //! A signed command, from its packet to the answer.
 
 use rstart_proto::{
-    AuthenticatedCommand, Command, CommandOutcome, OtaManifest, Packet, RefusalReason,
+    AuthenticatedCommand, Command, CommandOutcome, FaultCode, OtaManifest, Packet, RefusalReason,
 };
 
 use super::{Board, Controller, Kept};
@@ -44,19 +44,18 @@ impl<B: Board> Controller<B> {
                 return CommandOutcome::Refused(RefusalReason::FaultLatched);
             }
         };
+        if switches_on(command) {
+            if self.car.state.supervisor.reduced {
+                return CommandOutcome::Refused(RefusalReason::FaultLatched);
+            }
+            if !self.car.outputs_ready().await {
+                return CommandOutcome::FaultAborted(FaultCode::ExpanderBusFault);
+            }
+        }
         let now_ms = self.car.now_ms();
         let state = &mut self.car.state;
         match command {
             Command::Stop => self.car.stop().await,
-            Command::Start { .. }
-            | Command::Lock
-            | Command::Unlock
-            | Command::TrunkRelease
-            | Command::PanicPress
-                if state.supervisor.reduced =>
-            {
-                CommandOutcome::Refused(RefusalReason::FaultLatched)
-            }
             Command::Start { run_s } => {
                 let refuses = self.battery.refuses_start();
                 let outcome = self.car.start(saved, run_s, refuses);
@@ -89,6 +88,18 @@ impl<B: Board> Controller<B> {
         self.request_chunk(request).await;
         Ok(())
     }
+}
+
+/// Whether `command` may switch an output on.
+const fn switches_on(command: Command) -> bool {
+    matches!(
+        command,
+        Command::Start { .. }
+            | Command::Lock
+            | Command::Unlock
+            | Command::TrunkRelease
+            | Command::PanicPress
+    )
 }
 
 fn outcome_of(result: Result<(), RefusalReason>) -> CommandOutcome {

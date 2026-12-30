@@ -199,6 +199,8 @@ pub struct Mcp23017<I> {
     aux_on: bool,
     /// `true` while a bench command holds KILL. Nothing re-initialises the chip meanwhile.
     kill_held: bool,
+    /// The same for [`RelayOutputs::hold_reset`].
+    rest_held: bool,
 }
 
 impl<I: I2c> Mcp23017<I> {
@@ -211,6 +213,7 @@ impl<I: I2c> Mcp23017<I> {
             initialized: false,
             aux_on: false,
             kill_held: false,
+            rest_held: false,
         }
     }
 
@@ -224,6 +227,25 @@ impl<I: I2c> Mcp23017<I> {
     #[cfg(feature = "bench")]
     pub const fn is_kill_held(&self) -> bool {
         self.kill_held
+    }
+
+    /// `true` while anything holds KILL.
+    const fn is_held(&self) -> bool {
+        self.kill_held || self.rest_held
+    }
+
+    /// KILL, until [`Self::release_kill`].
+    fn assert_kill(&mut self) {
+        self.kill.assert();
+        self.initialized = false;
+        self.aux_on = false;
+    }
+
+    /// Ends KILL, unless something still holds it.
+    fn release_kill(&mut self) {
+        if !self.is_held() {
+            self.kill.release();
+        }
     }
 
     /// `true` when the chip acknowledges its address.
@@ -260,7 +282,7 @@ impl<I: I2c> Mcp23017<I> {
     /// inputs, and verifies all three by read-back. Leaves every output off and the cabin
     /// sensor supply off.
     pub async fn init(&mut self) -> Result<(), HalError> {
-        if self.kill_held {
+        if self.is_held() {
             return Err(HalError::BusFault);
         }
         self.kill.release();
@@ -331,13 +353,9 @@ impl<I: I2c> Mcp23017<I> {
     /// KILL, held for [`KILL_HOLD_MS`], then released. The chip stays unconfigured (every
     /// pin an input) until the next [`Self::init`].
     async fn kill_now(&mut self) {
-        self.kill.assert();
-        self.initialized = false;
-        self.aux_on = false;
+        self.assert_kill();
         Timer::after(Duration::from_millis(KILL_HOLD_MS)).await;
-        if !self.kill_held {
-            self.kill.release();
-        }
+        self.release_kill();
     }
 
     /// Writes `olata`/`olatb` and verifies them. Any failure is answered with KILL.
@@ -382,11 +400,9 @@ impl<I: I2c> Mcp23017<I> {
     pub fn bench_hold_kill(&mut self, hold: bool) {
         self.kill_held = hold;
         if hold {
-            self.kill.assert();
-            self.initialized = false;
-            self.aux_on = false;
+            self.assert_kill();
         } else {
-            self.kill.release();
+            self.release_kill();
         }
     }
 
@@ -452,6 +468,17 @@ impl<I: I2c> RelayOutputs for Mcp23017<I> {
 
     async fn force_hardware_reset(&mut self) {
         self.kill_now().await;
+    }
+
+    /// Both ways to hold `/RESET` low, so one of them may fail.
+    fn hold_reset(&mut self, hold: bool) {
+        self.rest_held = hold;
+        failsafe::set_inhibited(hold);
+        if hold {
+            self.assert_kill();
+        } else {
+            self.release_kill();
+        }
     }
 
     async fn probe(&mut self) -> Result<(), HalError> {
@@ -531,13 +558,13 @@ impl<I: I2c> RelayOutputs for Mcp23017<I> {
 
 impl<I: I2c> Mcp23017<I> {
     async fn self_test(&mut self) -> Result<(), SelfTestFailure> {
-        if self.kill_held {
+        if self.is_held() {
             return Err(SelfTestFailure::KillDidNotRecover);
         }
         // The chip must answer before the test means anything. One failed `init` (a single
         // bus error) gets a second try once the chip answers, within the recovery time.
         if self.init().await.is_err()
-            && (self.kill_held
+            && (self.is_held()
                 || !self.wait_until_answers(SELF_TEST_RECOVER_MS).await
                 || self.init().await.is_err())
         {

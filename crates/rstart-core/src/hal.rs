@@ -263,6 +263,11 @@ pub trait RelayOutputs {
     /// KILL: immediately de-asserts all outputs through the hardware `/RESET` path, without
     /// relying on I2C. The driver re-initialises with every output off on its next use.
     async fn force_hardware_reset(&mut self);
+    /// While the module rests (`true`), and until its outputs are needed again (`false`): the
+    /// heartbeat stops and KILL holds the expander in reset, so that no output can come on. After
+    /// that the expander takes a while to answer, and [`Self::probe`] sets it up with every output
+    /// off.
+    fn hold_reset(&mut self, hold: bool);
     /// Reads the pin directions of the expander back, to confirm that it answers
     /// ([`InputSnapshot::expander_ok`]) and still has its outputs set up
     /// ([`HalError::OutputsReset`], reported once).
@@ -353,6 +358,9 @@ pub trait CellularModem {
     async fn udp_send(&mut self, data: &[u8]) -> Result<(), HalError>;
     /// Receives a single UDP datagram into `buf`, returning its byte length.
     async fn udp_recv(&mut self, buf: &mut [u8]) -> Result<usize, HalError>;
+    /// The processor has slept with the modem on. The first bytes of what the modem said meanwhile
+    /// are lost, and they may have said that the connection is gone.
+    fn note_wake(&mut self) {}
     /// Attempts to acquire a one-shot GNSS fix within `timeout_ms` milliseconds.
     async fn acquire_gnss_fix(&mut self, timeout_ms: u32) -> Result<Option<GnssFix>, HalError>;
     /// `true` when the last [`Self::power_on`] failed because no SIM is inserted.

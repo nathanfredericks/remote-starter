@@ -114,6 +114,7 @@ impl Hardware {
                 slept_s,
                 reduced: false,
                 has_cabin_sensor: true,
+                parked_rest: false,
             },
         })
         .await
@@ -215,7 +216,7 @@ impl SimVehicle {
         let next = self.controller.pass().await;
         trace::state(self.now_ms(), self.sup().state());
         match next {
-            Next::Again => {}
+            Next::Again | Next::Rest { .. } => {}
             Next::Restart(_) => match self.ota_state() {
                 OtaState::Staged { version } => self.boot_new_image(version).await,
                 OtaState::RolledBack => {

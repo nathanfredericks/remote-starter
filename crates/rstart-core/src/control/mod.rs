@@ -9,6 +9,7 @@ mod journal;
 mod place;
 mod power;
 mod relay_link;
+mod rest;
 mod saves;
 mod sending;
 #[cfg(test)]
@@ -22,6 +23,7 @@ pub use boot::{BootParts, Settings};
 pub use car::{Car, CarDrivers, CarState, FlashPermit};
 pub use journal::Journal;
 pub use relay_link::{LinkKeys, RelayLink};
+pub use rest::REST_MAX_MS;
 use saves::Kept;
 pub use saves::{Counter, Saves};
 pub use updates::Updates;
@@ -30,7 +32,6 @@ use rstart_proto::{
     AlertEvent, FaultCode, LogBody, LogEvent, OtaChunkReq, Packet, TelemetrySnapshot,
 };
 
-use crate::ntc::CABIN_PARKED_INTERVAL_MS;
 use crate::restarts::RestartGate;
 use crate::snapshot::{build_snapshot, TelemetryCadence};
 use crate::{
@@ -45,6 +46,10 @@ use crate::{
 pub enum Next {
     /// [`Car::idle`], then the next pass.
     Again,
+    /// A sleep of the processor for `max_ms` at most, which data from the modem ends, then the next
+    /// pass. Every output is off, KILL holds the expander in reset, and CAN is off. The memory, the
+    /// clock and the modem go on.
+    Rest { max_ms: u64 },
     /// Restarts the module, for this reason. Everything is saved.
     Restart(&'static str),
     /// A deep sleep, because the battery is nearly empty. Everything is saved, and the modem, CAN
@@ -73,6 +78,8 @@ pub struct Controller<B: Board> {
     rng: B::Rng,
     settings: Settings,
     boot_ms: u64,
+    /// The last pass ended with a rest.
+    rested: bool,
     /// The fuel level from before the boot has its age, or needs none.
     fuel_dated: bool,
     /// When a parked car's cabin temperature was last asked for.
@@ -86,6 +93,7 @@ pub struct Controller<B: Board> {
 impl<B: Board> Controller<B> {
     /// One pass of the main loop.
     pub async fn pass(&mut self) -> Next {
+        self.note_wake();
         self.car.tick().await;
         self.journal.keep(&mut self.car, &mut self.saves).await;
         self.date_restored_fuel();
@@ -114,7 +122,10 @@ impl<B: Board> Controller<B> {
         }
         self.request_chunk_again().await;
         self.end_dead_session();
-        self.restart_when_ready().await
+        match self.restart_when_ready().await {
+            Next::Again => self.rest_or_go_on(),
+            next => next,
+        }
     }
 
     async fn on_packet(&mut self, packet: Packet) {
@@ -124,6 +135,7 @@ impl<B: Board> Controller<B> {
             Packet::ChallengeReq { req_id } => {
                 // The command may need to know that the bus is quiet.
                 self.car.state.can.listen_now();
+                self.car.wake_outputs();
                 self.link.hold.on_challenge(now_ms);
                 let nonce = self.auth.issue_challenge(now_ms, &mut self.rng);
                 let answer = Packet::ChallengeResp { req_id, nonce };
@@ -295,15 +307,14 @@ impl<B: Board> Controller<B> {
         if !self.settings.has_cabin_sensor {
             return;
         }
+        if self.is_parked() && self.until_cabin_read_ms() == 0 {
+            self.cabin_asked_ms = Some(self.car.now_ms());
+            // The expander switches the sensor. Without it the read fails.
+            let _ = self.car.outputs_ready().await;
+            self.cabin.request_read();
+        }
         let (now_ms, can) = (self.car.now_ms(), &self.car.state.can);
         let engine_running = can.rpm > can.config().can_tx_min_rpm;
-        if self.is_parked() {
-            let is_due = |at_ms: u64| now_ms.saturating_sub(at_ms) >= CABIN_PARKED_INTERVAL_MS;
-            if self.cabin_asked_ms.is_none_or(is_due) {
-                self.cabin_asked_ms = Some(now_ms);
-                self.cabin.request_read();
-            }
-        }
         let mut action = self.cabin.poll(now_ms, engine_running);
         if action == CabinAction::StartRead {
             let (mv, ntc) = (self.car.cabin_mv(), &self.settings.ntc);

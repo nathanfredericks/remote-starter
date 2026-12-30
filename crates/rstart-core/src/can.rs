@@ -758,6 +758,14 @@ impl VehicleCanState {
         Ok(())
     }
 
+    /// When the next parked listen begins, if there are any. Ask only while the receivers are off.
+    pub const fn next_listen_ms(&self) -> Option<u64> {
+        if self.config.can_parked_sample_interval_ms == 0 {
+            return None;
+        }
+        Some(self.next_sample_ms)
+    }
+
     /// Takes the next parked listen at once: a command is coming that needs to know whether the bus
     /// is quiet.
     pub fn listen_now(&mut self) {

@@ -12,6 +12,7 @@
 //! | `ConsolePort`, `Console`, `ConsoleRx` | Where the log goes and the bench commands come from |
 //! | `ModemPowerParts`, `ModemPower`, `Modem` | The modem with its pins, its supply and its driver |
 //! | `CabinParts`, `Cabin`, `HAS_CABIN_SENSOR` | The input of the cabin sensor |
+//! | `PARKED_REST` | Whether the processor may sleep for a few seconds at a time while parked |
 //!
 //! A board file also declares the drivers of the chips that only its board has. Its
 //! `Console::into_rx` must keep the sending half of a UART: dropping that disconnects the pin,

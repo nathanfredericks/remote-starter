@@ -46,6 +46,8 @@ pub struct Settings {
     /// Too many crashes in a row: no outputs, CAN or log.
     pub reduced: bool,
     pub has_cabin_sensor: bool,
+    /// The module may rest while the car is parked ([`super::Next::Rest`]).
+    pub parked_rest: bool,
 }
 
 /// What a [`Controller`] is made of.
@@ -153,6 +155,7 @@ impl<B: Board> Controller<B> {
             rng,
             settings,
             boot_ms,
+            rested: false,
             fuel_dated,
             cabin_asked_ms: None,
             was_driving: false,

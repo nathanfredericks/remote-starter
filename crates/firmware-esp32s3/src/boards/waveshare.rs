@@ -228,6 +228,13 @@ impl ModemPower {
     }
 }
 
+/// Must stay `false` until these bench checks have passed on this board: the watchdog restarts a
+/// module that does not wake, within 20 s and with every output off; its mark in RTC memory outlasts
+/// that restart; 120,000 short sleeps end as they should; brake, START and battery read the same
+/// after a sleep as before; a byte from the modem ends a sleep; and the pins of the modem's supply,
+/// CAN's supply and KILL keep their levels in it. Never with Wi-Fi on, which does not outlast one.
+pub const PARKED_REST: bool = false;
+
 /// `ADC1` can also be read while Wi-Fi is on.
 pub const HAS_CABIN_SENSOR: bool = true;
 

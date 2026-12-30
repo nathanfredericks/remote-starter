@@ -190,6 +190,8 @@ impl RelayOutputs for SharedPlant {
         self.borrow_mut().kill();
     }
 
+    fn hold_reset(&mut self, _hold: bool) {}
+
     async fn probe(&mut self) -> Result<(), HalError> {
         if self.borrow().expander_read_fail {
             return Err(HalError::BusFault);

@@ -254,6 +254,13 @@ impl<B: Board> Updates<B> {
         !self.radio.tx_pending() || now_ms >= self.notice_until_ms
     }
 
+    /// An update is on its way, a new image has yet to prove itself, or the radio is on.
+    pub(super) fn is_busy(&self) -> bool {
+        self.ota.state() != OtaState::Idle
+            || self.ota.awaiting_boot_confirm()
+            || self.radio.is_enabled()
+    }
+
     /// The session with the owner's Mac, to look at.
     pub const fn bluetooth(&self) -> &BleOtaSession {
         &self.ble

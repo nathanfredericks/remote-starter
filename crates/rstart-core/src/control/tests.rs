@@ -39,6 +39,7 @@ mod place;
 mod power;
 mod power_loss;
 mod relay_link;
+mod rest;
 mod saves;
 mod sending;
 mod updates;
@@ -82,6 +83,13 @@ struct World {
     self_tests: Cell<u32>,
     /// The next probe finds an expander that lost its settings.
     expander_was_reset: Cell<bool>,
+    /// KILL holds the expander in reset for a rest.
+    reset_held: Cell<bool>,
+    /// How long the expander is silent after that.
+    expander_silent_ms: Cell<u64>,
+    expander_up_at_ms: Cell<u64>,
+    /// Every rest: when it began and when it ended.
+    rests: RefCell<Vec<(u64, u64)>>,
     /// How long the expander takes to answer a probe.
     probe_ms: Cell<u64>,
     /// The pedal is pressed from the first of these times to the second.
@@ -139,6 +147,27 @@ const BENCH_WAIT_MS: u64 = 400;
 impl World {
     fn now_ms(&self) -> u64 {
         self.clock.now_ms()
+    }
+
+    fn expander_answers(&self) -> bool {
+        !self.reset_held.get() && self.now_ms() >= self.expander_up_at_ms.get()
+    }
+
+    /// The module sleeps, and no tick runs, until `is_woken` or for `max_ms`.
+    async fn rest(&self, max_ms: u64, is_woken: impl Fn() -> bool) {
+        const STEP_MS: u64 = 50;
+        assert!((20..=REST_MAX_MS).contains(&max_ms), "{max_ms}");
+        assert!(self.reset_held.get() && !self.can_on.get());
+        self.check_outputs();
+        let (from_ms, ticks) = (self.now_ms(), self.in_guard.borrow().len());
+        while !is_woken() && self.now_ms() < from_ms + max_ms {
+            let left_ms = from_ms + max_ms - self.now_ms();
+            self.clock.advance(left_ms.min(STEP_MS));
+            yield_now().await;
+        }
+        assert_eq!(self.in_guard.borrow().len(), ticks);
+        self.rests.borrow_mut().push((from_ms, self.now_ms()));
+        self.fed_at_ms.set(self.now_ms());
     }
 
     fn unix_s(&self) -> u32 {
@@ -216,6 +245,9 @@ type Handle = Rc<World>;
 impl RelayOutputs for Handle {
     async fn set_outputs(&mut self, mask: OutputMask) -> Result<(), HalError> {
         assert_eq!(mask.validate_invariants(), Ok(()), "{mask:?}");
+        if !self.expander_answers() {
+            return Err(HalError::BusFault);
+        }
         let button = mask & OutputMask::FOB;
         let bench_output = self.bench_output.get();
         assert!(button == OutputMask::NONE || !bench_output, "two outputs");
@@ -238,8 +270,23 @@ impl RelayOutputs for Handle {
         self.killed_at_ms.set(Some(self.now_ms()));
     }
 
+    fn hold_reset(&mut self, hold: bool) {
+        self.reset_held.set(hold);
+        if hold {
+            self.outputs.set(OutputMask::NONE);
+            self.aux_on.set(false);
+        } else {
+            let up_at_ms = self.now_ms().saturating_add(self.expander_silent_ms.get());
+            self.expander_up_at_ms.set(up_at_ms);
+        }
+    }
+
     async fn probe(&mut self) -> Result<(), HalError> {
+        assert!(!self.reset_held.get(), "probed in a rest");
         self.clock.sleep_ms(self.probe_ms.get()).await;
+        if !self.expander_answers() {
+            return Err(HalError::BusFault);
+        }
         if self.expander_was_reset.take() {
             return Err(HalError::OutputsReset);
         }
@@ -257,6 +304,9 @@ impl RelayOutputs for Handle {
     }
 
     async fn set_aux_power(&mut self, on: bool) -> Result<(), HalError> {
+        if !self.expander_answers() {
+            return Err(HalError::BusFault);
+        }
         self.aux_on.set(on);
         self.aux_writes.set(self.aux_writes.get() + 1);
         Ok(())

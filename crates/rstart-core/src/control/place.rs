@@ -40,15 +40,25 @@ impl<B: Board> Controller<B> {
     fn may_leave_relay(&self) -> bool {
         // Not without a session: the finished trip waits only 5 minutes for the fix.
         let alert_goes_first = self.link.is_up() && self.journal.alert_holds_link();
-        // The battery was nearly empty before the deep sleep, and still is.
-        let battery_is_low = self.settings.slept_s.is_some() && self.battery.start_locked_out();
         !self.car.outputs_busy()
             && !self.car.state.supervisor.reduced
             && !alert_goes_first
             && !self.link.hold.active(self.car.now_ms())
-            && !battery_is_low
+            && !self.battery_forbids_search()
             // The image has only 120 s to hear from the relay.
             && !self.updates.ota.awaiting_boot_confirm()
+    }
+
+    /// The battery was nearly empty before the deep sleep, and still is.
+    fn battery_forbids_search(&self) -> bool {
+        self.settings.slept_s.is_some() && self.battery.start_locked_out()
+    }
+
+    /// This park still needs its place, or a finished trip waits for it.
+    pub(super) fn search_is_due(&self) -> bool {
+        let state = &self.car.state;
+        let is_wanted = state.drive.gps.wants_fix(state.supervisor.state());
+        state.drive.trip.is_awaiting_fix() || (is_wanted && !self.battery_forbids_search())
     }
 
     /// Ends the trip at `fix`, and keeps it as the place where the car is parked.

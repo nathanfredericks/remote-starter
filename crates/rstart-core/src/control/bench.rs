@@ -41,6 +41,9 @@ impl<B: Board> Controller<B> {
             return Err("refused, the state store is unreadable (erase sec_store)");
         }
         self.car.end_bench_outputs().await;
+        if !self.car.outputs_ready().await {
+            return Err("refused: the expander does not answer");
+        }
         let now_ms = self.car.now_ms();
         let (hooks, state, _) = self.car.bench_parts();
         if hooks.cancelled() {

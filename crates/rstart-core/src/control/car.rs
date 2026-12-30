@@ -15,6 +15,12 @@ use crate::{
     IgnitionState, IgnitionSupervisor, InputSnapshot, TripQueue, VehicleCanState, WallClock,
 };
 
+/// The inputs are known again after this much ticking (ms): longer than the brake's filter.
+const INPUTS_FRESH_MS: u64 = 30;
+/// How long the expander may take to answer after its reset was held for a rest (ms). The heartbeat
+/// has to charge its circuit first.
+const EXPANDER_WAKE_MAX_MS: u64 = 1_500;
+
 /// Most frames taken from the CAN buses at a time.
 const MAX_FRAMES_PER_TICK: usize = 24;
 
@@ -171,6 +177,18 @@ pub struct CarDrivers<B: Board> {
     pub tick_ms: u64,
 }
 
+/// Whether the outputs can be used. A module that never rests always has them [`Self::InUse`].
+#[derive(Clone, Copy, PartialEq)]
+enum Expander {
+    InUse,
+    /// KILL holds it in reset. It stays so between two rests.
+    HeldForRest,
+    /// Let go at this time, and not yet known to work.
+    Waking {
+        since_ms: u64,
+    },
+}
+
 /// The drivers that touch the car, and the safety tick that serves them. Only a bench build lends
 /// the outputs to anything else, its console.
 ///
@@ -187,6 +205,9 @@ pub struct Car<B: Board> {
     brake_during_poll: bool,
     /// [`Self::shut_down`] holds every output off.
     down: bool,
+    expander: Expander,
+    /// The ticks have gone on since then.
+    awake_since_ms: u64,
     /// Ignition state, inputs and [`CarState::expander_ok`] as last printed.
     printed: (IgnitionState, InputSnapshot, bool),
 }
@@ -196,6 +217,8 @@ impl<B: Board> Car<B> {
     pub(super) fn new(drivers: CarDrivers<B>, state: CarState) -> Self {
         Self {
             state,
+            awake_since_ms: drivers.clock.now_ms(),
+            expander: Expander::InUse,
             drivers,
             last_tick_ms: 0,
             brake_during_poll: false,
@@ -311,6 +334,9 @@ impl<B: Board> Car<B> {
             self.push_alert(alert);
         }
         self.cut_off_on_low_fuel(now_ms).await;
+        if self.state.supervisor.state() != IgnitionState::Parked {
+            self.wake_outputs();
+        }
         // The expander's probe comes after the brake was acted on: a held I2C bus makes it take
         // tens of milliseconds.
         self.probe_expander(now_ms).await;
@@ -338,6 +364,10 @@ impl<B: Board> Car<B> {
             .update(now_ms, self.drivers.inputs.read_raw());
         snap.expander_ok = self.state.expander_ok;
         snap.brake |= core::mem::take(&mut self.brake_during_poll);
+        if self.is_awake_again(now_ms, snap.expander_ok) {
+            self.expander = Expander::InUse;
+        }
+        let expander_failed = !snap.expander_ok && self.expander == Expander::InUse;
         let state = &mut self.state;
         state.snap = snap;
         if state.supervisor.state() != IgnitionState::Parked {
@@ -347,7 +377,7 @@ impl<B: Board> Car<B> {
         state.can.update_charging(now_ms, snap.vbat_mv);
         state.engine = state.can.engine_view(now_ms);
         // Someone is in the car, or the outputs that press the fob can no longer be trusted.
-        if snap.brake || !snap.expander_ok || state.supervisor.state().is_driving_key() {
+        if snap.brake || expander_failed || state.supervisor.state().is_driving_key() {
             state.can.forget_lock_press();
         }
     }
@@ -381,6 +411,9 @@ impl<B: Board> Car<B> {
     /// Asks whether the expander still answers and has its outputs set up. No answer is expected
     /// while KILL holds its `/RESET`.
     async fn probe_expander(&mut self, now_ms: u64) {
+        if self.expander == Expander::HeldForRest {
+            return;
+        }
         let probe = self.drivers.outputs.probe().await;
         self.state.expander_ok = probe.is_ok();
         if probe == Err(HalError::OutputsReset) {
@@ -467,10 +500,87 @@ impl<B: Board> Car<B> {
             B::print(format_args!("start sense: {level}"));
         }
         if expander_ok != old_expander_ok {
-            let answer = if expander_ok { "answers" } else { "no answer" };
+            let answer = match expander_ok {
+                true => "answers",
+                false if self.expander == Expander::HeldForRest => "held in reset",
+                false => "no answer",
+            };
             let at_ms = uptime_ms(self.last_tick_ms);
             B::print(format_args!("expander: {answer} at t={at_ms}"));
         }
+    }
+
+    /// Nothing in the car needs a tick for the next seconds, as far as the last ticks could tell.
+    pub(super) fn may_rest(&self) -> bool {
+        let (state, supervisor) = (&self.state, &self.state.supervisor);
+        supervisor.state() == IgnitionState::Parked
+            // Ends by itself after a while, with a restart.
+            && !supervisor.reduced
+            && !self.outputs_busy()
+            && !state.can.can_powered
+            && !state.snap.brake
+            && !state.snap.start_sense
+            && !state.ble_window.is_armed()
+            && self.inputs_are_fresh(self.now_ms())
+    }
+
+    /// The time until CAN is listened to again.
+    pub(super) fn until_listen_ms(&self) -> u64 {
+        let next_ms = self.state.can.next_listen_ms();
+        next_ms.map_or(u64::MAX, |at_ms| at_ms.saturating_sub(self.now_ms()))
+    }
+
+    /// Before a rest: KILL holds the expander in reset, unless it still does.
+    pub(super) fn begin_rest(&mut self) {
+        if self.expander != Expander::HeldForRest {
+            self.drivers.outputs.hold_reset(true);
+            self.expander = Expander::HeldForRest;
+            self.state.expander_ok = false;
+        }
+    }
+
+    /// The module has rested: the inputs are not known until they were read for a while.
+    pub(super) fn note_wake(&mut self) {
+        self.awake_since_ms = self.now_ms();
+    }
+
+    fn inputs_are_fresh(&self, now_ms: u64) -> bool {
+        now_ms.saturating_sub(self.awake_since_ms) >= INPUTS_FRESH_MS
+    }
+
+    /// Lets the expander go after a rest. The ticks then set it up, with every output off.
+    pub(super) fn wake_outputs(&mut self) {
+        if self.expander == Expander::HeldForRest {
+            self.drivers.outputs.hold_reset(false);
+            self.expander = Expander::Waking {
+                since_ms: self.now_ms(),
+            };
+        }
+    }
+
+    /// Whether the wait after [`Self::wake_outputs`] is over: the expander works and the inputs
+    /// are fresh, or it has had its time.
+    fn is_awake_again(&self, now_ms: u64, expander_ok: bool) -> bool {
+        let Expander::Waking { since_ms } = self.expander else {
+            return false;
+        };
+        (expander_ok && self.inputs_are_fresh(now_ms))
+            || now_ms.saturating_sub(since_ms) >= EXPANDER_WAKE_MAX_MS
+    }
+
+    /// Before an output is used: waits, ticking, until the expander works after a rest and the
+    /// inputs are fresh. `false` when it does not answer in time. Without a rest it is `true` at
+    /// once: then the write to the outputs finds out.
+    pub async fn outputs_ready(&mut self) -> bool {
+        self.wake_outputs();
+        if self.expander == Expander::InUse {
+            return true;
+        }
+        while self.expander != Expander::InUse {
+            // Longer than a tick, so that `guard` ticks.
+            self.guarded_sleep(2 * self.drivers.tick_ms).await;
+        }
+        self.state.snap.expander_ok
     }
 
     /// Before a command acts on the outputs: ends the bench outputs, if any are on; a fob

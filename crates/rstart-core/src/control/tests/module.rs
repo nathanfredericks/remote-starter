@@ -73,6 +73,11 @@ impl AnsweringRelay {
     }
 }
 
+/// The main loop goes on after `next`, at once or after a rest.
+pub(super) fn goes_on(next: &Next) -> bool {
+    matches!(next, Next::Again | Next::Rest { .. })
+}
+
 pub(super) struct Module {
     pub(super) world: Handle,
     pub(super) network: Rc<Network>,
@@ -136,6 +141,7 @@ impl Module {
             slept_s: None,
             reduced: false,
             has_cabin_sensor: true,
+            parked_rest: false,
         };
         change(&mut settings);
         world.fed_at_ms.set(world.now_ms());
@@ -198,12 +204,18 @@ impl Module {
         module
     }
 
-    /// One pass, and the wait for the next.
+    /// One pass, and the wait or the rest before the next.
     pub(super) async fn pass(&mut self) -> Next {
+        let network = self.network.clone();
         let pass = async {
             let next = self.controller.pass().await;
-            if next == Next::Again {
-                self.controller.car.idle().await;
+            match next {
+                Next::Again => self.controller.car.idle().await,
+                Next::Rest { max_ms } => {
+                    let world = &self.world;
+                    world.rest(max_ms, || network.has_datagram()).await;
+                }
+                Next::Restart(_) | Next::Sleep => {}
             }
             next
         };
@@ -216,7 +228,7 @@ impl Module {
     pub(super) async fn run(&mut self, ms: u64) {
         let end_ms = self.world.now_ms() + ms;
         while self.world.now_ms() < end_ms {
-            assert_eq!(self.pass().await, Next::Again);
+            assert!(goes_on(&self.pass().await));
         }
     }
 
@@ -229,12 +241,12 @@ impl Module {
         }
     }
 
-    /// Goes on for as long as [`Next::Again`] comes, but no longer than `max_ms`.
+    /// Goes on until the module restarts or sleeps, but no longer than `max_ms`.
     pub(super) async fn run_to_end(&mut self, max_ms: u64) -> Next {
         let end_ms = self.world.now_ms() + max_ms;
         loop {
             let next = self.pass().await;
-            if next != Next::Again {
+            if !goes_on(&next) {
                 return next;
             }
             assert!(self.world.now_ms() < end_ms, "the module goes on");
@@ -246,7 +258,7 @@ impl Module {
         let end_ms = self.world.now_ms() + 300_000;
         while !done(self) {
             assert!(self.world.now_ms() < end_ms, "waited in vain");
-            assert_eq!(self.pass().await, Next::Again);
+            assert!(goes_on(&self.pass().await));
         }
     }
 

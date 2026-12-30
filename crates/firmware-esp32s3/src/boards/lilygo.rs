@@ -173,6 +173,9 @@ impl ModemPower {
     }
 }
 
+/// This board never rests: nothing was built or measured for it.
+pub const PARKED_REST: bool = false;
+
 /// `ADC2` cannot be read while Wi-Fi is on, so the `wifi-dev` build has no cabin reading.
 pub const HAS_CABIN_SENSOR: bool = !cfg!(feature = "wifi-dev");
 

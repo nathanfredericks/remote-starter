@@ -61,6 +61,10 @@ pub(super) struct Network {
     /// The next call of this method hangs, and then fails.
     pub(super) hangs: Cell<Option<&'static str>>,
     calls: RefCell<Vec<(u64, &'static str)>>,
+    /// The connection is gone, and the modem said so while the processor slept.
+    pub(super) is_lost: Cell<bool>,
+    /// The processor has slept since the driver last knew that the connection is there.
+    has_slept: Cell<bool>,
     /// Out of reach: nothing works, but the modem can be switched off.
     pub(super) out_of_reach: Cell<bool>,
     no_sim: Cell<bool>,
@@ -93,6 +97,11 @@ impl Network {
             clock: world.clock.clone(),
             ..Self::default()
         })
+    }
+
+    /// The modem's notice of a datagram reaches the module.
+    pub(super) fn has_datagram(&self) -> bool {
+        !self.out_of_reach.get() && !self.is_lost.get() && !self.relay.borrow().to_car.is_empty()
     }
 
     pub(super) fn calls_of(&self, method: &str) -> Vec<u64> {
@@ -130,6 +139,7 @@ impl TestModem {
 impl CellularModem for TestModem {
     async fn power_on(&mut self) -> Result<(), HalError> {
         let on = self.call_in_reach("power_on").await;
+        self.0.is_lost.set(false);
         self.0.clock.sleep_ms(self.0.power_on_ms.get()).await;
         on
     }
@@ -156,7 +166,15 @@ impl CellularModem for TestModem {
 
     async fn udp_recv(&mut self, buf: &mut [u8]) -> Result<usize, HalError> {
         self.call_in_reach("udp_recv").await?;
+        if self.0.is_lost.get() {
+            // Only a driver that knows of the sleep asks the modem for more than data.
+            return match self.0.has_slept.get() {
+                true => Err(HalError::ModemError),
+                false => Ok(0),
+            };
+        }
         let Some(datagram) = self.0.relay.borrow_mut().to_car.pop_front() else {
+            self.0.has_slept.set(false);
             return Ok(0);
         };
         self.0.datagrams.borrow_mut().push(datagram.len());
@@ -173,6 +191,10 @@ impl CellularModem for TestModem {
             acc_m: 5,
             utc_unix_s: self.0.fix_unix_s.get(),
         }))
+    }
+
+    fn note_wake(&mut self) {
+        self.0.has_slept.set(true);
     }
 
     fn no_sim(&self) -> bool {

@@ -342,12 +342,16 @@ impl ParkedGpsManager {
         let settled = self
             .parked_since_ms
             .is_some_and(|since| now_ms.saturating_sub(since) >= self.config.gps_park_settle_ms);
-        let due = ignition_state == IgnitionState::Parked
-            && settled
-            && !self.place_known()
-            && !self.fix_requested_for_park;
+        let due = settled && self.wants_fix(ignition_state);
         self.fix_requested_for_park |= due;
         due
+    }
+
+    /// Whether this park still needs its fix, now or once the car has stood for a while.
+    pub fn wants_fix(&self, ignition_state: IgnitionState) -> bool {
+        ignition_state == IgnitionState::Parked
+            && !self.place_known()
+            && !self.fix_requested_for_park
     }
 
     /// The car may no longer be at the stored place.

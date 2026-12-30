@@ -56,7 +56,6 @@ impl BleWindowController {
     }
 
     /// Whether the window is armed, which it is until it closes for good.
-    #[cfg(test)]
     pub(crate) const fn is_armed(&self) -> bool {
         self.ble_ota_until_ms.is_some()
     }

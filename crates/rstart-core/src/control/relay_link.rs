@@ -20,6 +20,8 @@ use crate::{DataBudgetGovernor, ReconnectBackoff};
 const DATAGRAM_MAX: usize = 1_024;
 /// The time from one look for a datagram to the next (ms).
 const RECEIVE_EVERY_MS: u64 = 250;
+/// After a packet was sent, its answer is waited for this long (ms).
+const ANSWER_MS: u64 = 1_000;
 /// How long the modem may take to stop before a restart (ms).
 const STOP_MAX_MS: u64 = 30_000;
 
@@ -49,6 +51,9 @@ pub struct RelayLink<B: Board> {
     /// The radio of the second link is on (development builds).
     wifi_on: bool,
     last_receive_ms: u64,
+    /// The last look for a datagram went well and found none.
+    nothing_waits: bool,
+    last_send_ms: u64,
     /// `None`: the next one goes at once.
     last_keepalive_ms: Option<u64>,
     plain: [u8; DATAGRAM_MAX],
@@ -68,6 +73,8 @@ impl<B: Board> RelayLink<B> {
             rest_due: false,
             wifi_on: false,
             last_receive_ms: 0,
+            nothing_waits: false,
+            last_send_ms: 0,
             last_keepalive_ms: None,
             plain: [0; DATAGRAM_MAX],
             wire: [0; DATAGRAM_MAX],
@@ -188,20 +195,44 @@ impl<B: Board> RelayLink<B> {
             .map_err(|_| HalError::ModemError)?;
         car.guard(pin!(self.modem.udp_send(&self.wire[..len])))
             .await?;
-        self.meter(car.now_ms(), len);
+        self.last_send_ms = car.now_ms();
+        self.meter(self.last_send_ms, len);
         Ok(())
     }
 
-    /// Whether the last keepalive is `interval_ms` ago, or as long as the current link allows. An
-    /// unanswered one is soon followed by the next, except above the data cap.
-    pub(super) fn keepalive_due(&mut self, car: &Car<B>, interval_ms: u64) -> bool {
+    /// The time until the next keepalive: `interval_ms` after the last one, or as long as the
+    /// current link allows. An unanswered one is soon followed by the next, except above the data
+    /// cap.
+    fn until_keepalive_ms(&mut self, car: &Car<B>, interval_ms: u64) -> u64 {
         let now_ms = car.now_ms();
         let mut interval_ms = interval_ms.min(self.modem.max_keepalive_ms().unwrap_or(u64::MAX));
         if !self.budget.over_cap(now_ms) {
             interval_ms = self.watch.keepalive_interval_ms(interval_ms);
         }
-        self.last_keepalive_ms
-            .is_none_or(|last_ms| now_ms.saturating_sub(last_ms) >= interval_ms)
+        self.last_keepalive_ms.map_or(0, |last_ms| {
+            last_ms.saturating_add(interval_ms).saturating_sub(now_ms)
+        })
+    }
+
+    pub(super) fn keepalive_due(&mut self, car: &Car<B>, interval_ms: u64) -> bool {
+        self.until_keepalive_ms(car, interval_ms) == 0
+    }
+
+    /// The time until something is to be done for the link: the next keepalive, or without a
+    /// session the next attempt. `None` while something may still come from the relay.
+    pub(super) fn rest_ms(&mut self, car: &Car<B>, keepalive_ms: u64) -> Option<u64> {
+        let now_ms = car.now_ms();
+        if !self.is_up() {
+            return Some(self.backoff.next_attempt_ms().saturating_sub(now_ms));
+        }
+        let was_answered = now_ms.saturating_sub(self.last_send_ms) >= ANSWER_MS;
+        (self.nothing_waits && was_answered).then(|| self.until_keepalive_ms(car, keepalive_ms))
+    }
+
+    /// The module has rested. What ended that may be a datagram, so the next look comes at once.
+    pub(super) fn note_wake(&mut self) {
+        self.last_receive_ms = 0;
+        self.modem.note_wake();
     }
 
     /// Sends a keepalive, which the relay answers. If that fails, the session has ended.
@@ -235,6 +266,7 @@ impl<B: Board> RelayLink<B> {
         }
         let received = car.guard(pin!(self.modem.udp_recv(&mut self.wire))).await;
         self.watch.on_receive(received.is_ok());
+        self.nothing_waits = received == Ok(0);
         let len = received.ok().filter(|&len| len > 0)?;
         self.meter(car.now_ms(), len);
         let (id, session) = (&self.keys.device_id, self.session.as_mut()?);

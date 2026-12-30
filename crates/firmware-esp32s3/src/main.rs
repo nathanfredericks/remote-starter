@@ -127,6 +127,8 @@ async fn serve_bench(controller: &mut Controller<EspBoard>, began_ms: u64) {
     while let Some(cmd) = controller.car.bench_parts().0.take_waiting() {
         match cmd {
             BenchCommand::Output(channel, true) => {
+                // If the expander does not answer, the console says so.
+                let _ = controller.car.outputs_ready().await;
                 let (console, state, relays) = controller.car.bench_parts();
                 console.switch_on(channel, state, relays).await;
             }
@@ -401,6 +403,7 @@ async fn main(spawner: Spawner) {
             slept_s: woke_from_hibernate_timer.then_some(hw_cfg.hibernate_sleep_secs),
             reduced,
             has_cabin_sensor: boards::HAS_CABIN_SENSOR,
+            parked_rest: boards::PARKED_REST,
         },
     })
     .await;
@@ -423,7 +426,8 @@ async fn main(spawner: Spawner) {
             restarts::forget_crashes();
         }
         match controller.pass().await {
-            Next::Again => controller.car.idle().await,
+            // Nothing sleeps here: the ticks go on through a rest.
+            Next::Again | Next::Rest { .. } => controller.car.idle().await,
             Next::Restart(why) => {
                 println!("restart: {}", why);
                 restarts::forget_crashes();

@@ -571,3 +571,51 @@ fn outputs_that_neither_kill_nor_a_write_switches_off_are_reported_and_tried_aga
         assert_eq!(bus.0.borrow().registers[OLATA], 0);
     });
 }
+
+#[test]
+fn a_rest_holds_the_chip_in_reset_both_ways_and_nothing_can_come_on() {
+    let _clock = CLOCK.lock().unwrap();
+    // Either way to hold `/RESET` is enough by itself.
+    for open_wire in [|| {}, failsafe::open_kill_wire] {
+        open_wire();
+        let (mut driver, bus) = new_driver(None);
+        run(async {
+            driver.init().await.unwrap();
+            driver.set_aux_power(true).await.unwrap();
+            driver.hold_reset(true);
+            assert!(failsafe::is_inhibited());
+            assert!(!driver.is_aux_on());
+            Timer::after(failsafe::HEARTBEAT_DECAY).await;
+            let refused = Err(HalError::BusFault);
+            assert_eq!(driver.set_outputs(OutputMask::LOCK).await, refused);
+            assert_eq!(driver.set_aux_power(true).await, refused);
+            driver.force_hardware_reset().await;
+            assert_eq!(driver.probe().await, refused);
+            assert!(driver.fail_safe_self_test().await.is_err());
+            assert!(!driver.reset_line_high(), "KILL still holds it");
+
+            bus.0.borrow_mut().reset();
+            driver.hold_reset(false);
+            assert!(!failsafe::reset_held());
+            assert_eq!(driver.probe().await, Ok(()), "and no reset is reported");
+            assert_eq!(bus.0.borrow().registers[OLATA..], [0, 0]);
+            assert_eq!(bus.0.borrow().registers[IODIRB], IODIRB_VAL);
+            assert_eq!(driver.set_outputs(OutputMask::LOCK).await, Ok(()));
+        });
+    }
+}
+
+#[test]
+fn the_end_of_a_rest_leaves_the_kill_of_the_bench_alone() {
+    let _clock = CLOCK.lock().unwrap();
+    let (mut driver, _bus) = new_driver(None);
+    run(async {
+        driver.init().await.unwrap();
+        driver.bench_hold_kill(true);
+        driver.hold_reset(true);
+        driver.hold_reset(false);
+        assert!(failsafe::reset_held());
+        driver.bench_hold_kill(false);
+        assert_eq!(driver.probe().await, Ok(()));
+    });
+}

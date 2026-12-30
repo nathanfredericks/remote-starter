@@ -52,7 +52,8 @@ impl<B: Board> Controller<B> {
         }
     }
 
-    fn keepalive_due(&mut self) -> bool {
+    /// The same, as far as the data cap and a new image allow.
+    pub(super) fn keepalive_interval_ms(&mut self) -> u64 {
         let now_ms = self.car.now_ms();
         let mut interval_ms = self.keepalive_ms();
         if self.link.budget.over_cap(now_ms) {
@@ -61,6 +62,11 @@ impl<B: Board> Controller<B> {
         if self.updates.ota.awaiting_boot_confirm() {
             interval_ms = interval_ms.min(UNCONFIRMED_KEEPALIVE_MS);
         }
+        interval_ms
+    }
+
+    fn keepalive_due(&mut self) -> bool {
+        let (now_ms, interval_ms) = (self.car.now_ms(), self.keepalive_interval_ms());
         // The app shows how long a run has lasted from its first packet on, so that goes at once.
         let run = self.remote_run().map(|run| run.session_id);
         let new_run = run.is_some()

@@ -156,6 +156,7 @@ impl RelayOutputs for MockRelays {
         self.reset_count += 1;
         self.record(OutputMask::NONE);
     }
+    fn hold_reset(&mut self, _hold: bool) {}
     async fn probe(&mut self) -> Result<(), HalError> {
         Ok(())
     }
