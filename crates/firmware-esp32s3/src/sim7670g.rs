@@ -17,6 +17,9 @@
 //! - Received data stays in the modem until `AT+CIPRXGET=2,0,<max>` asks for it, so no datagram
 //!   ever lands in the reply to another command.
 //! - The modem never sleeps: its UART would be dead, and nothing could wake the ESP32.
+//! - The first bytes that reach a sleeping ESP32 are lost. If they were a notice of data, the data
+//!   is still there. If they said that the connection is gone, only a question tells, so the first
+//!   read after a sleep begins with one.
 //! - LTE stays up during a search for satellites.
 //!
 //! # GNSS antenna
@@ -93,6 +96,10 @@ const NOTICE: &[u8] = b"+CIPRXGET: 1,0\r\n";
 /// example, one from a socket that is not open ends in "No data" as well.
 const LOST: [&[u8]; 2] = [b"+CIPEVENT: NETWORK CLOSED", b"+IPCLOSE: 0,"];
 
+/// The line of `AT+CIPOPEN?` for the socket while it is closed. It goes on after the number for an
+/// open one.
+const SOCKET_CLOSED: &[u8] = b"+CIPOPEN: 0\r\n";
+
 #[derive(Copy, Clone)]
 enum Power {
     /// The supply is off, since then at the latest.
@@ -112,6 +119,8 @@ pub struct Sim7670g<'a, U, S, A> {
     power: Power,
     /// The relay's address while the socket is open.
     relay: Option<Ipv4Addr>,
+    /// The ESP32 has slept since the driver last knew that the connection is there.
+    has_slept: bool,
     /// The last `power_on` ended because no SIM is inserted.
     no_sim: bool,
     /// `true` when the last `AT+CEDRXS=0` (eDRX off) at power-on returned an error.
@@ -130,6 +139,7 @@ impl<'a, U: Read + Write, S: OutputPin, A: OutputPin + InputPin> Sim7670g<'a, U,
             // A restart of the ESP32 has just cut the supply.
             power: Power::Off(Instant::now()),
             relay: None,
+            has_slept: false,
             no_sim: false,
             edrx_disable_failed: false,
         }
@@ -359,6 +369,22 @@ impl<'a, U: Read + Write, S: OutputPin, A: OutputPin + InputPin> Sim7670g<'a, U,
         Ok(())
     }
 
+    /// Asks whether the data connection and the socket are still open.
+    async fn is_connected(&mut self) -> Result<bool, HalError> {
+        let short_ms = self.at.cfg.timing.at_short_timeout_ms;
+        let questions = [
+            (&b"AT+NETOPEN?"[..], &b"+NETOPEN: 0"[..]),
+            (b"AT+CIPOPEN?", SOCKET_CLOSED),
+        ];
+        for (question, closed) in questions {
+            let n = self.at.send_at(question, short_ms).await?;
+            if contains_bytes(&self.at.rx_buf[..n], closed) {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
     /// Takes what waits on the UART and counts the [`NOTICE`]s in it. An error when the modem said
     /// that the connection is [`LOST`].
     async fn take_notices(&mut self) -> Result<usize, HalError> {
@@ -565,6 +591,18 @@ impl<U: Read + Write, S: OutputPin, A: OutputPin + InputPin> CellularModem
         if self.relay.is_none() {
             return Err(HalError::ModemError);
         }
+        // Before the read, so that a notice of data among the answers does no harm. Without an answer
+        // the next read asks again.
+        if self.has_slept {
+            if let Ok(is_connected) = self.is_connected().await {
+                self.has_slept = false;
+                if !is_connected {
+                    esp_println::println!("modem: connection lost while the ESP32 slept");
+                    self.relay = None;
+                    return Err(HalError::ModemError);
+                }
+            }
+        }
         let notices = self.take_notices().await?;
         // Always the most there can be: a shorter read would cut a datagram in two.
         let mut cmd: StackBuf<32> = StackBuf::new();
@@ -583,6 +621,10 @@ impl<U: Read + Write, S: OutputPin, A: OutputPin + InputPin> CellularModem
             );
         }
         self.at.read_datagram(len, buf, deadline).await
+    }
+
+    fn note_wake(&mut self) {
+        self.has_slept = true;
     }
 
     async fn acquire_gnss_fix(&mut self, timeout_ms: u32) -> Result<Option<GnssFix>, HalError> {

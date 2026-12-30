@@ -420,6 +420,10 @@ impl FakeModem {
                 "OK".into()
             }
             "AT+CBC" => "+CBC: 3.812V\r\n\r\nOK".into(),
+            "AT+CIPOPEN?" => {
+                let socket = ["", ",\"UDP\",\"\",0,-1"][usize::from(self.socket_open)];
+                format!("+CIPOPEN: 0{socket}\r\n+CIPOPEN: 1\r\n+CIPOPEN: 2\r\n\r\nOK")
+            }
             "AT+NETOPEN?" => format!("+NETOPEN: {}\r\n\r\nOK", u8::from(self.network_open)),
             "AT+NETOPEN" if self.network_open => {
                 return error("+IP ERROR: Network is already opened")
@@ -1177,6 +1181,60 @@ fn receiving_fails_once_the_network_is_lost_and_the_next_attempt_works() {
     modem.borrow_mut().lose_network();
     assert_eq!(run(driver.udp_send(b"x")), Err(HalError::ModemError));
     assert_eq!(run(driver.udp_send(b"x")), Ok(()));
+}
+
+#[test]
+fn a_loss_that_was_told_while_the_processor_slept_is_asked_for() {
+    // Either answer is enough.
+    for (network_open, socket_open) in [(false, true), (true, false)] {
+        let (_clock, modem, mut driver) = connected();
+        modem.borrow_mut().lose_network();
+        modem.borrow_mut().network_open = network_open;
+        modem.borrow_mut().socket_open = socket_open;
+        // The end of the line is all that a sleeping UART hears of it.
+        modem.borrow_mut().to_driver.drain(..20);
+        assert_eq!(received(&mut driver), Ok(vec![]), "not noticed");
+        driver.note_wake();
+        assert_eq!(received(&mut driver), Err(HalError::ModemError));
+        assert!(was_logged("connection lost"));
+        modem.borrow_mut().socket_open = false;
+        assert_eq!(run(driver.power_on()), Ok(()));
+        assert_eq!(received(&mut driver), Ok(vec![]));
+    }
+}
+
+#[test]
+fn after_a_sleep_the_modem_is_asked_once_and_data_is_still_received() {
+    let (_clock, modem, mut driver) = connected();
+    assert_eq!(modem.borrow().count("AT+CIPOPEN?"), 0);
+    driver.note_wake();
+    assert_eq!(received(&mut driver), Ok(vec![]));
+    assert_eq!(received(&mut driver), Ok(vec![]));
+    assert_eq!(modem.borrow().count("AT+CIPOPEN?"), 1);
+
+    // The notice that ends the sleep is cut short, and another one comes between the answers.
+    modem.borrow_mut().noisy = true;
+    for datagram in [&b"first"[..], b"second"] {
+        modem.borrow_mut().arrive(datagram);
+    }
+    modem.borrow_mut().to_driver.drain(..5);
+    driver.note_wake();
+    assert_eq!(received(&mut driver), Ok(b"first".to_vec()));
+    assert_eq!(received(&mut driver), Ok(b"second".to_vec()));
+    assert_eq!(modem.borrow().count("AT+CIPOPEN?"), 2);
+}
+
+#[test]
+fn a_question_without_an_answer_is_asked_again_and_holds_no_data_back() {
+    let (_clock, modem, mut driver) = connected();
+    modem.borrow_mut().fault("AT+CIPOPEN?", None, 1);
+    modem.borrow_mut().arrive(b"data");
+    driver.note_wake();
+    assert_eq!(received(&mut driver), Ok(b"data".to_vec()));
+    assert_eq!(received(&mut driver), Ok(vec![]));
+    assert_eq!(modem.borrow().count("AT+CIPOPEN?"), 2);
+    assert_eq!(received(&mut driver), Ok(vec![]));
+    assert_eq!(modem.borrow().count("AT+CIPOPEN?"), 2);
 }
 
 #[test]

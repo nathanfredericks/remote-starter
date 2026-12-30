@@ -189,6 +189,10 @@ impl<M: CellularModem> CellularModem for DualLink<M> {
         self.modem.acquire_gnss_fix(timeout_ms).await
     }
 
+    fn note_wake(&mut self) {
+        self.modem.note_wake();
+    }
+
     fn no_sim(&self) -> bool {
         !self.has_cellular || self.modem.no_sim()
     }
