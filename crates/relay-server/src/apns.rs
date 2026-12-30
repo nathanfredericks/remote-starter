@@ -28,7 +28,9 @@ use crate::api::FaultCodeName;
 use crate::clock::system_unix;
 use crate::config::{encode_hex, ApnsConfig};
 use crate::glance_push::Surface;
-use crate::notification_copy::{self, alert_copy, notification_id, thread_id, NotificationLevel};
+use crate::notification_copy::{
+    self, alert_copy, is_last_notice, notification_id, thread_id, NotificationLevel,
+};
 use crate::push_tokens::{PushTokenKind, PushTokens};
 use crate::run_activity::LiveActivityPush;
 use crate::{AlertNotifier, PushNotification};
@@ -48,8 +50,11 @@ const MIN_JWT_AGE_SECS: u64 = 1200;
 const PARK_REFRESH_EXPIRY_S: i64 = 5 * 60;
 
 /// An offer to start the car says nothing about the car a day later. The app counts its own limit
-/// (`startNotificationLifetime`) only from the delivery.
+/// (`startOfferLifetime`) only from the delivery.
 const START_OFFER_EXPIRY_S: i64 = 24 * 60 * 60;
+
+/// The same for the last notice: an hour later the module has switched off.
+const LAST_NOTICE_EXPIRY_S: i64 = 60 * 60;
 
 /// Cached ES256 JWT with the time signed into it.
 struct CachedJwt {
@@ -251,6 +256,7 @@ impl ApnsNotifier {
             category: copy.category,
             kind: &copy.kind,
             data: alert_json(device_id, alert, snapshot),
+            lifetime_s: start_offer_lifetime_s(alert, copy.category),
         };
         self.deliver(device_id, tokens, self.notification(device_id, message))
             .await
@@ -276,6 +282,7 @@ impl ApnsNotifier {
                 .unwrap_or(notification_copy::category::ACTIVITY),
             kind: push.kind,
             data: push.data,
+            lifetime_s: None,
         };
         self.deliver(device_id, tokens, self.notification(device_id, message))
             .await
@@ -344,13 +351,12 @@ impl ApnsNotifier {
     }
 
     fn notification(&self, device_id: [u8; 8], message: Message<'_>) -> Delivery {
-        let offers_start = message.category == notification_copy::category::BATTERY_LOW;
         Delivery {
             id: notification_id(device_id, message.kind),
             push_type: ALERT,
             topic: self.config.bundle_id.clone(),
             priority: message.level.priority(),
-            expiration: offers_start.then(|| system_unix() + START_OFFER_EXPIRY_S),
+            expiration: message.lifetime_s.map(|s| system_unix() + s),
             payload: message.payload(device_id),
         }
     }
@@ -542,6 +548,21 @@ struct Message<'a> {
     kind: &'a str,
     /// Structured payload under the top-level `alert` key.
     data: serde_json::Value,
+    /// APNs drops it when the phone cannot be reached for this long. `None`: Apple's own limit.
+    lifetime_s: Option<i64>,
+}
+
+/// How long an alert that offers a start is worth delivering.
+fn start_offer_lifetime_s(alert: AlertEvent, category: &str) -> Option<i64> {
+    let AlertEvent::LowBatteryWarning { vbat_mv } = alert else {
+        return None;
+    };
+    let lifetime_s = if is_last_notice(vbat_mv) {
+        LAST_NOTICE_EXPIRY_S
+    } else {
+        START_OFFER_EXPIRY_S
+    };
+    (category == notification_copy::category::BATTERY_LOW).then_some(lifetime_s)
 }
 
 impl Message<'_> {
@@ -626,6 +647,7 @@ mod tests {
             category: "",
             kind: "test",
             data: json!({}),
+            lifetime_s: None,
         };
         apns.notification([1; 8], message)
     }

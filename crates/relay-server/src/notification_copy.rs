@@ -116,41 +116,47 @@ pub fn alert_copy(alert: AlertEvent, snapshot: &TelemetrySnapshot) -> Option<Ale
         }
         AlertEvent::LowBatteryWarning { vbat_mv } => {
             let reading = volts(vbat_mv);
-            let lockout = snapshot.flags & ValidityFlags::START_LOCKOUT != 0;
-            let (title, body, level, category) = match snapshot.vehicle_state {
-                VehicleState::Hibernating => (
+            let is_hibernating = snapshot.vehicle_state == VehicleState::Hibernating;
+            let is_locked = snapshot.vehicle_state == VehicleState::LowBatteryLockout
+                || snapshot.flags & ValidityFlags::START_LOCKOUT != 0;
+            let is_critical = vbat_mv < LOCKOUT_BELOW_MV;
+            let (title, body, level, category) = if is_hibernating {
+                (
                     "Car hibernating",
                     format!("The battery is at {reading}, so the car is sleeping to save power."),
                     TimeSensitive,
                     ACTIVITY,
-                ),
-                VehicleState::LowBatteryLockout => (
-                    "Start locked",
-                    format!("The battery is at {reading}, so Start is turned off."),
-                    TimeSensitive,
-                    ACTIVITY,
-                ),
-                _ if lockout => (
-                    "Start locked",
-                    format!("The battery is at {reading}, so Start is turned off."),
-                    TimeSensitive,
-                    ACTIVITY,
-                ),
-                _ if can_start(snapshot) => (
-                    "Battery low",
+                )
+            } else if is_locked && (is_critical || !is_last_notice(vbat_mv)) {
+                let mut body = format!("The battery is at {reading}, so Start is turned off.");
+                // A broken sense wire reads 0 and switches nothing off.
+                if is_critical && vbat_mv > 0 {
+                    // The lockout comes up to five hours before that, the last notice one hour.
+                    body += " Drive the car to charge it, or the module switches off within a few hours.";
+                }
+                ("Start locked", body, TimeSensitive, ACTIVITY)
+            } else {
+                let offers_start = !is_locked && can_start(snapshot);
+                let (news, now) = if is_last_notice(vbat_mv) {
+                    let news =
+                        " The module switches off in about an hour so the car can still start.";
+                    (news, " now")
+                } else {
+                    ("", "")
+                };
+                let advice = if offers_start {
                     format!(
-                        "The battery is at {reading}. Start the car to charge it. \
-                         Make sure it’s out in the open first."
-                    ),
-                    Active,
-                    BATTERY_LOW,
-                ),
-                _ => (
+                        "Start the car{now} to charge it. Make sure it’s out in the open first."
+                    )
+                } else {
+                    "Drive the car to charge it.".into()
+                };
+                (
                     "Battery low",
-                    format!("The battery is at {reading}. Drive the car to charge it."),
+                    format!("The battery is at {reading}.{news} {advice}"),
                     Active,
-                    ACTIVITY,
-                ),
+                    if offers_start { BATTERY_LOW } else { ACTIVITY },
+                )
             };
             copy(title, body, level, category, "lowBattery")
         }
@@ -184,6 +190,17 @@ pub fn alert_copy(alert: AlertEvent, snapshot: &TelemetrySnapshot) -> Option<Ale
         ),
         AlertEvent::Parked { .. } | AlertEvent::RefuelDetected { .. } => return None,
     })
+}
+
+/// Below this a parked car gives one last notice before its module switches off (its
+/// `vbat_hibernate_mv`, and `BatteryStatus.hibernateThreshold` in the app).
+const LAST_NOTICE_BELOW_MV: u16 = 12_200;
+/// Below this the car locks starts out (its `vbat_critical_lockout_mv`).
+const LOCKOUT_BELOW_MV: u16 = 11_850;
+
+/// Whether a low battery alert says that the module switches off in about an hour.
+pub(crate) fn is_last_notice(vbat_mv: u16) -> bool {
+    vbat_mv < LAST_NOTICE_BELOW_MV
 }
 
 /// The car refuses a start below this fuel level (its `low_fuel_threshold_x2`).
@@ -354,6 +371,16 @@ mod tests {
     fn a_start_is_offered_from_the_fuel_level_at_which_the_car_takes_one() {
         let car = rstart_core::IgnitionConfig::default_config();
         assert_eq!(START_MIN_FUEL_PCT_X2, car.low_fuel_threshold_x2);
+    }
+
+    #[test]
+    fn the_battery_levels_are_those_of_the_car() {
+        let car = rstart_core::PowerGpsConfig::default_config();
+        assert_eq!(LAST_NOTICE_BELOW_MV, car.vbat_hibernate_mv);
+        assert_eq!(LOCKOUT_BELOW_MV, car.vbat_critical_lockout_mv);
+        // The daily reminder is a different one.
+        assert!(!is_last_notice(car.vbat_hibernate_mv));
+        assert!(car.vbat_remind_mild_mv > car.vbat_hibernate_mv);
     }
 
     #[test]

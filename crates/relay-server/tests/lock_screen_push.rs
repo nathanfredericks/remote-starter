@@ -796,9 +796,9 @@ async fn alerts_go_only_to_alert_and_config_tokens() {
 
 /// A phone that was off for days must not offer a start for the battery of back then.
 #[tokio::test]
-async fn an_offer_to_start_the_car_expires_after_a_day_and_other_alerts_do_not() {
+async fn an_offer_to_start_the_car_expires_and_other_alerts_do_not() {
     let (notifier, calls) = mock_apns(PushTokens::memory()).await;
-    let low = AlertEvent::LowBatteryWarning { vbat_mv: 12_300 };
+    let low = |vbat_mv| AlertEvent::LowBatteryWarning { vbat_mv };
     let can_start = TelemetrySnapshot {
         flags: ValidityFlags::FUEL_VALID,
         fuel_pct_x2: 100,
@@ -810,17 +810,30 @@ async fn an_offer_to_start_the_car_expires_after_a_day_and_other_alerts_do_not()
     };
     let unix_s = || SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
     let before_s = unix_s().as_secs();
-    for snapshot in [can_start, locked_out] {
-        notifier.send_alert(DEV, low, snapshot).await.unwrap();
+    for (vbat_mv, snapshot) in [
+        (12_300, can_start),
+        (12_200, can_start),
+        (12_199, can_start),
+        (12_100, locked_out),
+        (11_800, locked_out),
+    ] {
+        let sent = notifier.send_alert(DEV, low(vbat_mv), snapshot);
+        sent.await.unwrap();
     }
 
     let calls = calls.lock().await;
-    let category = &calls[0].body["aps"]["category"];
-    assert_eq!(category, "rstart.category.batteryLow");
-    let expiry_s: u64 = calls[0].header("apns-expiration").unwrap().parse().unwrap();
-    let day_s = 24 * 60 * 60;
-    assert!((before_s + day_s..=unix_s().as_secs() + day_s).contains(&expiry_s));
-    assert_eq!(calls[1].header("apns-expiration"), None);
+    // A day for the daily reminder. The module switches off an hour after its last notice.
+    let hour_s = 60 * 60;
+    for (call, lifetime_s) in calls.iter().zip([24 * hour_s, 24 * hour_s, hour_s]) {
+        let category = &call.body["aps"]["category"];
+        assert_eq!(category, "rstart.category.batteryLow");
+        let expiry_s: u64 = call.header("apns-expiration").unwrap().parse().unwrap();
+        let expected = before_s + lifetime_s..=unix_s().as_secs() + lifetime_s;
+        assert!(expected.contains(&expiry_s));
+    }
+    for call in &calls[3..] {
+        assert_eq!(call.header("apns-expiration"), None);
+    }
 }
 
 /// Each run has a token of its own, so the end of the last one must not give way to the next.

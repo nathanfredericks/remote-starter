@@ -224,7 +224,7 @@
         "fuel_pct_x2": 130
       },
       "title": "Battery low",
-      "body": "The battery is at 12.1 V. Start the car to charge it. Make sure it’s out in the open first.",
+      "body": "The battery is at 12.1 V. The module switches off in about an hour so the car can still start. Start the car now to charge it. Make sure it’s out in the open first.",
       "level": "active",
       "category": "rstart.category.batteryLow",
       "identifier": "rstart.a1b2c3d4e5f60718.lowBattery"
@@ -232,7 +232,23 @@
     {
       "alert": {
         "kind": "low_battery_warning",
-        "vbat_mv": 12150
+        "vbat_mv": 12199
+      },
+      "snapshot": {
+        "state": "parked",
+        "start_lockout": false,
+        "fuel_pct_x2": 130
+      },
+      "title": "Battery low",
+      "body": "The battery is at 12.2 V. The module switches off in about an hour so the car can still start. Start the car now to charge it. Make sure it’s out in the open first.",
+      "level": "active",
+      "category": "rstart.category.batteryLow",
+      "identifier": "rstart.a1b2c3d4e5f60718.lowBattery"
+    },
+    {
+      "alert": {
+        "kind": "low_battery_warning",
+        "vbat_mv": 12200
       },
       "snapshot": {
         "state": "parked",
@@ -243,6 +259,70 @@
       "body": "The battery is at 12.2 V. Start the car to charge it. Make sure it’s out in the open first.",
       "level": "active",
       "category": "rstart.category.batteryLow",
+      "identifier": "rstart.a1b2c3d4e5f60718.lowBattery"
+    },
+    {
+      "alert": {
+        "kind": "low_battery_warning",
+        "vbat_mv": 12100
+      },
+      "snapshot": {
+        "state": "parked",
+        "start_lockout": false,
+        "fuel_pct_x2": 19
+      },
+      "title": "Battery low",
+      "body": "The battery is at 12.1 V. The module switches off in about an hour so the car can still start. Drive the car to charge it.",
+      "level": "active",
+      "category": "rstart.category.activity",
+      "identifier": "rstart.a1b2c3d4e5f60718.lowBattery"
+    },
+    {
+      "alert": {
+        "kind": "low_battery_warning",
+        "vbat_mv": 12100
+      },
+      "snapshot": {
+        "state": "low_battery_lockout",
+        "start_lockout": true,
+        "fuel_pct_x2": 130
+      },
+      "title": "Battery low",
+      "body": "The battery is at 12.1 V. The module switches off in about an hour so the car can still start. Drive the car to charge it.",
+      "level": "active",
+      "category": "rstart.category.activity",
+      "identifier": "rstart.a1b2c3d4e5f60718.lowBattery"
+    },
+    {
+      "alert": {
+        "kind": "low_battery_warning",
+        "vbat_mv": 12100
+      },
+      "snapshot": {
+        "state": "parked",
+        "start_lockout": true,
+        "fuel_pct_x2": 130
+      },
+      "title": "Battery low",
+      "body": "The battery is at 12.1 V. The module switches off in about an hour so the car can still start. Drive the car to charge it.",
+      "level": "active",
+      "category": "rstart.category.activity",
+      "identifier": "rstart.a1b2c3d4e5f60718.lowBattery"
+    },
+    {
+      "alert": {
+        "kind": "low_battery_warning",
+        "vbat_mv": 0
+      },
+      "snapshot": {
+        "state": "low_battery_lockout",
+        "start_lockout": true,
+        "fuel_pct_x2": 130
+      },
+      "title": "Start locked",
+      "body": "The battery is at 0.0 V, so Start is turned off.",
+      "level": "timeSensitive",
+      "category": "rstart.category.activity",
       "identifier": "rstart.a1b2c3d4e5f60718.lowBattery"
     },
     {
@@ -337,7 +417,7 @@
         "fuel_pct_x2": 130
       },
       "title": "Start locked",
-      "body": "The battery is at 11.8 V, so Start is turned off.",
+      "body": "The battery is at 11.8 V, so Start is turned off. Drive the car to charge it, or the module switches off within a few hours.",
       "level": "timeSensitive",
       "category": "rstart.category.activity",
       "identifier": "rstart.a1b2c3d4e5f60718.lowBattery"
@@ -353,7 +433,7 @@
         "fuel_pct_x2": 130
       },
       "title": "Start locked",
-      "body": "The battery is at 11.4 V, so Start is turned off.",
+      "body": "The battery is at 11.4 V, so Start is turned off. Drive the car to charge it, or the module switches off within a few hours.",
       "level": "timeSensitive",
       "category": "rstart.category.activity",
       "identifier": "rstart.a1b2c3d4e5f60718.lowBattery"
