@@ -106,7 +106,7 @@ Each board takes only its own updates. The image names its board, `rstart-ble-ot
 It joins one network and uses the same relay, app and commands as the car build. Cellular stays as the second way, unless `RSTART_CELLULAR=off`.
 
 - **When it searches:** after parking, after a remote run and at boot, for up to 3 minutes. Without success the radio is off for 2, 10 and then 30 minutes between searches. While driving it is off.
-- **When it stops:** 7 days after the last drive, or when the rested battery reads below 12.25 V, until the next drive on the key. The app then shows the car offline. The low-battery alert comes at 12.15 V, so with `RSTART_CELLULAR=off` it does not arrive after a slow drain. The 7 days begin again after a reset. After the deep sleep for an empty battery it stays off, and in the reduced mode after three crashes too.
+- **When it stops:** 7 days after the last drive, or when the rested battery reads below 12.25 V, until the next drive on the key. The app then shows the car offline. So with `RSTART_CELLULAR=off` a low-battery alert below that voltage does not arrive after a slow drain. The 7 days begin again after a reset. After the deep sleep for an empty battery it stays off, and in the reduced mode after three crashes too.
 - **Remote run:** if the network is lost, the engine runs on until its time is over. The module searches all the while, so that a stop can arrive. If the radio was off when the run began, it stays off until the run ends, and a stop can arrive only over cellular. The brake works as always.
 - **Without a working modem:** set `RSTART_CELLULAR=off`. Otherwise every try to connect waits for the modem first, for up to about 90 s on the LilyGO and 150 s on the Waveshare, and a stop cannot arrive meanwhile.
 - **Bench supply:** without a believable battery voltage, Wi-Fi goes off after 30 minutes, and stays off after a reset too. Give the board 12.5 V. If it has gone off, wait 30 minutes at 12.5 V, then reset the board.
@@ -122,14 +122,18 @@ Waveshare ESP32-S3-SIM7670G-4G, version 2, from the maker's drawings and other u
 - **GPIO 45** is the modem's DTR line and also decides the flash voltage at a reset. It is held low.
 - **Console** on UART0 at 921600 baud. A line holds up the 5 ms safety tick while it prints. The driver must stay alive for as long as anything prints.
 - **APN.** Some modem firmware changes it while the SIM starts. The driver looks at it after that and corrects it with the radio off (`AT+CFUN=4`). A bench build prints what the modem has stored, before and after the SIM starts, and when the driver writes it. Never use `AT+CFUN=0`: one user's SIM stayed dead until the power was cut.
-- **GNSS.** The position comes from `AT+CGPSINFO`, because `AT+CGNSSINFO` is reported to drop a zero. The antenna has power all the time.
+- **GNSS.** The position comes from `AT+CGPSINFO`, because `AT+CGNSSINFO` is reported to drop a zero.
+- **GPS antenna (GPIO 2).** The board feeds the antenna all the time through R69. The firmware drives GPIO 2 high during a search and low otherwise. That matters only after R69 is out and the [antenna wire](../../docs/build.md#optional-antenna-wire-on-io2) is on. **Never fit the wire while R69 is in place.** If the pin reads low while it is on, the search ends with `gnss: antenna cable shorted`.
 - **I2C.** The board has no pull-up resistors for the expander. They are on the logic board.
 - **The modem never sleeps.** Its serial port would go dead.
+- **The processor may sleep, but does not yet.** A parked module can rest for up to 5 s at a time ([how](../../docs/architecture.md#rest-while-parked)). `PARKED_REST` in `src/boards/waveshare.rs` is `false` until the [sleep tests](../../docs/checks.md#sleep-tests) have passed on the board. A bench build has the `rest` commands for them. `src/rest.rs` holds the only function that sleeps, with its watchdog.
+- **CAN pins.** While the CAN boards have no power, pull-downs hold their pins. The transmit pin of the engine bus (GPIO 11) has none, because a low level there while the supply falls would send a pulse to the car.
 
 LilyGO T-SIM7080G-S3:
 
 - **Modem PWRKEY (GPIO 41)** goes through an inverting transistor stage. It must rest LOW. A HIGH pulse of at least 1 s presses the key. Held HIGH, it keeps the key pressed.
 - **GNSS (satellite positioning) and LTE (cellular)** share the modem's radio and cannot run together. The driver pauses data for a fix.
+- **It never rests.** Nothing was built or measured for it.
 - **Cabin sensor** is on ADC2 (the second analog converter), which does not work with Wi-Fi. A `wifi-dev` build reports no cabin temperature.
 
 Both:

@@ -29,12 +29,19 @@ Bench console commands in this file, such as `sense`, `hb stop` or `out m on`, a
 
 **"Temporary build"** in a row means that you change the source for one test, flash it and undo the change afterwards. The repository has no such builds. If you cannot write one, leave the row open and note it. Do not count it as passed. The crash test in section 2 needs no temporary build: it has a build of its own in the table below. Without it, the module gets no power from the car.
 
-Two commands exist only for this board. Both answer `busy` while the modem connects or searches for satellites. Then try again later.
+These commands exist only for this board. They answer `busy` while the modem connects or searches for satellites. Then try again later.
 
 | Command | What it does |
 |---|---|
 | `modem volts` | Prints the supply voltage that the modem measures. The modem must be on |
 | `modem dns` | Asks a public name server two questions at once, in two ways, and prints for each whether the replies arrive joined. It takes about 10 s and needs a relay session, which it interrupts |
+| `rest on`, `rest off` | Lets the parked module sleep for up to 5 s at a time, as the car build may do one day. Off after every start |
+| `rest` | The share of time asleep since `rest on`, and the last test results again. `sense` shows the share too |
+| `rest probe <1-5>` | 10 minutes of sleeps of that many seconds, with PASS or FAIL at the end. Add `off` to switch the modem off first: `rest probe 5 off` |
+| `rest count` | 120,000 sleeps of 20 ms, about an hour (an estimate) |
+| `rest hang` | One sleep that only the watchdog can end. The module restarts and prints the result at the boot |
+
+A sleeping module loses the first bytes it gets. `bench.py` wakes it before each command. In another terminal program press Enter first, then type. After a command the module stays awake for 30 s.
 
 A bench or test build made without your `RSTART_*` values uses placeholders and cannot talk to your relay. Set them for every check that involves the relay or the app. A car or Wi-Fi build fails without `RSTART_APN`, `RSTART_RELAY_HOST`, `RSTART_DEVICE_ID_HEX`, `RSTART_DEVICE_STATIC_PRIV_HEX`, `RSTART_SERVER_STATIC_PUB_HEX`, `RSTART_BLE_CLIENT_STATIC_PUB_HEX`, `RSTART_CLIENT_VERIFYING_PUB_HEX` and `RSTART_OTA_VERIFYING_PUB_HEX` (see [PROVISIONING.md](../crates/firmware-esp32s3/PROVISIONING.md)).
 
@@ -108,8 +115,8 @@ After **every** USB flash, read the line `update: running from`. A USB flash wri
 This decides whether you keep the board. **Solder nothing to it, and leave the battery holder on, until the rows marked "Must pass" have passed.** You need a bench build with your own `RSTART_*` values, a relay that runs, your SIM and both antennas.
 
 - Unplug USB before you put the SIM or an antenna in or take it out. LTE goes on the socket MAIN, GPS on GNSS.
-- With USB unplugged, join IO10 to GND with a jumper wire. Use the GND at the antenna end of the right row (R1): the one below IO14 is beside 5V. With nothing on it, IO10 can look like an empty battery, and after 30 minutes the board may go to sleep for 4 hours. Without a jumper, press RESET before each long test. Take the jumper out before you wire the board.
-- Either way the board takes its battery for bad after 30 minutes. It then reports to the relay only every 10 minutes and may raise a low-battery alert. That is normal here.
+- With USB unplugged, join IO10 to GND with a jumper wire. Use the GND at the antenna end of the right row (R1): the one below IO14 is beside 5V. With nothing on it, IO10 can look like an empty battery, and after 30 minutes the board may go to sleep, for 4 hours at a time. RESET ends that. Without a jumper, press RESET before each long test. Take the jumper out before you wire the board.
+- Either way the board takes its battery for bad after 30 minutes. It then refuses starts and raises a low-battery alert. That is normal here.
 - IO8 and IO9 are open too. So the log may show a brake press or a fault of the START wire. It means nothing here. Once the module is wired, type `clear`.
 - `expander: no answer` and an expander fault are normal here, because there is no expander yet.
 
@@ -123,9 +130,27 @@ This decides whether you keep the board. **Solder nothing to it, and leave the b
 | **Relay. Must pass** | Press RESET. Once it is online, leave it for 15 minutes | The relay shows `online: true` all the time, and `last_seen_ms_ago` starts again at least every 3 minutes | The log names the step that failed. See "Modem and relay link" in section 3 |
 | **GPS. Must pass** | Outdoors, GPS antenna on, restart | The app or the status shows the right place within a few minutes | Restart and wait again with a clear view of the sky. Check the plug on GNSS |
 | Voltage | `modem volts`, three times | 3.4 to 4.4 V. Write it down | Lower: another cable or USB port |
+| Charger chip | DC volts from the + contact of the empty battery holder to GND, for a minute. Do not let the probe slip | Steady, near 4.2 V. Write it down | It jumps: the charger chip switches all the time. Expect about 2 mA more in every current below. There is no repair |
+| GPS antenna current | GPS antenna on. Find [R69](build.md#optional-antenna-wire-on-io2) first. Millivolts across it, divided by 10, are mA | About 100 mV, which is 10 mA. Write it down | **Under 70 mV: do not fit the antenna wire.** It would save too little |
+| Modem firmware | `AT+CGMR` (temporary build) | It ends in 2374B04 or 2374B05. Write it down | 2388B03: settle first whether the modem needs an update. It is not possible over USB without R88 |
+| Silence | [The test below](#how-long-the-carrier-remembers-the-car) | Unknown. Write down the longest silence after which every command arrived | Under 30 s: see there |
 | Joined replies | `modem dns`, three times | `the replies arrive apart` for "read on request" | `JOINED` there but apart for "pushed": the receive code needs a change. **`JOINED` for both: stop.** The packets would need a new format. `NO VERDICT`: try again |
 
 If a "Must pass" row still fails with a second SIM and another antenna, send the board back. First wipe it with `espflash erase-flash`: your build holds the module's private key in readable form. If you cannot wipe it, make new keys.
+
+### How long the carrier remembers the car
+
+The carrier forgets a silent connection after a time that nobody has told you. After that no command reaches the car until its next keepalive.
+
+1. Make a temporary bench build with `normal_keepalive_ms` at 600,000, so that the module stays silent long enough.
+2. Wait until `last_seen_ms_ago` in the status is 30 s. Send Lock. Write down whether the answer came within a few seconds. Do this 5 times.
+3. Do the same after 60, 90, 150 and 300 s of silence. Every answer ends the silence, so count again each time.
+4. Take the longest silence at which all 5 were answered.
+
+| Result | Then |
+|---|---|
+| 30 s or more | Set `normal_keepalive_ms` to 80 % of it, at least 25 s and at most 240 s. Until then it stays at 180 s |
+| Not even 30 s | Commands cannot be answered within 15 s on this SIM. Decide what to do before you go on |
 
 If you write a temporary build that sends modem commands by hand, never send `AT+CFUN=0`. One user's SIM stayed dead after it until the power was cut.
 
@@ -215,11 +240,14 @@ If you write a temporary build that sends modem commands by hand, never send `AT
 |---|---|---|
 | 11.4 V for 40 s after boot, then 12.5 V | Start refused LowBatteryLockout, then accepted | |
 | 12.0 V for 31 min, 11.75 V for 1 min, reset; then 12.5 V for 30 min, reset | Alert at 12.0; start refused; then not refused for battery | |
-| Below 11.6 V | Exactly one alert per 4 h sleep cycle | |
+| 12.30 V for a day, cabin sensor at -5 °C or colder. Repeat with a mild cabin and 12.20 V | One reminder at 24 h and one at 48 h, none in between. Keepalives go on every 3 min | |
+| 12.30 V for a day in a mild cabin | No reminder | |
+| 11.5 V for two sleeps of 4 h | One alert in all. Each wake lasts about 30 s, with the modem off, and brings no second alert | |
+| Then 12.0 V before the next wake | The module stays awake at that wake and connects. Starts stay refused until 12.4 V | |
 | 11.5 V for 30 min; raise above 13.2 V while alerts await acknowledgement | `battery: charging or recovered; not going to sleep` | |
 | Rest voltage, no CAN: send an update. Repeat above 13.2 V with no fresh speed 0 | First accepted and restarts; second refused OtaUnsafeState, pending restart waits until voltage drops | |
 | 12.3 V after a lockout, enable Bluetooth update | Radio advertises the full 5 min | |
-| Boot after a low-battery sleep | The modem comes up. This board has no power chip, so no `pmu:` line | |
+| Boot after a low-battery sleep, supply back above 11.85 V | After about 30 s the modem comes up. This board has no power chip, so no `pmu:` line | |
 
 ### Modem and relay link (SIM fitted)
 
@@ -228,25 +256,61 @@ If you write a temporary build that sends modem commands by hand, never send `AT
 | In turn: no antenna; wrong APN; bad relay name; wrong server key | `network attach (AT+CGATT?) failed` and a `registration status`; that line or `data connection (AT+NETOPEN) failed`; `address of the relay (AT+CDNSGIP) failed`; `relay: no valid handshake reply` (relay logs the refusal) | |
 | Restart the relay; then GET status | Keepalive right after the handshake; `online: true` within seconds | |
 | During a (simulated) remote run make the relay unreachable, then reachable | Link returns during the run; a brake press during reconnect ends it; gap well below 500 ms. After a third failed attempt and the run's end: `modem: off, next attempt in N s` once | |
-| Restart a test relay, board parked with a session | `relay: no reply; starting a new session` within about 6.5 min; reconnects about 30 s later | |
+| Restart a test relay, board parked with a session | `relay: no reply; starting a new session` within about 3.5 min: the next keepalive, one repeat 15 s later, and 15 s more. It reconnects about 30 s later | |
 | Drop the data connection; note what `AT+CIPRXGET=2` and `AT+NETOPEN?` answer (temporary build) | The session ends at once if the modem says `+CIPEVENT: NETWORK CLOSED` or `+IPCLOSE`, otherwise at the next thing it sends | |
 | Let the modem go off by itself: relay stopped, third failed attempt | `modem: off, next attempt in N s`. The ESP32 runs on. The modem's supply is under 0.1 V after 20 s, and the next attempt starts it | Lengthen the off time (`OFF_MS`), or switch off the ESP32's USB pins, which may feed the modem |
 | Press RESET during a GNSS window. On this board that also cuts the modem's supply | LTE attaches afterwards | |
 | Time `AT+CIPSEND` to `>` (temporary build); send one with no payload | Write down how long the modem waits for the payload. The manual does not say. Latency under 1 s | Change the assumption |
 | `modem dns`, and a relay that sends two datagrams back to back. Watch for `modem: datagrams arrived joined` | Apart. Neither manual says whether two datagrams can arrive in one read. That log line can be wrong in both directions, `modem dns` is the better proof | See "Joined replies" in the bare-board test |
 | A payload with all 256 byte values, both ways | It arrives unchanged | The modem changes some bytes. The driver needs work |
-| Send commands 30, 90 and 150 s after a keepalive (`last_seen_ms_ago`) | All arrive. The carrier idle timeout is unknown (the simulator assumes 65 s; the relay holds a command 90 s) | Shorten the keepalive (costs data and battery) |
+| Send commands 30, 90 and 150 s after a keepalive (`last_seen_ms_ago`) | All are answered within a few seconds. The simulator assumes that the carrier remembers the car for 65 s | Do [the longer test](#how-long-the-carrier-remembers-the-car) and shorten the keepalive (costs data and battery) |
 | Bench build with a short rekey interval (normal 24 h) | Session replaced within seconds, not during a command | |
 | No coverage, 10 min rest; measure current | Modem off when the log says so | |
 | Relay with an unwritable data folder | New session after about 3, 6, 12, then every 24 min; back to 3 once something is acknowledged | |
 | Relay that never acknowledges trips but keeps the session | Trip resent after 30 s, 60 s, 2, 4, 8 min, then every 10 min | |
 | Relay has time and log drained; block it, raise an alert, reset within 1 min, unblock | Alert stored with a raised time; push sent | |
-| After a real 4 h low-battery sleep | A second, corrected time anchor for that boot in `log_anchors.jsonl` | |
+| After a real 4 h low-battery sleep, once the supply is back above 11.85 V | A second, corrected time anchor for that boot in `log_anchors.jsonl` | |
 | Relay answers keepalives but cannot store; park after a drive | GNSS window about 90 s after the first alert send; trip has an end place | |
 | Ask for a challenge during the parked GPS fix | Answer within seconds of the fix ending, not 15 s later | |
 | Make the parked GNSS window end in an error (temporary build: on this board you cannot cut the modem's supply alone) | GnssFault; location "may be out of date"; trip with no end fix; odometer and fuel survive a restart | |
 | Start remotely, run over 2 min, reset the module | Within about 4 min of reconnect the run shows as aborted with last duration and fuel | |
 | No coverage: key off just as a connect attempt starts, where GNSS works | Trip arrives later with an end place. A connect attempt ends after 150 s at most, and the trip waits 300 s for its place | |
+| GPS antenna supply, volts from IO2 to GND, with or without the antenna wire | 3.0 V or more during a search, 0 V otherwise. No `gnss: antenna cable shorted` | With an antenna on and no short: the 1 ms that it gets to come up may be too short. Raise `ANTENNA_UP_MS` in `sim7670g.rs` |
+
+### Sleep tests
+
+**No module rests in the car before these have passed.** `PARKED_REST` in `crates/firmware-esp32s3/src/boards/waveshare.rs` stays `false` until then. What a rest is, is in [architecture.md](architecture.md#rest-while-parked). Nobody has run these tests yet.
+
+- Bench build, board wired, parked, no lead joined to the car. Open sense pins read as anything, so use the logic board or tie IO8, IO9 and IO10 to GND. Otherwise a pressed brake prevents every rest.
+- Each test refuses, with the reason, while an output is on, CAN stays on, an update, Bluetooth or a command is in progress, or in reduced mode. After a refused `rest probe` or `rest count`, end `bench.py` with Ctrl-C.
+- KILL is held for the whole test, and nothing goes to the relay. Any typed line ends it.
+- Begin with `rest hang`. Then `rest probe 5 off`, `rest probe 5` and `rest count`, overnight if you like. `rest` prints the last results again. A restart loses them.
+
+| Check | How | Pass | Who judges | If not |
+|---|---|---|---|---|
+| Watchdog. **Nothing goes on without it** | `rest hang`. Meter on the output of relay M, expander pin 21 | Three PASS lines at the boot: running again within 20 s, ended by the RTC watchdog, the mark in RTC memory kept. The output stays at 0 V in the sleep, at the restart and after it | The board. You judge the output | No rests at all. The watchdog needs another setting, or the mark another place |
+| Rests stay off after that | Read the boot lines. **Then press RESET**, or every further sleep is refused | `rest: off until the next power-up or update, because a sleep did not end` | You | As above |
+| Many sleeps | `rest count` | `PASS: every sleep began, and most lasted until the timer`. No restart, no `SysBrownOut` in the log | The board. If it hangs, the watchdog restarts it | Exactly one `refused`: run it again. Otherwise try `esp-hal` 1.3.0 first |
+| Readings | `rest probe 5` and `rest probe 5 off`, once with 0 V and once with 12 V on the START, brake and battery leads | `PASS: readings changed by at most ...`, limit 5 mV at the pin | The board | The converter's registers must be saved over a sleep |
+| Clock | The same two runs, warm and at about -15 °C | `PASS: the clock of the sleep is ...`, under 5 % | The board. You make the cold | Rests of 4 s |
+| No false wakes | `rest probe 5 off` | `PASS: 0 wakes by the serial line of the modem, which is off` | The board | That wake must be switched off with the modem |
+| The modem ends a sleep | `rest probe 5` with the modem on | `PASS: 10 of 10 answers of the modem ended a sleep`. It may be fewer than 10, if an answer came before the sleep, but both numbers are the same | The board | Rests of 1 s that ask the modem each time, about 1.5 mA more |
+| Pin levels | Meter on the holes during both probes | IO4 (KILL) and IO45 at 0 V, IO39 at 3.3 V. IO21 at 0 V with the modem off, 3.3 V with it on | You | The pins must be held |
+| 12 V current | See [Parked current](#parked-current), row 2 | 5.5 mA or less with the modem off | You | `esp-hal` 1.3.0 first |
+
+`not tested` in a result is not a pass. If the boot after `rest hang` says `SysRtcWdt` and not `CoreRtcWdt`, only the last stage of the watchdog has worked: that is a fail.
+
+Then `rest on`, on the bench with the relay:
+
+| Do | Expect | If not |
+|---|---|---|
+| Leave it for an hour without typing, then `rest` | `rest: on, asleep N % of the time`, N at 90 or more | Look for what keeps it awake: brake, START, CAN, an unsent trip |
+| Send Lock and Unlock from the app, 20 times over an hour | All answered, usually within 4 s. `expander: held in reset`, then `expander: answers` in the log, and no `ExpanderBusFault` | The expander needs longer than 1.5 s, or the modem did not wake the module |
+| 100 times, once in the cold: wait 40 s, `out m on`, `out m off` | The output comes on each time | As above |
+| Volts at the 5V hole while the app sends a command to a resting module | 4.5 V or more | Shorter or thicker 5 V and ground wires |
+| Open the Bluetooth window after some rests, then let it close | It works as before, and the rests go on afterwards | |
+| A deep sleep after some rests (11.5 V for 30 min) | It lasts 4 h, as without rests | |
+| Look for restarts in the log | No `SysBrownOut`. The module takes that for someone who turns the key, so it would rest again and again | The supply sags when it wakes |
 
 ### Bluetooth update window
 
@@ -409,27 +473,65 @@ Then the live starts:
 
 ## 6. In the car
 
+**Do every test in the car with rests off first, as the build is now.** Then a fault has only one possible cause. The tests with rests are at [the end of this section](#with-rests).
+
 | Area | Do | Expect | If not |
 |---|---|---|---|
 | Gear frame | First remote start. The firmware does not print the byte: watch for a session ending as a takeover just after RUN with brake released and speed 0. Then, parking brake on, wheels chocked, engine running remotely, key in RUN, shift from P to N only, never to R or D | Stays running while in Park. On shift: KILL, engine runs on the key, state driving, no alert. The brake needed to leave Park is itself a takeover, so use the shift-lock override to tell the two apart | A takeover in Park at wake-up: the gear byte is not `DD` |
 | Bypass wake | First real start | The bypass trigger does not wake the engine bus | Every start ends StartAbandonedCarAwake just before RUN |
 | Key-off | Drive, key off, watch the log. Also brake during a remote run with no key | DrivingKey to Parked in about 6 s (if frame `0x201` keeps coming: once battery is under 13.2 V for 5 s plus confirm). Brake: Parked and UnauthorizedBrakeAbort | |
-| Parked listen | Park, module fitted. Note whether CAN goes off and the buses go quiet. Lock or unlock while asleep | Powering the boards (400 ms every 5 s) does not wake the bus; the change is seen | Set `can_parked_sample_interval_ms` to 0. This also stops the one-off listen a command asks for, so Trunk may be refused while CAN is off |
-| Sleep current | Meter (or mV over 1 Ω) in series with F2, the fuse left fitted, on a range that takes the peak current. 30 min including a modem wake | Added average <= 0.05 x battery Ah / 0.72 mA (45 Ah: about 3.1 mA). **The estimate for this board is 20 to 40 mA, so expect a fail.** Measure again with the GPS antenna unplugged: the difference is what the antenna takes | **Unplug the OBD cable for long parks** until this is fixed |
+| Parked listen | Park, module fitted. Note whether CAN goes off and the buses go quiet. Lock or unlock while asleep | Powering the boards (170 ms every 5 s) does not wake the bus. CAN goes off 5 s after the last frame. The change is seen, 10 times out of 10 | Set `can_parked_sample_interval_ms` to 0. This also stops the one-off listen a command asks for, so Trunk may be refused while CAN is off |
+| Frame gap | Car awake: lock it with the fob, `sense` a few times while the buses talk, and again while they go to sleep | `longest gap between frames` under 130 ms. It counts both buses together | Set `can_parked_sample_ms` to 250 |
+| Parked current | See [Parked current](#parked-current) | Car and module together 60 mA or less | **Unplug the OBD cable for long parks** until this is fixed |
 | Buses | `sense` with the car awake | `body bus frames: N (set for a 8000000 Hz crystal, 125000 bit/s)`, N rising; lock and door state update; RPM and speed resume within one tick after a flash erase | Check crystal, bit rate, wiring |
 | Engine speed, listen only | Bench build with `RSTART_HS_CAN_LISTEN_ONLY=1`; the boot text says `engine bus: listen only`. Idle in P on the key, `can on`, `sense` | `rpm: N` near the gauge, `speed: no reply`. Key in RUN with the engine off: `rpm: 0` | Frame `0x201` differs on your car: set `hs_id_rpm` to `None` |
 | CAN harm | Idle 10 min with the module connected; compare fault codes before and after | No new U code, no new warning lamp, no bus-off | Stop; unplug |
-| Trunk | From the app after the car has slept some minutes; repeat with battery tier low (12.0 V over 30 min) | Works first try (low battery: at latest second) | |
+| Trunk | From the app after the car has slept some minutes; repeat with a low battery (12.0 V over 30 min) | Works first try | |
 | Start reporting | Remote start | App shows running, countdown and Extend within seconds; snapshot each minute | |
+| Battery reminder | After the live starts of section 5, outdoors. Park for 24 h with a temporary build whose `vbat_remind_cold_mv`, `vbat_remind_mild_mv` and `vbat_lockout_clear_mv` are above the level of your battery. Then **Start Car** on the notification, also from Notification Center | One reminder. The app opens, asks for Face ID once, and a 30 min run begins. With fuel under 10 % there is no button | Do not rely on the button |
 | Unlocked reminder | Set 3 min; Park, key on 5 min, off, leave unlocked, doors closed | Push within about 6 min of key-off | |
 | Lock state | Key off, get out, lock within 1 min | App shows Locked in seconds (about 1 min if GPS is fixing); no reminder. Left unlocked: one push | |
 | Lock state without a body bus | MCP2515 not fitted. Lock from the app; press the brake; park again and wait for the reminder; walk 100 m away with "Lock it" on | "Locked from the app at" and the time; then "Lock state unknown"; "Check your car is locked"; one press of Lock, and "Locked your car" | The horn sounds: two presses came within 3 s |
 | Lock press heard | MCP2515 not fitted, car asleep. Lock from the app and wait 1 min. Then, 2 min later, unlock with your own fob. Repeat with the door switch, and with a door | "Locked from the app at" and the time stays; after your own fob "Lock state unknown" within seconds | Unknown already after the press: the car takes longer than 20 s, change `own_wake_window_ms` |
 | No coverage drive | Antenna off or SIM out; drive (or simulate) across a reconnect attempt | Right start time, duration, distance quality, fuel from MAF (mass air flow); one Parked alert; safety timing and stack fine | |
 | No GPS | Drive, park without GPS, restart module | Old place marked possibly out of date; new fix tried about 15 s after parking | |
-| GPS antenna power | Before the board goes into the case: adapter on the GNSS socket, no antenna on it. Meter on DC volts from the centre to the outside of its SMA end. Do not probe the tiny socket on the board, and do not let the probe join the two | About 3.3 V all the time. By the maker's drawing the firmware cannot switch it off | 0 V: an active antenna hears nothing |
+| GPS antenna power | Before the board goes into the case: adapter on the GNSS socket, no antenna on it. Meter on DC volts from the centre to the outside of its SMA end. Do not probe the tiny socket on the board, and do not let the probe join the two | As the board comes: about 3.3 V all the time, which the firmware cannot switch off. With the [antenna wire](build.md#optional-antenna-wire-on-io2): 3.0 V or more during a search, 0 V otherwise | 0 V during a search: an active antenna hears nothing. 3.3 V all the time with the wire fitted: R69 is still in place. **Unplug everything at once** |
 | Signal | At the mounting spot and usual parking spots: LTE attach time, GNSS fix time (a search lasts at least 60 s with a relay session and 90 s without). With the case closed | Both work | Move the antenna |
 | History | After a later storage erase on the bench, make one trip | Shows beside older trips | |
+
+### Parked current
+
+Every expected value here is calculated from datasheets. Nobody has measured this board. Do the rows in this order.
+
+**Put a fuse in the meter lead**, also on a 10 A range: many meters have none there. Never crank and never open a door with the meter in line. Both would pull far more than the meter takes.
+
+| Row | When | Do | Expect | If not |
+|---|---|---|---|---|
+| 1 | Before all else, no module needed | Battery label (type, date) and a battery test at a shop. Then the car alone: fused meter in the battery's negative lead, doors latched, 60 min | A good battery. 12 to 50 mA | Weak: replace it, which helps more than any soldering. Over 50 mA: find the car's fault first |
+| 2 | Module at 12 V, not joined to the car's wires | `rest probe 5 off`, GPS antenna unplugged, meter in the 12 V lead | About 4 mA, 5.5 at most. 2 to 3 more if the voltage at the holder's + contact jumps | Over 5.5: a newer `esp-hal` before any rest in the car |
+| 3 | The same | `rest probe 5` with the modem connected. Read after the first minute | About 3 mA more than row 2 | **6 mA more, or over: [R88](build.md#optional-take-r88-out) may come out.** Less: leave it |
+| 4 | The same, before the antenna wire is fitted | GPS antenna plugged in | 4 to 5 mA more | Compare with the millivolts across R69 |
+| 5 | The same | LTE antenna off, 10 min, no probe | Unknown. Write it down | Far over 40 mA: the search for a network needs a limit |
+| 6 | Before you trust any battery level | `sense` and the meter at 12.0, 12.4 and 12.8 V | Within 0.03 V | Set `VBAT_CAL_*` |
+| 7 | In the car, all tests passed, rests on | Row 1 again with the module plugged in | Row 1 plus the module's own current. **60 mA or less together** | Much more: the module keeps the car awake |
+| 8 | In the car | The average of 24 h parked | At most 25 % over [the calculated value](architecture.md#parked-current) for your keepalive | Look at the share of time asleep in `sense` |
+
+To pull USB out during a probe: plug in USB, then OBD, start the probe, then unplug USB. Afterwards plug USB in and type `rest`. Opening the port may restart the board, and that loses the result.
+
+**Until row 8 has passed, unplug the module when the car will stand for more than 3 to 4 days in winter.**
+
+### With rests
+
+Only after the [sleep tests](#sleep-tests) and every other row of this section. Bench build, `rest on`. That is off again after every restart.
+
+| Do | Expect | If not |
+|---|---|---|
+| Car asleep. Lock, unlock, and open a door, 10 times each, minutes apart | 10 of 10 seen, each within about 7 s | Rests hide the car's wakes. Leave them off |
+| Lock, unlock and Start from the app after 1, 23 and 25 h | Answered as without rests: 1 to 4 s for the locks, 2 to 5 s for Start, 15 s at most if no message is lost | Compare with the silence that the carrier allows |
+| Turn the key during a rest | `state: DrivingKey` as without rests | |
+| Rows 7 and 8 of [Parked current](#parked-current) | As there | |
+
+If anything fails, leave `PARKED_REST` at `false`. Everything else works without rests.
 
 ## 7. Update over the air
 
@@ -470,18 +572,21 @@ Core names are in `crates/rstart-core/src/config.rs`; "firmware config" is `crat
 | Charging above 13.2 V (CAN requests, key drive, lockout) | `vbat_charging_mv`, two copies; keep them equal | Same readings |
 | Trunk presses: 1, seen on one 2009 Focus | `trunk_presses` | Fob test |
 | Unlock presses 2, panic presses 1; unlock mode, panic length, whether unlock or trunk stops panic: unknown | `unlock_presses`, `panic_presses` | Fob test in the car |
-| Parked listen: 400 ms every 5 s | `can_parked_sample_interval_ms`, `can_parked_sample_ms` | Parked listen and sleep current |
+| Parked listen: 170 ms every 5 s, then 5 s of quiet | `can_parked_sample_interval_ms`, `can_parked_sample_ms`, `can_quiet_after_listen_ms` | Frame gap and parked listen, section 6 |
 | Thermistor 10 kohm at 25.0 C | `RSTART_NTC_REF_C_X10` | [Measure your sensor](build.md#57-cabin-sensor) |
 | Thermistor beta 3950 K | `ntc_b` | Compare with a thermometer at two temperatures |
-| No battery calibration | `VBAT_CALIBRATION`, firmware config | Meter and log at about 11.5, 12.6, 14.4 V; set `VBAT_CAL_*` if off by over 0.3 V |
+| No battery calibration | `VBAT_CALIBRATION`, firmware config | Meter and log at 12.0, 12.4 and 12.8 V, within 0.03 V. Otherwise set `VBAT_CAL_*`. **Without this the reminder and every other battery level mean little** |
+| Battery reminder: 12.40 V in the cold (-5 °C), 12.25 V when mild, 12.15 V at once | `vbat_remind_cold_mv`, `vbat_remind_mild_mv`, `vbat_cold_c_x10`, `vbat_low_warn_mv` | Watch them over a winter, after the calibration |
+| Keepalive while parked: 180 s | `normal_keepalive_ms` | [How long the carrier remembers the car](#how-long-the-carrier-remembers-the-car) |
+| Rests: off | `PARKED_REST` in `crates/firmware-esp32s3/src/boards/waveshare.rs` | [Sleep tests](#sleep-tests) |
 | Low voltage for 30 s before start refusal | `vbat_low_confirm_ms` | A chosen limit; check in cold cranking |
-| Parked current: estimate 20 to 40 mA | Not a setting | Measure it (section 6) |
+| Parked current: calculated, [about 25 mA](architecture.md#parked-current) as it is now | Not a setting | [Parked current](#parked-current) |
 | Signature check time: unknown | Not a setting | `sense` gap after a signed Extend |
 | Modem waits: 20 s off before a start, 5 s from `AT+CPOF` to the supply cut, 150 s for a connection attempt, searches of 60 and 90 s: from manuals and other users | The constants at the top of `crates/firmware-esp32s3/src/sim7670g.rs`; shared waits in `ModemTimingConfig` in `crates/firmware-esp32s3/src/at.rs` | Modem table, section 3 |
 | Carrier idle time: assumed 65 s | `crates/rstart-sim/src/net_sim.rs` | Modem table, section 3 |
 | Console at 921600 baud, so that printing does not hold up the 5 ms safety tick | `CONSOLE_BAUD` in `crates/firmware-esp32s3/src/boards/waveshare.rs` | Longest supervisory gap in `sense` |
 
-These values come from a 2009 Focus SE sedan and one CAN board. Check them on yours: MCP2515 crystal 8 MHz and body bus 125 kbit/s (firmware config), Park byte `DD`, lock bit `0x385` byte 1 bit 0x20, wake wait 10 s, quiet window 60 s (core config).
+These values come from a 2009 Focus SE sedan and one CAN board. Check them on yours: MCP2515 crystal 8 MHz and body bus 125 kbit/s (firmware config), Park byte `DD`, lock bit `0x385` byte 1 bit 0x20, wake wait 10 s, quiet window 60 s after a drive and 5 s after a listen (core config).
 
 ## 9. Before the module stays in the car
 

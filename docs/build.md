@@ -95,7 +95,7 @@ Each step must pass before the next one. A step that fails is much easier to fin
 1. [Look at the Waveshare board](#look-at-it-before-you-plug-it-in), set its switches and measure it. If you print the case, measure one CAN board too. Print the parts for them only after that.
 2. [Test the bare board on USB](#test-it-before-you-solder). Solder nothing to it before it has passed.
 3. Take its [battery holder](#take-the-battery-holder-off) off.
-4. Build the power board, the logic board, the driver board with the relays, the fob, the sense inputs, the CAN boards and the cabin sensor (section 5). Solder the wires to the Waveshare board as you go. If the car is your only 12 V supply, make the OBD cable (section 6) first.
+4. If you want the [antenna wire](#optional-antenna-wire-on-io2), fit it now. Then build the power board, the logic board, the driver board with the relays, the fob, the sense inputs, the CAN boards and the cabin sensor (section 5). Solder the wires to the Waveshare board as you go. If the car is your only 12 V supply, make the OBD cable (section 6) first.
 5. Make the rest of the OBD cable and the leads (section 6).
 6. Do the [meter check](#58-meter-check-before-power), then the USB tests in [checks.md](checks.md).
 7. Test in the car with only the OBD plug in. No other lead touches the car.
@@ -164,8 +164,9 @@ IO4 is GPIO 4 of the ESP32, and so on. "Other end" names the signal. In brackets
 | CAN power switch | IO39 | R6 | Gate of the CAN power switch (X8). Low is on |
 | I2C data (SDA) | IO42 | R9 | Expander pin 13 (O15) |
 | I2C clock (SCL) | IO1 | R10 | Expander pin 12 (O14) |
+| Antenna supply (optional) | IO2 | R8 | Empty, or the [antenna wire](#optional-antenna-wire-on-io2). High during a satellite search, low otherwise |
 
-**Leave every other hole empty, above all VBAT.** The board uses some of those pins itself, for the modem and the serial chip.
+**Leave every hole that is not in this table empty, above all VBAT.** The board uses some of those pins itself, for the modem and the serial chip. IO2 also stays empty unless you fit the antenna wire. **Never connect IO2 to the antenna while R69 is in place.**
 
 The cabin sensor sits between KILL and the heartbeat on purpose. A driven signal there could defeat both stops if solder joined two holes.
 
@@ -201,6 +202,50 @@ You should see a flat back and two covered pads. If the holder does not lift, st
 4. Lay the wires flat on the back. The printed case leaves 3 mm for them.
 
 You should see each wire in the hole with its name, and no solder between two holes. If not, take that wire out before you plug anything in. Then do the [meter check](#58-meter-check-before-power).
+
+### Optional: antenna wire on IO2
+
+As the board comes, it feeds the GPS antenna all the time through R69, a 10 ohm resistor. With this change the firmware feeds it from IO2, and only during a search. It should save about 4.5 mA of the parked current. That is calculated, and nobody has tried it on this board.
+
+**Do it only if** the board has passed every "Must pass" row of its [bare-board test](checks.md#bare-board-test-before-any-soldering), and R69 showed 70 mV or more there. Otherwise leave the board as it is: the firmware works without the wire.
+
+**Take R69 out first, then fit the wire. Never have both.** IO2 is low between searches, so R69 would push about 0.3 A into the pin and destroy it.
+
+1. Unplug USB, OBD and both antennas.
+2. Find R69 with the meter, not by its printed place, which is not confirmed. It is near the GNSS socket and the coil L10. It reads about 10 ohm. One end beeps to 3V3, the other to the centre of the GNSS socket.
+3. Take it out. Now nothing may join 3V3 to the centre of the GNSS socket.
+4. Solder a thin insulated wire from the hole IO2 to the pad of R69 on the antenna side, toward L10 and C77. It is the pad that still beeps to the centre of the GNSS socket. Keep the wire short and away from the socket MAIN.
+5. Fix the wire with a drop of glue or tape, so that it cannot pull on the pad.
+
+| Check | Pass |
+| --- | --- |
+| No power: IO2 to IO45, IO42, 3V3 and GND, no antenna on | No beep |
+| No power: IO2 to the centre of the GNSS socket | Beep |
+| No power: 3V3 to GND | Not near 0 ohm |
+| On USB, GPS antenna on: volts at the hole IO2 | 0 V at rest, 3.0 V or more during a search. A search follows a restart |
+| Log during a search | No `gnss: antenna cable shorted` |
+| Outdoors, three searches | A place within 90 s each time |
+
+If a check fails, unplug the board and take the wire off. **To undo it:** take the wire off first, then put R69 back or bridge its two pads. The antenna then has power all the time again.
+
+With the wire, a shorted antenna cable makes the firmware switch the supply off within about 1 ms, and it finds no place.
+
+### Optional: take R88 out
+
+R88 feeds 5 V to the USB supply pin of the modem, which this module does not use. It may cost 2.5 to 3 mA. **Leave it unless** row 3 of [Parked current](checks.md#parked-current) shows 6 mA or more for the modem. Do it only after the module works, and before the case is closed.
+
+1. Unplug USB and OBD.
+2. Find R88 with the meter. It is a 0 ohm part on the back, beside the minus end of the battery holder. One end beeps to pin 24 of the modem (USB_VBUS). If you are not certain, leave it.
+3. Take it out. Nothing goes in its place.
+
+| Check | Pass |
+| --- | --- |
+| Volts on the modem's side of R88 | Near 0 V |
+| 10 cold starts | The modem finds the network each time |
+| One search outdoors | A place |
+| Row 3 of the current table again | About 3 mA less |
+
+Without R88 the modem cannot be updated over USB. **To undo it:** a solder bridge.
 
 ### MCP23017 (address 0x20)
 
@@ -500,6 +545,7 @@ Do this after you have soldered to the Waveshare board, and again after any late
 | IO4 to IO5, to 3V3 and to GND | No beep. IO4 is KILL |
 | IO5 to IO6 | No beep |
 | IO1 to IO21, IO1 to IO42, and IO42 to IO2 | No beep |
+| Only with the antenna wire: IO2 to IO45, 3V3 and GND, antenna unplugged. 3V3 to the centre of the GNSS socket | No beep. If 3V3 beeps or reads about 10 ohm there, R69 is still in place: **do not power the board** |
 | 5V to GND, and 3V3 to GND | Not near 0 ohm |
 | Expander pin 12 to 3V3, and pin 13 to 3V3 | The value of your I2C resistors, or a little less |
 | Expander pin 12 to pin 13, and each to GND | No beep |
@@ -580,7 +626,7 @@ Build, configure and flash by following the [firmware README](../crates/firmware
 - **Never flash an image or a backup of the other board.** Nothing checks this over USB. The first boot line must end in `RSTART-BOARD:waveshare`.
 - Use the **bench** build for every test in section 5 and until the checks tell you to change it. No bench or test build stays in the car. A Wi-Fi build may for a while, after [its checks](checks.md#the-wi-fi-build-in-the-car).
 - Before the first flash of a board that held other data, erase the two data partitions as the firmware README shows. **Never erase a module in service:** it wipes the command counter, latched faults, trips and the offline log.
-- By the maker's drawing, the board feeds 3.3 V to the GPS antenna all the time, not only during a search. The firmware cannot switch it off. Never fit an antenna that reads near 0 ohm from centre to shield, and do not crush its lead.
+- By the maker's drawing, the board feeds 3.3 V to the GPS antenna all the time, not only during a search. The firmware can switch it only after you have fitted the [antenna wire](#optional-antenna-wire-on-io2). Never fit an antenna that reads near 0 ohm from centre to shield, and do not crush its lead.
 - **Do not burn production eFuses** until everything has worked for a long time. It locks the chip for good.
 
 ## 8. Case
@@ -757,7 +803,10 @@ The immobilizer does not stop an engine that is already running. After any remot
 - The current on RUN, ACC and START, the right F1 rating, and the constant wire's voltage during a crank.
 - How the body bus wakes after a long sleep, and whether powering the CAN boards wakes a sleeping bus.
 - How long panic lasts, and whether unlock or trunk stops it.
-- The module's parked current. The estimate is 20 to 40 mA, and [checks.md](checks.md#6-in-the-car) allows about 3 mA for a normal battery. **Unplug the OBD cable for every long park until you have measured it.** The modem never sleeps while the module is awake, and the GPS antenna takes current all the time.
+- The module's parked current. It is [calculated](architecture.md#parked-current), not measured: about 25 mA as the firmware is now, which is about 4 Ah in a week. Later short sleeps of the processor should bring it to 16 to 18 mA, and the antenna wire to 11 to 13 mA. Those sleeps are written but switched off until [their tests](checks.md#sleep-tests) have passed. The pass rule is 60 mA or less for the car and the module together. **Until [the 24 h measurement](checks.md#parked-current) has passed, unplug the OBD cable when the car will stand for more than 3 to 4 days in winter.**
+- What the car itself takes while parked, and how good its battery is. Both matter more than the module. An old battery at 80 % charge may fail in the cold within a week even without a module.
+- How long your carrier remembers a silent module. A command that comes after that waits for the next keepalive.
+- The battery levels of the reminder and the lockout, until the voltage reading is calibrated. **Below 11.60 V the car takes no commands until its battery is charged.**
 - Everything about the Waveshare board in practice: the modem with your SIM, its supply while it sends, whether two replies arrive joined, and reception in the closed case.
 - Anything about another model year, body, engine, trim or market.
 

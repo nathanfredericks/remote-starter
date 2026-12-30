@@ -53,6 +53,8 @@ One Cargo feature picks the board: `board-lilygo` (the default) or `board-wavesh
 | Cabin sensor | ADC1, works with Wi-Fi too | ADC2, not read in a Wi-Fi build |
 | Console | Serial chip, 921600 baud. Printing holds up the safety tick, and a slower console would hold it up too long | The ESP32's own USB, any speed |
 | Updates signed with | `RSTART-OTA-W1` | `RSTART-OTA-V1` |
+| [Rest while parked](#rest-while-parked) | Written for this board (`CAN_REST`), but switched off (`PARKED_REST`) until its bench checks pass | None |
+| GPS antenna supply | GPIO 2, on only during a search, once the [antenna wire](build.md#optional-antenna-wire-on-io2) is fitted. Without it the board feeds the antenna all the time | On only during a search |
 
 The first boot line names the build and the board: `RSTART-BUILD:car, RSTART-BOARD:waveshare`. The Waveshare build switches the modem on only if the chip reports 8 MB of PSRAM, because version 1 of that board has its supply switch on another pin.
 
@@ -67,8 +69,9 @@ The scheme is modelled on Noise IK (X25519, BLAKE2s, XChaCha20-Poly1305). It is 
 | Relay sessions | Up to 4 per car. A handshake alone replaces nothing: the car's next frame decides |
 | Replayed handshake | The relay saves the ephemeral key of every handshake it accepts and never accepts one twice, also after a restart |
 | Handshake flood | Handshakes are checked one at a time, apart from the frames of connected cars. At most 64 wait; the rest are dropped, and the car tries again |
-| Keepalive | 180 s parked, at most 60 s when active, 600 s with a weak battery, at least 600 s over the data cap, at most 20 s while a new image is unconfirmed |
-| Dead session | 2 keepalives unanswered for 15 s, an overdue acknowledgement, or 8 failed receives |
+| Keepalive | 180 s parked, at most 60 s when active, at least 600 s over the data cap, at most 20 s while a new image is unconfirmed. The battery changes nothing |
+| Keepalive repeat | Once, 15 s after one that the relay did not answer. Not over the data cap |
+| Dead session | 2 keepalives unanswered, 15 s after the second, an overdue acknowledgement, or 8 failed receives. After a relay restart the car is back within one keepalive interval and about 60 s |
 | Reconnect waits | 30 s, 2 min, 10 min, then 2 and 30 min in turns |
 | Online in the app | A datagram within 1300 s |
 | Data budget per 30 days | Over 40 MB optional telemetry stops. Over 50 MB trips, finished runs and updates stop too. Alerts and commands still go |
@@ -83,10 +86,10 @@ The car gets time from the relay (`TimeSync`), from GNSS and from the value save
 | `hal.rs`, `config.rs` | Driver traits and output rules. All tunable numbers and CAN IDs |
 | `can.rs`, `inputs.rs` | CAN decoding, OBD polling, CAN power. Brake, START wire and battery inputs |
 | `drive.rs`, `trip.rs`, `idle.rs`, `idle_queue.rs` | Key drives, trips and fill-ups, remote run accounting |
-| `power_gps.rs`, `ntc.rs`, `vbat_cal.rs`, `clock.rs` | Battery tiers and parked GNSS, cabin temperature, voltage calibration, time |
+| `power_gps.rs`, `ntc.rs`, `vbat_cal.rs`, `clock.rs` | Battery levels, reminder and parked GNSS, cabin temperature, voltage calibration, time |
 | `net.rs`, `session.rs`, `link.rs`, `parked_radio.rs` | Command checks, data budget, session health, link choice, when Wi-Fi is on |
 | `live_status.rs`, `snapshot.rs`, `uplink.rs`, `offline_log.rs` | Status pushes, and the flash log with its sender |
-| `storage.rs`, `restarts.rs` | Saved state. Crash counting and reduced mode |
+| `storage.rs`, `restarts.rs` | Saved state. Crash counting, reduced mode, and whether a rest failed |
 | `ota.rs`, `ble_ota.rs`, `ble_window.rs` | Signed updates, BLE update session and window |
 | `stop_test.rs`, `testing.rs` | Stop-path tests of test builds, test fakes |
 
@@ -96,7 +99,8 @@ The car gets time from the relay (`TimeSync`), from GNSS and from the value save
 | `car.rs`, `ticking.rs` | Outputs, safety tick, `FlashPermit` |
 | `commands.rs`, `saves.rs`, `journal.rs` | Signed commands, stored data, unacknowledged alerts |
 | `relay_link.rs`, `sending.rs`, `updates.rs` | Modem session, unprompted sends, updates |
-| `power.rs`, `place.rs`, `bench.rs` | Sleep and restart, parked place, bench console |
+| `rest.rs` | Whether a parked module may rest, and for how long |
+| `power.rs`, `place.rs`, `bench.rs` | Deep sleep and restart, parked place, bench console |
 
 | `relay/` | Job |
 |---|---|
@@ -115,7 +119,7 @@ The app's package `RemoteStarterKit` holds models, relay client, state and scree
 | Rule | Enforced by |
 |---|---|
 | S1. KILL (the line that holds the expander in reset) is asserted before anything can energise an output at boot | `KillPin::at_boot` (`fw/failsafe.rs`). The heartbeat and expander drivers require a `KillPin`. The same on both boards. No test, held by types only, and no test checks the pin numbers in `fw/boards/` |
-| S2. The 5 ms safety tick keeps running while the main loop waits for modem, flash or network | `Car::guard` and `wait_ticking` (`core/control/car.rs`, `ticking.rs`). Also while the modem stops before a restart. On the Waveshare the console runs at 921600 baud for this (no test) |
+| S2. The 5 ms safety tick runs whenever the module is awake, also while the main loop waits for modem, flash or network. It may rest for at most 5 s at a time while parked, with every output off, KILL held and nothing in progress. A separate watchdog ends a rest that does not end. No output comes on before the tick, the expander and fresh inputs are back | Awake: `Car::guard` and `wait_ticking` (`core/control/car.rs`, `ticking.rs`), also while the modem stops before a restart. On the Waveshare the console runs at 921600 baud for this (no test). Rest: `Controller::may_rest` and `REST_MAX_MS` (`core/control/rest.rs`), `Car::may_rest`, `Car::outputs_ready` (`car.rs`), and `Sleeper` with the RTC watchdog (`fw/rest.rs`, no test on a computer) |
 | S3. Nothing writes or erases flash while an output is on or a fob press is queued | `FlashPermit`, `outputs_busy` (`core/control/car.rs`). Before a restart it is asked again after the modem has stopped (`core/control/power.rs`) |
 | S4. The command counter is saved before a start is acted on. A command never runs twice | A `Counter` comes only from `Saves::keep_counter` and a start needs one. A higher counter and a single-use nonce are required (`core/net.rs`) |
 | S5. At most one fob output is on, never with START, with a gap after each press | `OutputMask::validate_invariants` (`core/hal.rs`), which `fw/mcp23017.rs` asks before every write. Gap kept in `core/ignition.rs` |
@@ -129,6 +133,7 @@ Know these before you rely on a rule.
 
 | Rule | Limit |
 |---|---|
+| S2 | During a rest a brake tap can go unseen. It only leaves a remembered lock press standing |
 | S2 | No full tick runs during the session self-test (seconds), only the brake is read. A signature check holds the CPU, with a tick before and after. Flash writes stop the CPU, hence S3. In a `wifi-dev` build, starting and stopping the Wi-Fi radio hold it too, for a time not yet measured, so both wait until every output is off (`RelayLink::set_wifi`). A join can come with an output on: `build.rs` makes the network's key, so that the module need not compute it then |
 | S6 | **A broken or unplugged brake wire reads as released.** The pedal counts as pressed only at 250 mV or more on the pin, filtered for 20 ms |
 | S6, S7 | **START does not need a fresh Park reading.** An unknown gear (no frame for 1 s) neither refuses the start nor holds back START. Only a fresh reading other than Park is a KILL |
@@ -141,9 +146,9 @@ Know these before you rely on a rule.
 
 | Path | Behaviour |
 |---|---|
-| Heartbeat | A 20 Hz software toggle holds the expander out of reset. It stops if the main loop does not report for 500 ms. The reset line then falls within about 0.6 to 3.1 s ([drawing](images/power-heartbeat.svg)) |
+| Heartbeat | A 20 Hz software toggle holds the expander out of reset. It stops if the main loop does not report for 500 ms. The reset line then falls within about 0.6 to 3.1 s ([drawing](images/power-heartbeat.svg)). While the module rests, and between two rests, the heartbeat is stopped and KILL is held low |
 | KILL | A pin that pulls the expander reset low. Never driven high |
-| Watchdog | 15 s |
+| Watchdog | 15 s. It has no clock in a sleep, so the RTC watchdog guards each [rest](#rest-while-parked) |
 | Read-back | A failed or wrong output write, a reset expander, or an output pin turned into an input ends the session (`ExpanderBusFault`) |
 
 ## One remote start
@@ -224,21 +229,86 @@ Only four faults latch: `FailSafeSelfTestFailed` (a self-test step failed), `Sta
 ### Crash, reduced mode and bad storage
 
 - A panic, exception or stack overflow KILLs first, then restarts.
-- The third crash in a row enters reduced mode: no outputs (start, lock, unlock, trunk and panic answer `FaultLatched`), CAN, GNSS and offline log off. Link and updates work. A run of 10 min clears the count. A power cycle or a restart after 1 h leaves the mode.
+- The third crash in a row enters reduced mode: no outputs (start, lock, unlock, trunk and panic answer `FaultLatched`), CAN, GNSS and offline log off, and no rests. Link and updates work. A run of 10 min clears the count. A power cycle or a restart after 1 h leaves the mode.
 - If the store (`sec_store`) cannot be read at boot, it is not erased, because the counter would return to 0. Every command except `Stop` is refused.
 
-### Battery and parked listening
+### Battery
 
-| Resting voltage | Effect |
-|---|---|
-| Below 12.15 V | Warning alert, keepalive 600 s, regular parked CAN listens stop |
-| Below 11.85 V | No starts (`LowBatteryLockout`), saved in flash |
-| Below 11.60 V | Alerts get up to 60 s to leave, then deep sleep for 4 h |
-| 12.4 V or more, or a key drive | Lockout clears |
+| Resting voltage | After | Effect |
+|---|---|---|
+| Below 12.40 V in the cold, 12.25 V when mild | Each full 24 h of rest | Reminder to charge. Nothing slows down |
+| Below 12.15 V | 30 min | The same reminder at once, unless one went out since the last 24 h mark or run |
+| Below 11.85 V | 30 min | No starts (`LowBatteryLockout`), saved in flash. One alert |
+| Below 11.60 V | 30 min | One alert, which gets up to 60 s to leave, then deep sleep for 4 h at a time |
+| 12.4 V or more, or a key drive | | Lockout clears |
 
-Tiers are judged after 30 min of rest. A start is also refused when the last 30 s level is below 11.85 V. A reading under 9 V or over 16.5 V means a broken sense wire: it locks out but does not cause sleep.
+- **Cold** means that the cabin sensor read -5 °C or less in those 24 h, or that no reading is known. The level is the highest reading of the last 30 s.
+- A run or a drive begins the 24 h again. A failed start does too, but it does not bring a second reminder.
+- Keepalives and CAN listens go on at every level above the deep sleep. During a lockout no reminder comes.
+- **Below 11.60 V the car takes no commands until its battery is charged.** After each 4 h the module looks at the battery for about 30 s, with the modem off, and sleeps on without a new alert. It stays awake only at 11.85 V or more, or while charging. So it can take up to 4 h after charging until the car answers. It makes one attempt to connect in a wake if the relay does not have the alert yet.
+- A start is also refused when the last 30 s level is below 11.85 V. A reading under 9 V or over 16.5 V means a broken sense wire: it locks out, but does not begin a deep sleep. After a deep sleep it does not end one either.
+- No level means anything until the voltage reading is [calibrated](checks.md#8-values-still-unproven).
 
-While parked, the CAN boards are powered for 400 ms every 5 s. A frame keeps them on until both buses are quiet for 60 s, at most 5 min. A command challenge starts one listen. A parked GNSS fix is taken 15 s after a drive. No position is reported while driving.
+The reminder is the low battery alert. Its push and the app say "Start the car to charge it. Make sure it's out in the open first." with the button **Start Car**, if the car would take a start. Otherwise they say "Drive the car to charge it." without a button. Start Car opens the app, which asks for Face ID and sends a 30 min start. The app ignores a tap older than 60 s and a notification older than 24 h. The car never starts by itself.
+
+### Parked listening
+
+- While parked, the CAN boards are powered for 170 ms every 5 s. The first 17 ms or so pass before they hear anything. The longest gap between two frames of an awake bus was 111 ms on the car this was designed for.
+- A frame keeps CAN on until both buses are quiet for 5 s after a listen, or for 60 s after a drive or a session, at most 5 min.
+- A command challenge starts one listen.
+- While the boards have no power, pull-downs in the ESP32 hold their pins, except the transmit pin of the engine bus. A low level there while the supply falls would send a pulse to the car.
+- The cabin sensor is read every 15 min. A parked GNSS fix is taken 15 s after a drive. No position is reported while driving.
+
+### Rest while parked
+
+**No board rests yet.** `PARKED_REST` is `false` in both files of `fw/boards/`. For the Waveshare it may become `true` only after the [sleep tests](checks.md#sleep-tests) have passed. A bench build rests only after `rest on`. The LilyGO, a `wifi-dev` build and a `test-single-path` build never rest.
+
+A rest is a light sleep of the ESP32 for at most 5 s. The modem stays on and connected, and its serial line ends the sleep. So a command takes about as long as without rests, unless a packet is lost or the carrier has forgotten the car.
+
+`core/control/rest.rs` decides at the end of a pass (`Next::Rest`). It rests only if all of these hold:
+
+- The car is parked, and the module is not in reduced mode.
+- No output, press, command, cabin reading, update, unconfirmed image or Bluetooth window is in progress. A command holds the module awake for 15 s.
+- CAN is off, the brake is released and the START wire is low, all read for 30 ms since the last wake.
+- No GNSS search is due, and no trip waits for its place.
+- The last look at the modem brought nothing, and 1 s has passed since the last send. Without a session it rests until the next attempt.
+- The next listen, keepalive, attempt or cabin reading is 20 ms or more away. The rest ends there.
+
+An alert or a change that waits for the relay or for flash does not prevent a rest.
+
+**KILL.** Before the first rest the module stops the heartbeat and holds KILL low (`hold_reset`). KILL stays low from one rest to the next. A challenge, a command that uses an output, a cabin reading or any state but parked lets the expander go.
+
+**A command after a rest** waits, ticking, until the expander answers and the inputs have been read for 30 ms, 1.5 s at most. Its counter is saved before that wait. If the expander does not answer, the command is refused as `ExpanderBusFault`.
+
+**The sleep.** Everything that sleeps goes through `Sleeper` in `fw/rest.rs`.
+
+- With the interrupts off it looks once more, and does not sleep if KILL is not low, Bluetooth is on or a byte from the modem waits.
+- The RTC watchdog runs only around the sleep. It resets the processor after 15 s, and the whole chip 2 s later if that did not help.
+- The bytes that end the sleep are lost. So after each wake the driver first asks the modem whether the connection is still there (`note_wake`), then reads.
+- A mark in RTC memory says that a sleep has begun. If a start finds it, or the RTC watchdog caused that start, rests stay off until the next power-up or update. A loss or dip of power does not count. Such a restart does not count towards the reduced mode either. All functions stay.
+
+### Parked current
+
+**Calculated from datasheets, at 12.6 V with good coverage. Nothing is measured.** The keepalive will be set to 80 % of the time that the carrier remembers the car. The second column shows a short one.
+
+| Waveshare module | Keepalive 180 s | Keepalive 52 s |
+|---|---|---|
+| Never rests, as it is now | 24.5 mA | 25.5 mA |
+| Rests | 16 mA | 17.5 mA |
+| Rests, with the [antenna wire](build.md#optional-antenna-wire-on-io2) | 11 mA | 13 mA |
+| Rests, with the wire and without [R88](build.md#optional-take-r88-out) | 9 mA | 11 mA |
+
+`rstart_sim energy` runs the real main loop through a parked day and week and multiplies the time in each state by the same datasheet values. It gives 24.2 mA without rests and 14.9 mA with them. It leaves out the car's own wakes and some losses, so expect 16 mA, not 14.9.
+
+The goal for a week is **60 mA or less for the car and the module together**, measured at the battery.
+
+### Simulator
+
+`rstart_sim scenario all` and `scenario <n>` run each scenario twice, with a module that never rests and with one that does. Trace files of the second end in `-rest.txt`. `rstart_sim energy` takes about a minute.
+
+```sh
+cargo run -p rstart-sim --bin rstart_sim -- energy
+```
 
 ## Fob presses
 
@@ -250,7 +320,7 @@ While parked, the CAN boards are powered for 400 ms every 5 s. A frame keeps the
 | `Confirmed` | Accepted, not necessarily pressed yet |
 | KILL or output fault | Drops the press and the queue |
 | Lock, unlock, panic | Accepted in every state except reduced mode |
-| Lock state without a body bus | What the module last pressed (`LOCK_FROM_PRESS`), shown as "Locked from the app". Back to unknown on a brake press, a key drive, an expander fault or a restart. Also when the car does not wake within 20 s of the press (it did not hear it), and when it wakes later by itself: the owner's remote, the door switch or a door did that. The module cannot tell which. Not noticed: a change within 20 s of the press or during a remote run, and any change while the regular parked listens are stopped by a low battery |
+| Lock state without a body bus | What the module last pressed (`LOCK_FROM_PRESS`), shown as "Locked from the app". Back to unknown on a brake press, a key drive, an expander fault or a restart. Also when the car does not wake within 20 s of the press (it did not hear it), and when it wakes later by itself: the owner's remote, the door switch or a door did that. The module cannot tell which. Not noticed: a change within 20 s of the press or during a remote run |
 | Trunk | Parked or cooldown, standing still, gear not known to be out of Park, else `NotParked`. Checked again before the first press |
 
 Standing still means nothing seen moving, and either a fresh speed of 0, or a quiet engine bus with a resting battery. The module cannot tell whether the horn sounds. A second panic press stops it.
@@ -262,9 +332,9 @@ The app signs each command and the relay never holds the signing key. The signat
 | Time limit | Value |
 |---|---|
 | Nonce valid in the module | 10 s |
-| Relay holds a challenge | 90 s, asking again every 15 s |
+| Relay holds a challenge | 90 s. It asks again after 5 s, then every 15 s. After such a repeat also as soon as it hears the car again, unless that is only the late answer to an earlier challenge |
 | Relay waits for a result | 15 s, sending 4 times. Never queued. A newer command ends the repeats |
-| App: request, challenge, command, upload | 10, 100, 20, 60 s |
+| App: request, challenge, command, upload | 10, 100, 20, 60 s. After 3 s without a final answer it says "Waiting for the car" |
 
 The module answers a byte-identical repeat with the first answer. Otherwise it checks the nonce, device ID, counter and signature, in that order. A start then waits for queued fob presses (up to about 10 of the relay's 15 s). Then the counter is saved, then the command's own checks run. While an output is on, the counter stays in RAM and is saved when idle.
 
@@ -297,15 +367,17 @@ Change both sides together.
 |---|---|---|
 | Command bytes | `proto/auth.rs`, `proto/wire.rs` (signed and sent bytes) | `kit/Relay/CommandEncoding.swift`, pinned by the `command_wire.json` fixture |
 | Enum names | `proto/errors.rs` | `relay/api/dto.rs`, `kit/Model/Commands.swift` |
-| Notification wording | `kit/Notifications/NotificationContentBuilder.swift` | `relay/notification_copy.rs`, pinned by `alert_notifications.json` |
+| Notification wording and ids, such as `rstart.category.batteryLow` (sent by the relay) and `rstart.action.start` (only in the app) | | `relay/notification_copy.rs` and `kit/Notifications/NotificationContentBuilder.swift`, pinned by `alert_notifications.json` |
+| When the battery reminder offers Start Car: parked, fuel known and 10 % or more, no latched fault, no lockout | `check_start` (`core/ignition.rs`) refuses the start itself | `can_start` in `relay/notification_copy.rs`, `canStart` in `NotificationContentBuilder.swift` |
 | Live Activity content | `kit/Live/RunActivityAttributes.swift` | `relay/run_activity.rs`, pinned by `live_activity.json` |
 | Run 1 to 30 min, default 15 | `core/config.rs` | `kit/Model/AppSettings.swift`, `relay/run_activity.rs` |
-| Low fuel 10 %, battery 12.15, 11.85, 12.4, 12.2 V | `core/config.rs` | `kit/Model/Snapshot.swift` |
+| Fuel needed for a start, 10 % | `low_fuel_threshold_x2` in `core/config.rs` | `FuelReading.startMinimum` in the app, `START_MIN_FUEL_PCT_X2` in `relay/notification_copy.rs` |
+| Battery 12.15, 11.85, 12.4, 12.2 V | `core/config.rs` | `kit/Model/Snapshot.swift` |
 | Warm engine 55 °C | `core/config.rs` | `kit/Home/HomePresentation.swift`, `relay/run_activity.rs` |
 | BLE window 5 min | `core/config.rs` | `kit/Sheets/FirmwareScreen.swift` |
 | Image size 1.5 MiB | `partitions.csv` | `relay/api/control.rs`, `kit/Sheets/FirmwareImage.swift` |
 | Tank 51.1 L, gauge full scale 53.3 L | `core/config.rs` `tank_capacity_l_x10` (full scale) | Relay config (both). The app takes the tank size from the relay |
-| Time limits | `core/config.rs` keepalives | Relay online window 1300 s must exceed two keepalives. App waits must exceed the relay's 90 and 15 s |
+| Time limits | `core/config.rs` keepalives | Relay online window 1300 s must exceed two keepalives. App waits must exceed the relay's 90 and 15 s. `REST_MAX_MS` (5 s, `core/control/rest.rs`) must stay below the time that the car's body bus stays awake (about 7 s), and the RTC watchdog (15 s, `fw/rest.rs`) above it |
 | Oil change 8000 km | | `relay/config.rs`, `kit/Sheets/Maintenance.swift` |
 | Fill-up at most 300 L and $1000 | | `relay/refuels.rs`, `kit/Model/Trips.swift` |
 
@@ -387,7 +459,7 @@ Record both buses and meter every wire first. Assume no ID, byte, colour or volt
 - START does not need a fresh Park reading.
 - The gear value while the module powers RUN with the key out is not known. Any value other than Park would KILL every start.
 - It is not shown that the bypass trigger leaves the engine bus asleep. If it wakes it, every start ends as `StartAbandonedCarAwake`.
-- Parked current is not measured. Powering the CAN boards for a parked listen must be shown not to wake a sleeping bus.
+- Every current on this page is calculated from datasheets. None is measured. Powering the CAN boards for a parked listen must be shown not to wake a sleeping bus.
 - A new image that dies before the app code counts the boot is never rolled back.
 - A BLE command runs before its counter is saved. No start can come that way.
 - A fob command answered `Confirmed` can still be dropped.
@@ -397,13 +469,17 @@ Record both buses and meter every wire first. Assume no ID, byte, colour or volt
 - A damaged item header in flash might make the storage library panic at every boot.
 - KILL at boot has no test.
 - On the Waveshare board a crash or a watchdog reset cuts the modem's supply without a clean stop. The modem's maker warns that this may damage its flash.
-- On the Waveshare board the GPS antenna always has power and the modem never sleeps. Parked current is unmeasured there and probably too high for long parks.
+- No board rests yet, and nothing of the rest has run on hardware: the wake by the modem, the watchdog in a sleep, the pin levels, the expander's return and the readings after a sleep.
+- On an unmodified Waveshare board the GPS antenna always has power. The modem never sleeps on it.
+- If the carrier forgets the car between two keepalives, a command waits for the next one. How long the carrier remembers is not known.
+- A restart forgets that a battery reminder went out. Below 12.15 V another one can come 30 min later.
+- A single battery reading of 13.2 V or more begins the 24 h of the reminder again.
 
 **What you see**
 
 - Every takeover reports "The brake was pressed", and an aborted run reads "Interrupted".
 - Reduced mode and an unreadable store both show as a repair-needed refusal. BLE refusal reasons are coarse.
-- The unlocked reminder is checked once per park. The low battery flag is set only in the warning tier, not in lockout.
+- The unlocked reminder is checked once per park.
 - `FIRMWARE_VERSION` is typed by hand. There is no update progress, the upload ignores the device ID, and the app counts the BLE window itself.
 - The Mac tool takes `--counter` by hand. It must be above the phone's last and below the current time in milliseconds.
 - A Live Activity cannot be started by push, and events dropped from a full log may never reach the app.

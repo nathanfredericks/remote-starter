@@ -157,6 +157,7 @@
     <circle class="ring" cx="730" cy="454" r="9"/>
     <text x="708" y="460" class="free e">IO2</text>
     <text x="638" y="459" class="count c">8</text>
+    <text x="796" y="460" class="free">Antenna (optional)</text>
     <path class="wireb" d="M739 488 H786"/>
     <circle class="ringb" cx="730" cy="488" r="9"/>
     <text x="708" y="494" class="hole e">IO42</text>
