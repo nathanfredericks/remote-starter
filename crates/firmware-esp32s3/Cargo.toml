@@ -53,7 +53,8 @@ test-single-path = ["bench"]
 test-crank-cap-3s = ["bench"]
 # The session ends 30 s after START is released.
 test-run-cap-30s = ["bench"]
-# Bench commands that crash the firmware with an output on. Not together with the builds above.
+# Bench commands that crash the firmware with an output on. Not together with the builds above or
+# `wifi-dev`.
 test-crash = ["bench"]
 # Dev-only Wi-Fi station uplink (src/wifi_link.rs), on only while parked. Needs RSTART_WIFI_SSID
 # and RSTART_WIFI_PASS at build time, prints a banner at boot and fails to build with `prod-secure`.

@@ -732,6 +732,29 @@ fn an_apn_that_cannot_be_read_never_fails_the_start() {
     }
 }
 
+#[cfg(feature = "bench")]
+#[test]
+fn only_entry_1_is_printed_however_long_the_list() {
+    const LIST: &str = concat!(
+        "\r\n+CGDCONT: 11,\"IP\",\"eleven\"\r\n",
+        "+CGDCONT: 1,\"IPV4V6\",\"a-very-long-name-of-an-access-point-that-fills-all-of-the-",
+        "hundred-characters-that-the-standard-allows.example\",\"\",0,0\r\n",
+        "+CGDCONT: 2,\"IP\",\"two\"\r\n\r\nOK\r\n"
+    );
+    let endless: &str = format!("\r\n{}\r\nOK\r\n", "x".repeat(2_000)).leak();
+    for (reply, expected) in [
+        (LIST, LIST.lines().nth(2).unwrap()),
+        (endless, "no answer to AT+CGDCONT? (Timeout)"),
+    ] {
+        let (_clock, modem, mut driver) = driver();
+        modem.borrow_mut().fault("AT+CGDCONT?", Some(reply), 1);
+        assert_eq!(run(driver.power_on()), Ok(()));
+        let lines = apn_lines();
+        assert_eq!(lines[0], format!("modem: APN after the start: {expected}"));
+        assert_eq!(lines.len(), 2, "{lines:?}");
+    }
+}
+
 #[cfg(not(feature = "bench"))]
 #[test]
 fn a_car_build_asks_for_the_apn_once_and_prints_nothing_about_it() {

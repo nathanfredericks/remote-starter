@@ -10,7 +10,7 @@
 //! | `test-single-path` | Dry check: START is held until the stop under test acts; with `test-hb-starve`, the KILL pin stays an input |
 //! | `test-crank-cap-3s` | KILL 3 s after START-on if the engine does not run by then; `out start on` ends then too |
 //! | `test-run-cap-30s` | The session ends 30 s after START is released |
-//! | `test-crash` | The console has `crash panic`, `crash load` and `crash stack` ([`crate::crash_test`]). Alone: no build that cranks an engine can crash on command |
+//! | `test-crash` | The console has `crash panic`, `crash load` and `crash stack` ([`crate::crash_test`]). Not with another test feature or `wifi-dev`: no build for the car can crash on command |
 //!
 //! `test-kill-1s` and `test-hb-starve` score the stop ([`rstart_core::stop_test`]): PASS if
 //! the START wire dies within 1 s of KILL, or within 3.5 s of the last heartbeat. A wire
@@ -53,10 +53,11 @@ compile_error!("a test build must never be built with prod-secure");
         feature = "test-hb-starve",
         feature = "test-single-path",
         feature = "test-crank-cap-3s",
-        feature = "test-run-cap-30s"
+        feature = "test-run-cap-30s",
+        feature = "wifi-dev"
     )
 ))]
-compile_error!("test-crash is a build of its own: leave the other test features out");
+compile_error!("test-crash is a build of its own: only `bench` and the board go with it");
 
 #[cfg(all(
     feature = "test-single-path",

@@ -177,7 +177,11 @@ impl BenchConsole {
             }
             #[cfg(feature = "test-crash")]
             BenchCommand::Crash(crash) => self.run_crash(crash),
-            BenchCommand::Help => println!("{}", bench::HELP),
+            BenchCommand::Help => {
+                println!("{}", bench::HELP);
+                #[cfg(feature = "test-crash")]
+                println!("this build only: crash <panic|load|stack>");
+            }
             BenchCommand::Unknown => println!("unknown command; {}", bench::HELP),
         }
     }
