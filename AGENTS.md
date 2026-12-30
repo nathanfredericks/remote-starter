@@ -48,7 +48,7 @@ A `cfg` for the board belongs only in `src/boards/mod.rs`. Shared code uses the 
 ## Safety rules
 
 - S1. KILL is asserted before anything else can energise an output at boot.
-- S2. The safety tick (5 ms) keeps running while the main loop waits for the modem, flash or the network.
+- S2. The safety tick (5 ms) runs whenever the module is awake, also while the main loop waits for the modem, flash or the network. It may rest for at most 5 s at a time, only while the car is parked, every output is off, KILL holds the expander in reset, and no command, fob press, update or Bluetooth window is in progress. A separate watchdog restarts the module if a rest does not end. No output comes on before the tick, the expander and fresh inputs are back.
 - S3. Nothing writes or erases flash while an output is on or a fob press is queued.
 - S4. The command counter is saved before a start is acted on. A command can never run twice.
 - S5. At most one fob output is on, never together with START, with a gap after each press.
