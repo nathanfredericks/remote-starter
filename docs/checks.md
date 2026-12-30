@@ -33,7 +33,7 @@ These commands exist only for this board. They answer `busy` while the modem con
 
 | Command | What it does |
 |---|---|
-| `modem volts` | Prints the supply voltage that the modem measures. The modem must be on |
+| `modem volts` | Prints the version of the modem and the supply voltage that it measures. The modem must be on |
 | `modem dns` | Asks a public name server two questions at once, in two ways, and prints for each whether the replies arrive joined. It takes about 10 s and needs a relay session, which it interrupts |
 | `rest on`, `rest off` | Lets the parked module sleep for up to 5 s at a time, as the car build may do one day. Off after every start |
 | `rest` | The share of time asleep since `rest on`, and the last test results again. `sense` shows the share too |
@@ -132,7 +132,7 @@ This decides whether you keep the board. **Solder nothing to it, and leave the b
 | Voltage | `modem volts`, three times | 3.4 to 4.4 V. Write it down | Lower: another cable or USB port |
 | Charger chip | DC volts from the + contact of the empty battery holder to GND, for a minute. Do not let the probe slip | Steady, near 4.2 V. Write it down | It jumps: the charger chip switches all the time. Expect about 2 mA more in every current below. There is no repair |
 | GPS antenna current | GPS antenna on. Find [R69](build.md#optional-antenna-wire-on-io2) first. Millivolts across it, divided by 10, are mA | About 100 mV, which is 10 mA. Write it down | **Under 70 mV: do not fit the antenna wire.** It would save too little |
-| Modem firmware | `AT+CGMR` (temporary build) | It ends in 2374B04 or 2374B05. Write it down | 2388B03: settle first whether the modem needs an update. It is not possible over USB without R88 |
+| Modem firmware | `modem volts`, line `modem: firmware` | It contains 2374B04 or 2374B05. Write it down | 2388B03: settle first whether the modem needs an update. It is not possible over USB without R88 |
 | Silence | [The test below](#how-long-the-carrier-remembers-the-car) | Unknown. Write down the longest silence after which every command arrived | Under 30 s: see there |
 | Joined replies | `modem dns`, three times | `the replies arrive apart` for "read on request" | `JOINED` there but apart for "pushed": the receive code needs a change. **`JOINED` for both: stop.** The packets would need a new format. `NO VERDICT`: try again |
 
@@ -292,7 +292,7 @@ The carrier forgets a silent connection after a time that nobody has told you. A
 | Watchdog. **Nothing goes on without it** | `rest hang`. Meter on the output of relay M, expander pin 21 | Three PASS lines at the boot: running again within 20 s, ended by the RTC watchdog, the mark in RTC memory kept. The output stays at 0 V in the sleep, at the restart and after it | The board. You judge the output | No rests at all. The watchdog needs another setting, or the mark another place |
 | Rests stay off after that | Read the boot lines. **Then press RESET**, or every further sleep is refused | `rest: off until the next power-up or update, because a sleep did not end` | You | As above |
 | Many sleeps | `rest count` | `PASS: every sleep began, and most lasted until the timer`. No restart, no `SysBrownOut` in the log | The board. If it hangs, the watchdog restarts it | Exactly one `refused`: run it again. Otherwise try `esp-hal` 1.3.0 first |
-| Readings | `rest probe 5` and `rest probe 5 off`, once with 0 V and once with 12 V on the START, brake and battery leads | `PASS: readings changed by at most ...`, limit 5 mV at the pin. **For the battery look at the number too: 3 mV or less.** 5 mV there is 0.05 V at the battery, and the battery levels need 0.03 V | The board. You judge the battery | The converter's registers must be saved over a sleep |
+| Readings | `rest probe 5` and `rest probe 5 off`, once with 0 V and once with 12 V on the START, brake and battery leads | `PASS: readings changed by at most ...`, limits at the pin: START and brake 5 mV, battery 3 mV. That is 0.03 V at the battery, which its levels need | The board | The converter's registers must be saved over a sleep |
 | Clock | The same two runs, warm and at about -15 °C | `PASS: the clock of the sleep is ...`, under 5 % | The board. You make the cold | Rests of 4 s |
 | No false wakes | `rest probe 5 off` | `PASS: 0 wakes by the serial line of the modem, which is off` | The board | That wake must be switched off with the modem |
 | The modem ends a sleep | `rest probe 5` with the modem on | `PASS: 10 of 10 answers of the modem ended a sleep`. It may be fewer than 10, if an answer came before the sleep, but both numbers are the same | The board | Rests of 1 s that ask the modem each time, about 1.5 mA more |
