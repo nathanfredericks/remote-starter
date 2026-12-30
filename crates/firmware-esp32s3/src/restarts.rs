@@ -54,10 +54,19 @@ pub fn count_start() -> LastStart {
         reason,
         Some(SocResetReason::CoreMwdt0 | SocResetReason::CoreSw)
     );
-    // Only a sleep that does not end brings the RTC watchdog.
+    // It runs only during a sleep, and in the bootloader.
     let by_rtc_watchdog = matches!(
         reason,
         Some(SocResetReason::CoreRtcWdt | SocResetReason::SysRtcWdt)
+    );
+    let power_lost = matches!(
+        reason,
+        None | Some(
+            SocResetReason::ChipPowerOn
+                | SocResetReason::SysBrownOut
+                | SocResetReason::CorePwrGlitch
+                | SocResetReason::CoreDeepSleep
+        )
     );
     // SAFETY: as in `keep`.
     let (kept, slept) = unsafe {
@@ -66,7 +75,7 @@ pub fn count_start() -> LastStart {
             (&raw const SLEEP).read_volatile(),
         )
     };
-    let rests = RestHistory::at_start(slept, FIRMWARE_VERSION, by_rtc_watchdog, crash_reset);
+    let rests = RestHistory::at_start(slept, FIRMWARE_VERSION, by_rtc_watchdog, power_lost);
     keep_sleep(rests.word(FIRMWARE_VERSION));
     let crashes = crashes_in_a_row(kept, crash_reset && rests != RestHistory::JustFailed);
     keep(crashes + 1);

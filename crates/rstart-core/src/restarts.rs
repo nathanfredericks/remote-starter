@@ -65,10 +65,10 @@ pub enum RestHistory {
 
 impl RestHistory {
     /// From the word that the last start left, and from how it ended: by the RTC watchdog, which
-    /// runs only during a sleep, or by another watchdog or a software reset. Any other end, such as
-    /// a voltage dip while someone cranks the engine, says nothing against the sleep.
-    pub const fn at_start(kept: u32, version: u32, rtc_watchdog: bool, crash_reset: bool) -> Self {
-        if rtc_watchdog || (crash_reset && kept == resting_word(version)) {
+    /// runs only during a sleep, or because the power went or dipped. Someone who cranks the engine
+    /// does that, and it says nothing against the sleep. Any other reset during a sleep does.
+    pub const fn at_start(kept: u32, version: u32, rtc_watchdog: bool, power_lost: bool) -> Self {
+        if rtc_watchdog || (!power_lost && kept == resting_word(version)) {
             Self::JustFailed
         } else if kept == Self::JustFailed.word(version) {
             Self::FailedBefore
@@ -178,36 +178,32 @@ mod tests {
     #[test]
     fn after_a_sleep_that_did_not_end_no_start_of_that_image_rests() {
         const V: u32 = 7;
-        let start = |kept, rtc_watchdog, crash_reset| {
-            let history = RestHistory::at_start(kept, V, rtc_watchdog, crash_reset);
+        let start = |kept, rtc_watchdog, power_lost| {
+            let history = RestHistory::at_start(kept, V, rtc_watchdog, power_lost);
             (history, history.word(V))
         };
         assert_eq!(start(0, false, false), (RestHistory::Fine, 0));
         assert_eq!(start(0, false, true), (RestHistory::Fine, 0));
 
-        // The RTC watchdog, also without the word, or a crash during the sleep.
-        for (kept, rtc_watchdog, crash_reset) in [
-            (resting_word(V), true, false),
-            (0, true, false),
-            (resting_word(V), false, true),
-        ] {
-            let (history, word) = start(kept, rtc_watchdog, crash_reset);
+        // The RTC watchdog, also without the word, or any other reset during the sleep.
+        for (kept, rtc_watchdog) in [(resting_word(V), true), (0, true), (resting_word(V), false)] {
+            let (history, word) = start(kept, rtc_watchdog, false);
             assert_eq!(history, RestHistory::JustFailed);
             assert!(!history.allows_rest());
             // Later starts, whatever ended the one before.
-            for crash_reset in [false, true] {
-                let later = start(word, false, crash_reset);
+            for power_lost in [false, true] {
+                let later = start(word, false, power_lost);
                 assert_eq!(later, (RestHistory::FailedBefore, word));
                 assert!(!later.0.allows_rest());
             }
-            let updated = RestHistory::at_start(word, V + 1, false, true);
+            let updated = RestHistory::at_start(word, V + 1, false, false);
             assert!(updated.allows_rest(), "an update may try again");
         }
     }
 
     #[test]
     fn a_voltage_dip_during_a_sleep_does_not_end_the_rests() {
-        let history = RestHistory::at_start(resting_word(7), 7, false, false);
+        let history = RestHistory::at_start(resting_word(7), 7, false, true);
         assert_eq!((history, history.word(7)), (RestHistory::Fine, 0));
     }
 
