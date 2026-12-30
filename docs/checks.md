@@ -115,7 +115,7 @@ After **every** USB flash, read the line `update: running from`. A USB flash wri
 This decides whether you keep the board. **Solder nothing to it, and leave the battery holder on, until the rows marked "Must pass" have passed.** You need a bench build with your own `RSTART_*` values, a relay that runs, your SIM and both antennas.
 
 - Unplug USB before you put the SIM or an antenna in or take it out. LTE goes on the socket MAIN, GPS on GNSS.
-- With USB unplugged, join IO10 to GND with a jumper wire. Use the GND at the antenna end of the right row (R1): the one below IO14 is beside 5V. With nothing on it, IO10 can look like an empty battery, and after 30 minutes the board may go to sleep, for 4 hours at a time. RESET ends that. Without a jumper, press RESET before each long test. Take the jumper out before you wire the board.
+- With USB unplugged, join IO10 to GND with a jumper wire. Use the GND at the antenna end of the right row (R1): the one below IO14 is beside 5V. With nothing on it, IO10 can look like a low battery, and after about 5 hours the board may go to sleep, for 15 minutes at a time. RESET ends that. With the jumper it reads 0 V, and that begins no sleep. Without a jumper, press RESET before each long test. Take the jumper out before you wire the board.
 - Either way the board takes its battery for bad after 30 minutes. It then refuses starts and raises a low-battery alert. That is normal here.
 - IO8 and IO9 are open too. So the log may show a brake press or a fault of the START wire. It means nothing here. Once the module is wired, type `clear`.
 - `expander: no answer` and an expander fault are normal here, because there is no expander yet.
@@ -237,18 +237,27 @@ The carrier forgets a silent connection after a time that nobody has told you. A
 
 ### Lab supply as the battery
 
+A temporary build with a shorter `vbat_hibernate_settle_ms` (4 h) and `vbat_last_notice_ms` (1 h) saves most of the waiting. Do the first row about 12.10 V once with the real times.
+
 | Do | Expect | If not |
 |---|---|---|
 | 11.4 V for 40 s after boot, then 12.5 V | Start refused LowBatteryLockout, then accepted | |
-| 12.0 V for 31 min, 11.75 V for 1 min, reset; then 12.5 V for 30 min, reset | Alert at 12.0; start refused; then not refused for battery | |
-| 12.30 V for a day, cabin sensor at -5 °C or colder. Repeat with a mild cabin and 12.20 V | One reminder at 24 h and one at 48 h, none in between. Keepalives go on every 3 min | |
+| 12.0 V for 31 min, 11.75 V for 1 min, reset; then 12.5 V for 30 min, reset | No alert at 12.0, one at 11.75; start refused; then not refused for battery | |
+| 12.30 V for a day, cabin sensor at -5 °C or colder. Repeat with a mild cabin and 12.23 V | One reminder at 24 h and one at 48 h, none in between. Keepalives go on every 3 min | |
 | 12.30 V for a day in a mild cabin | No reminder | |
-| 11.5 V for two sleeps of 4 h | One alert in all. Each wake lasts about 30 s, with the modem off, and brings no second alert | |
-| Then 12.0 V before the next wake | The module stays awake at that wake and connects. Starts stay refused until 12.4 V | |
-| 11.5 V for 30 min; raise above 13.2 V while alerts await acknowledgement | `battery: charging or recovered; not going to sleep` | |
+| 12.10 V for 5 h | One alert at 4 h, which says that the module switches off in about an hour. In that hour it answers commands. At 5 h it goes to sleep, and the app shows "Car is asleep" and offers no start | |
+| The same, but from 4 h on 12.25 V, then 12.10 V | No second alert. It still sleeps at 5 h | |
+| The same, but 12.45 V for a minute within the hour, then 12.25 V | It does not go to sleep | |
+| Asleep at 12.10 V for two hours, meter in the 12 V lead | It wakes every 15 min for about 30 s, with the modem off, and brings no alert. Write down the current of the sleep. The console never prints `sleep: its length was not kept` | The length of the sleep is lost: the time of the car is then unknown after a sleep |
+| Then 12.30 V before the next wake | It sleeps on | |
+| Then 12.45 V before the next wake | It stays awake at that wake and connects. The app shows the car as parked, and a start is not refused for the battery | |
+| Asleep at 12.10 V: take the 12 V away and give it back | It is awake and connects at once. It sleeps again after about 5 h | |
+| 11.75 V for 5 h | An alert at 30 min and one at 4 h, both "Start locked". Asleep at 5 h | |
+| Battery sense wire off (reads 0 V) for 6 h | One alert, starts refused, no sleep | |
+| 12.10 V for 5 h, relay stopped shortly before the end; raise above 13.2 V in the 60 s that it waits for the relay | `battery: charging or recovered; not going to sleep` | |
 | Rest voltage, no CAN: send an update. Repeat above 13.2 V with no fresh speed 0 | First accepted and restarts; second refused OtaUnsafeState, pending restart waits until voltage drops | |
 | 12.3 V after a lockout, enable Bluetooth update | Radio advertises the full 5 min | |
-| Boot after a low-battery sleep, supply back above 11.85 V | After about 30 s the modem comes up. This board has no power chip, so no `pmu:` line | |
+| Wake from a low-battery sleep, supply back at 12.45 V | After about 30 s the modem comes up. This board has no power chip, so no `pmu:` line | |
 
 ### Modem and relay link (SIM fitted)
 
@@ -270,7 +279,7 @@ The carrier forgets a silent connection after a time that nobody has told you. A
 | Relay with an unwritable data folder | New session after about 3, 6, 12, then every 24 min; back to 3 once something is acknowledged | |
 | Relay that never acknowledges trips but keeps the session | Trip resent after 30 s, 60 s, 2, 4, 8 min, then every 10 min | |
 | Relay has time and log drained; block it, raise an alert, reset within 1 min, unblock | Alert stored with a raised time; push sent | |
-| After a real 4 h low-battery sleep, once the supply is back above 11.85 V | A second, corrected time anchor for that boot in `log_anchors.jsonl` | |
+| After a real low-battery sleep of 4 h or more, once the supply is back at 12.45 V | A second, corrected time anchor for that boot in `log_anchors.jsonl` | |
 | Relay answers keepalives but cannot store; park after a drive | GNSS window about 90 s after the first alert send; trip has an end place | |
 | Ask for a challenge during the parked GPS fix | Answer within seconds of the fix ending, not 15 s later | |
 | Make the parked GNSS window end in an error (temporary build: on this board you cannot cut the modem's supply alone) | GnssFault; location "may be out of date"; trip with no end fix; odometer and fuel survive a restart | |
@@ -310,7 +319,7 @@ Then `rest on`, on the bench with the relay:
 | 100 times, once in the cold: wait 40 s, `out m on`, `out m off` | The output comes on each time | As above |
 | Volts at the 5V hole while the app sends a command to a resting module | 4.5 V or more | Shorter or thicker 5 V and ground wires |
 | Open the Bluetooth window after some rests, then let it close | It works as before, and the rests go on afterwards | |
-| A deep sleep after some rests (11.5 V for 30 min) | It lasts 4 h, as without rests | |
+| A deep sleep after some rests (12.10 V for 5 h) | It lasts 15 min, as without rests | |
 | Look for restarts in the log | No `SysBrownOut`. The module takes that for someone who turns the key, so it would rest again and again | The supply sags when it wakes |
 
 ### Bluetooth update window
@@ -490,6 +499,7 @@ Then the live starts:
 | Trunk | From the app after the car has slept some minutes; repeat with a low battery (12.0 V over 30 min) | Works first try | |
 | Start reporting | Remote start | App shows running, countdown and Extend within seconds; snapshot each minute | |
 | Battery reminder | After the live starts of section 5, outdoors. Park for 24 h with a temporary build whose `vbat_remind_cold_mv`, `vbat_remind_mild_mv` and `vbat_lockout_clear_mv` are above the level of your battery. Then **Start Car** on the notification, also from Notification Center | One reminder. The app opens, asks for Face ID once, and a 30 min run begins. With fuel under 10 % there is no button | Do not rely on the button |
+| Last notice and shutdown | Outdoors, after the row above and only with a calibrated reading. Temporary build whose `vbat_hibernate_mv` and `vbat_lockout_clear_mv` are above the level of your battery, with short times. Let one hour pass without a tap. Then start with the key and drive for 20 min | One notice, then "Car is asleep" in the app. Key and fob work as before. The module is back within about 15 min of the start. A tap on the old notice starts nothing | Unplug and plug in the OBD cable. Unplug it for long parks |
 | Unlocked reminder | Set 3 min; Park, key on 5 min, off, leave unlocked, doors closed | Push within about 6 min of key-off | |
 | Lock state | Key off, get out, lock within 1 min | App shows Locked in seconds (about 1 min if GPS is fixing); no reminder. Left unlocked: one push | |
 | Lock state without a body bus | MCP2515 not fitted. Lock from the app; press the brake; park again and wait for the reminder; walk 100 m away with "Lock it" on | "Locked from the app at" and the time; then "Lock state unknown"; "Check your car is locked"; one press of Lock, and "Locked your car" | The horn sounds: two presses came within 3 s |
@@ -532,7 +542,7 @@ Only after the [sleep tests](#sleep-tests) and every other row of this section. 
 | Do | Expect | If not |
 |---|---|---|
 | Car asleep. Lock, unlock, and open a door, 10 times each, minutes apart | 10 of 10 seen, each within about 7 s | Rests hide the car's wakes. Leave them off |
-| Lock, unlock and Start from the app after 1, 23 and 25 h | Answered as without rests: 1 to 4 s for the locks, 2 to 5 s for Start, 15 s at most if no message is lost | Compare with the silence that the carrier allows |
+| Lock, unlock and Start from the app after 1, 23 and 25 h, with a battery that stays above 12.20 V. Below that the module switches off after 5 h | Answered as without rests: 1 to 4 s for the locks, 2 to 5 s for Start, 15 s at most if no message is lost | Compare with the silence that the carrier allows |
 | Turn the key during a rest | `state: DrivingKey` as without rests | |
 | Rows 7 and 8 of [Parked current](#parked-current) | As there | |
 
@@ -581,7 +591,8 @@ Core names are in `crates/rstart-core/src/config.rs`; "firmware config" is `crat
 | Thermistor 10 kohm at 25.0 C | `RSTART_NTC_REF_C_X10` | [Measure your sensor](build.md#57-cabin-sensor) |
 | Thermistor beta 3950 K | `ntc_b` | Compare with a thermometer at two temperatures |
 | No battery calibration | `VBAT_CALIBRATION`, firmware config | Meter and log at 12.0, 12.4 and 12.8 V, within 0.03 V. Otherwise set `VBAT_CAL_*`. **Without this the reminder and every other battery level mean little** |
-| Battery reminder: 12.40 V in the cold (-5 °C), 12.25 V when mild, 12.15 V at once | `vbat_remind_cold_mv`, `vbat_remind_mild_mv`, `vbat_cold_c_x10`, `vbat_low_warn_mv` | Watch them over a winter, after the calibration |
+| Battery reminder: 12.40 V in the cold (-5 °C), 12.25 V when mild | `vbat_remind_cold_mv`, `vbat_remind_mild_mv`, `vbat_cold_c_x10` | Watch them over a winter, after the calibration |
+| Last notice and deep sleep: below 12.20 V after 4 h, then 1 h. Awake again at 12.40 V. [From published tables](architecture.md#battery), not from this battery | `vbat_hibernate_mv`, `vbat_hibernate_settle_ms`, `vbat_last_notice_ms`, `vbat_lockout_clear_mv` | Calibrate first. Then note over a winter whether the car still starts after the module has switched off |
 | Keepalive while parked: 180 s | `normal_keepalive_ms` | [How long the carrier remembers the car](#how-long-the-carrier-remembers-the-car) |
 | Rests: off | `PARKED_REST` in `crates/firmware-esp32s3/src/boards/waveshare.rs` | [Sleep tests](#sleep-tests) |
 | Low voltage for 30 s before start refusal | `vbat_low_confirm_ms` | A chosen limit; check in cold cranking |
