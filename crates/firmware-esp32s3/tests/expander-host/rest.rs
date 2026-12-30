@@ -65,13 +65,13 @@ fn a_sleep_ended_by_what_the_chip_names_if_there_was_one() {
 fn printed(plan: Plan, change: impl FnOnce(&mut Results)) -> String {
     let mut results = Results::new(plan);
     for _ in 1..plan.sleeps {
-        results.note_sleep(Woken::Timer);
+        results.note_sleep(Woken::Timer, plan.sleep_ms);
     }
     results.note_readings(PINS, PINS);
     results.note_clock(1_049_000, 1_000_000);
     change(&mut results);
     if results.done() < plan.sleeps {
-        results.note_sleep(Woken::Timer);
+        results.note_sleep(Woken::Timer, plan.sleep_ms);
     }
     PRINTED.take();
     results.print();
@@ -86,8 +86,10 @@ fn a_probe_fails_for_each_thing_that_is_wrong_and_for_nothing_else() {
             .count()
     };
     assert_eq!(fails(|_| {}), 0);
-    assert_eq!(fails(|r| r.note_sleep(Woken::NoSleep)), 1);
-    assert_eq!(fails(|r| r.note_sleep(Woken::Modem)), 1);
+    assert_eq!(fails(|r| r.note_sleep(Woken::NoSleep, 0)), 1);
+    assert_eq!(fails(|r| r.note_sleep(Woken::Modem, 1)), 1);
+    assert_eq!(fails(|r| r.note_sleep(Woken::Timer, 2_499)), 1);
+    assert_eq!(fails(|r| r.note_sleep(Woken::Timer, 4_999)), 0);
     assert_eq!(fails(|r| r.note_clock(950_000, 1_000_000)), 1);
     assert_eq!(fails(|r| r.note_answers(10, 9)), 1);
     assert_eq!(fails(|r| r.note_answers(10, 10)), 0);
@@ -111,17 +113,37 @@ fn a_probe_fails_for_each_thing_that_is_wrong_and_for_nothing_else() {
 
 #[test]
 fn a_modem_that_is_on_may_wake_the_module_and_an_answer_that_was_never_asked_for_is_no_pass() {
-    let text = printed(Plan::probe(5, false), |r| r.note_sleep(Woken::Modem));
+    let text = printed(Plan::probe(5, false), |r| r.note_sleep(Woken::Modem, 1));
     assert_eq!(text.matches("FAIL").count(), 0, "{text}");
     let text = printed(Plan::probe(5, false), |r| r.note_answers(0, 0));
     assert!(text.contains("not tested: a wake by the modem"));
 }
 
 #[test]
+fn a_test_passes_nothing_that_it_did_not_try() {
+    let plan = Plan::probe(5, true);
+    let printed = |sleeps, end| {
+        let mut results = Results::new(plan);
+        for _ in 0..sleeps {
+            results.note_sleep(end, 1);
+        }
+        PRINTED.take();
+        results.print();
+        PRINTED.take()
+    };
+    assert!(!printed(0, Woken::Timer).contains("PASS"));
+    let refused = printed(plan.sleeps, Woken::NoSleep);
+    assert!(refused.contains("FAIL: every sleep began"));
+    assert!(!refused.contains("PASS"), "{refused}");
+    // Each one ended at once by a line that never rests.
+    assert!(printed(plan.sleeps, Woken::Console).contains("FAIL: every sleep began"));
+}
+
+#[test]
 fn a_test_that_stopped_early_says_so_and_does_not_pass_its_sleeps() {
     let mut results = Results::new(Plan::COUNT);
     assert_eq!(Plan::COUNT.sleeps, 120_000);
-    results.note_sleep(Woken::Timer);
+    results.note_sleep(Woken::Timer, 20);
     PRINTED.take();
     results.print();
     let text = PRINTED.take();

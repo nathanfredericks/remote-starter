@@ -85,6 +85,8 @@ impl Plan {
 pub struct Results {
     plan: Plan,
     by_timer: u32,
+    /// Ended by the timer, as it seems, but long before its time.
+    cut_short: u32,
     by_modem: u32,
     by_console: u32,
     refused: u32,
@@ -100,6 +102,7 @@ impl Results {
         Self {
             plan,
             by_timer: 0,
+            cut_short: 0,
             by_modem: 0,
             by_console: 0,
             refused: 0,
@@ -113,8 +116,9 @@ impl Results {
         }
     }
 
-    pub fn note_sleep(&mut self, end: Woken) {
+    pub fn note_sleep(&mut self, end: Woken, slept_ms: u64) {
         let count = match end {
+            Woken::Timer if slept_ms * 2 < self.plan.sleep_ms => &mut self.cut_short,
             Woken::Timer => &mut self.by_timer,
             Woken::Modem => &mut self.by_modem,
             Woken::Console => &mut self.by_console,
@@ -124,7 +128,12 @@ impl Results {
     }
 
     pub const fn done(&self) -> u32 {
-        self.by_timer + self.by_modem + self.by_console + self.refused
+        self.by_timer + self.cut_short + self.by_modem + self.by_console + self.refused
+    }
+
+    /// Every sleep took place, and most of them lasted until the timer.
+    const fn sleeps_ok(&self) -> bool {
+        self.refused == 0 && self.cut_short == 0 && self.by_timer * 2 >= self.done()
     }
 
     pub fn note_readings(&mut self, before: RawInputs, after: RawInputs) {
@@ -160,11 +169,12 @@ impl Results {
         let plan = self.plan;
         println!("--- rest ---");
         println!(
-            "{} of {} sleeps of {} ms: {} ended by the timer, {} by the modem, {} by the console, {} refused",
+            "{} of {} sleeps of {} ms: {} ended by the timer, {} long before their time, {} by the modem, {} by the console, {} refused",
             self.done(),
             plan.sleeps,
             plan.sleep_ms,
             self.by_timer,
+            self.cut_short,
             self.by_modem,
             self.by_console,
             self.refused
@@ -173,9 +183,14 @@ impl Results {
             println!("NOT COMPLETE: stopped early, so the lines below judge only a part");
         } else {
             println!(
-                "{}: every sleep began and ended",
-                verdict(self.refused == 0)
+                "{}: every sleep began, and most lasted until the timer",
+                verdict(self.sleeps_ok())
             );
+        }
+        if self.done() == self.refused {
+            println!("not tested: anything around a sleep, because none began");
+            println!("--- end ---");
+            return;
         }
         if plan.reads_inputs {
             let RawInputs {

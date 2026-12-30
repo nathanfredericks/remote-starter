@@ -165,10 +165,15 @@ impl RestTests {
     }
 
     async fn test(&mut self, plan: Plan, controller: &mut Controller<EspBoard>) {
+        if let Err(why) = controller.bench_before_sleep().await {
+            println!("rest: {}", why);
+            return;
+        }
         if plan.modem_off {
             let cut = async |modem: &mut Modem| modem.cut_supply().await;
             if controller.bench_modem(cut).await.is_err() {
                 println!("rest: the modem could not be switched off");
+                self.let_outputs_go(controller);
                 return;
             }
         }
@@ -207,9 +212,14 @@ impl RestTests {
         let lines = bench::lines_typed();
         self.compare_clocks(controller, results).await?;
         while results.done() < plan.sleeps {
+            if bench::lines_typed() != lines {
+                return Err("a line was typed");
+            }
             controller.bench_before_sleep().await?;
             let before = plan.reads_inputs.then(|| average(controller));
+            let began_ms = mono_now_ms();
             let end = self.sleeper.rest(plan.sleep_ms);
+            let slept_ms = mono_now_ms() - began_ms;
             if let Some(before) = before.filter(|_| end != Woken::NoSleep) {
                 results.note_readings(before, average(controller));
             }
@@ -218,7 +228,7 @@ impl RestTests {
                 self.hear_modem_out(controller).await?;
                 continue;
             }
-            results.note_sleep(end);
+            results.note_sleep(end, slept_ms);
             match end {
                 Woken::Modem => self.hear_modem_out(controller).await?,
                 // Only a whole line ends the test: a cable that is pulled wakes the module too.
@@ -231,9 +241,6 @@ impl RestTests {
                     }
                 }
                 Woken::Timer | Woken::NoSleep => {}
-            }
-            if bench::lines_typed() != lines {
-                return Err("a line was typed");
             }
             if results.done().is_multiple_of(PROGRESS) {
                 println!("rest: {} sleeps", results.done());
