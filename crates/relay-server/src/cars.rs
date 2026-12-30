@@ -164,7 +164,7 @@ pub(crate) struct Car {
     pub(crate) link: Link,
     seen_batch_seqs: BoundedDedupSet,
     pub(crate) live: Live,
-    /// Bumped after every handshake and every frame from this car.
+    /// Bumped after every handshake and every frame from this car, except challenge answers.
     pub(crate) activity: watch::Sender<u64>,
     pub(crate) waiting: Waiting,
 }

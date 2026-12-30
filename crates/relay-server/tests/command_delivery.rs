@@ -83,6 +83,35 @@ async fn an_unanswered_challenge_is_repeated_after_5_seconds_and_then_every_15()
     relay.shutdown().await;
 }
 
+/// The answer to the first request comes after the second went out. A third one would make the
+/// answer to the second worthless too.
+#[tokio::test]
+async fn a_late_answer_does_not_cut_the_wait_for_the_next_one_short() {
+    let (relay, mut car) = start(RelayConfig::new([11; 32])).await;
+    tokio::time::pause();
+    let handle = relay.clone();
+    let waiting = tokio::spawn(async move { handle.request_challenge(CAR).await });
+    let mut asked = Vec::new();
+    while asked.len() < 2 {
+        let packet = car.next(6 * WAIT).await;
+        let Some(Packet::ChallengeReq { req_id }) = packet else {
+            panic!("{packet:?}");
+        };
+        asked.push(req_id);
+    }
+    let nonce = [1; 16];
+    let req_id = asked[0];
+    car.send(&Packet::ChallengeResp { req_id, nonce }).await;
+    assert_eq!(car.next(5 * WAIT).await, None);
+
+    let nonce = [2; 16];
+    let req_id = asked[1];
+    car.send(&Packet::ChallengeResp { req_id, nonce }).await;
+    assert_eq!(car.next(WAIT).await, None);
+    assert_eq!(waiting.await.unwrap(), Some((req_id, nonce)));
+    relay.shutdown().await;
+}
+
 #[tokio::test]
 async fn a_command_is_sent_again_until_the_car_answers() {
     let (relay, mut car) = start(config(Duration::from_millis(400))).await;

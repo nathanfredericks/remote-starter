@@ -84,6 +84,9 @@ impl RelayHandle {
 
     /// Handles `packet` as if `device_id` had just sent it.
     pub async fn receive(&self, device_id: [u8; 8], packet: Packet) {
+        // The answer to an older challenge request is no reason to ask again: the car answers the
+        // newer one next.
+        let answers_challenge = matches!(packet, Packet::ChallengeResp { .. });
         let effects = self
             .state
             .write()
@@ -91,7 +94,9 @@ impl RelayHandle {
             .packet(device_id, packet, self.now());
         self.perform(device_id, effects).await;
         // Last, so that whoever it wakes finds the new state.
-        self.note_activity(device_id).await;
+        if !answers_challenge {
+            self.note_activity(device_id).await;
+        }
     }
 
     /// Wakes any challenge held for `device_id` after a handshake or a frame from the car.
