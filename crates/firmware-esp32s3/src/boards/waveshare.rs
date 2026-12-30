@@ -7,7 +7,7 @@
 //!
 //! | GPIO | Function | From a reset |
 //! |---|---|---|
-//! | 2 | Supply of the GPS antenna: high during a search, low otherwise. May be left open | floats: off |
+//! | 2 | Supply of the GPS antenna: high during a search, low otherwise. May be left open. Never join it to the antenna while R69 is in place: about 0.3 A would flow into the low pin | floats: off |
 //! | 4 | KILL: an input normally, output-low to kill, never driven high | floats: KILL is not sent |
 //! | 5 | KY-028 cabin sensor output (`ADC1`), never driven | floats |
 //! | 6 | Heartbeat, a 20 Hz software toggle | floats: no heartbeat, so `/RESET` falls |
@@ -250,6 +250,9 @@ pub const CAN_REST: bool = true;
 /// that restart; 120,000 short sleeps end as they should; brake, START and battery read the same
 /// after a sleep as before; a byte from the modem ends a sleep; and the pins of the modem's supply,
 /// CAN's supply and KILL keep their levels in it. The console's `rest` commands are these checks.
+/// Then, with `rest on`: the expander answers within 1.5 s of every rest, also in the cold, and the
+/// 5 V supply stays at 4.5 V or more while the modem sends right after one (docs/checks.md, "Sleep
+/// tests").
 pub const PARKED_REST: bool = false;
 
 /// `ADC1` can also be read while Wi-Fi is on.
