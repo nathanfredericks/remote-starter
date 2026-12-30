@@ -548,6 +548,11 @@ impl<B: Board> Car<B> {
         now_ms.saturating_sub(self.awake_since_ms) >= INPUTS_FRESH_MS
     }
 
+    /// The last tick read the inputs long enough after a rest.
+    pub(super) fn inputs_known(&self) -> bool {
+        self.inputs_are_fresh(self.last_tick_ms)
+    }
+
     /// Lets the expander go after a rest. The ticks then set it up, with every output off.
     pub(super) fn wake_outputs(&mut self) {
         if self.expander == Expander::HeldForRest {

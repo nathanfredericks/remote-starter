@@ -242,6 +242,26 @@ fn a_nearly_empty_battery_brings_the_deep_sleep_and_no_rest() {
     });
 }
 
+/// The converter may need a moment after a rest. The highest reading of 30 s counts, and one like
+/// that of a charger begins the rest of the battery again.
+#[test]
+fn a_wrong_first_reading_after_a_rest_hides_no_empty_battery() {
+    const EMPTY_MV: u16 = 11_400;
+    for first_mv in [12_600, 13_300] {
+        block_on(async {
+            let mut module = resting_module().await;
+            let end_ms = module.world.now_ms() + HOUR_MS;
+            let mut rested = true;
+            while module.controller.battery.tier() != BatteryTier::SelfHibernating {
+                assert!(module.world.now_ms() < end_ms, "{first_mv} mV hid it");
+                let vbat_mv = if rested { first_mv } else { EMPTY_MV };
+                module.world.vbat_mv.set(vbat_mv);
+                rested = matches!(module.pass().await, Next::Rest { .. });
+            }
+        });
+    }
+}
+
 /// The start lockout after a deep sleep forbids the search, for as long as the battery is low.
 #[test]
 fn a_search_that_the_low_battery_forbids_does_not_keep_the_module_awake() {

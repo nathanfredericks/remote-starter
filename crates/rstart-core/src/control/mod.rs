@@ -286,8 +286,11 @@ impl<B: Board> Controller<B> {
         let rpm = state.can.rpm.max(u16::from(may_crank));
         let (vbat_mv, driving) = (state.snap.vbat_mv, ignition.is_driving_key());
         self.battery.note_cabin(self.cabin.reading());
-        if let Some(alert) = self.battery.update(now_ms, vbat_mv, driving, rpm) {
-            self.raise(alert).await;
+        // The first readings after a rest could be too high, and the highest one counts.
+        if self.car.inputs_known() {
+            if let Some(alert) = self.battery.update(now_ms, vbat_mv, driving, rpm) {
+                self.raise(alert).await;
+            }
         }
 
         let latched_fault = self.car.state.supervisor.latched_fault();
