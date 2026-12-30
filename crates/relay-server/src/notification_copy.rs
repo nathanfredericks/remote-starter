@@ -11,7 +11,10 @@
 //! half to even, whole metres and km/h with a comma every three digits, and whole degrees
 //! Celsius with a no-break space before `°C`.
 
-use rstart_proto::{AlertEvent, FaultCode, TelemetrySnapshot, ValidityFlags, VehicleState};
+use rstart_proto::{
+    AlertEvent, FaultCode, TelemetrySnapshot, ValidityFlags, ValidityFlags2, VehicleState,
+    UNKNOWN_FUEL_PCT_X2,
+};
 
 use crate::api::FaultCodeName;
 use crate::config::encode_hex;
@@ -50,6 +53,8 @@ impl NotificationLevel {
 pub(crate) mod category {
     /// The run ended in a way where trying again makes sense.
     pub(crate) const RESTARTABLE: &str = "rstart.category.restartable";
+    /// The battery is low and a remote start can charge it: Start Car.
+    pub(crate) const BATTERY_LOW: &str = "rstart.category.batteryLow";
     /// Everything else.
     pub(crate) const ACTIVITY: &str = "rstart.category.activity";
 }
@@ -87,7 +92,7 @@ pub fn thread_id(device_id: [u8; 8]) -> String {
 /// (a parking and a fill-up only feed its activity log; the relay composes its own pushes for
 /// them).
 pub fn alert_copy(alert: AlertEvent, snapshot: &TelemetrySnapshot) -> Option<AlertCopy> {
-    use category::{ACTIVITY, RESTARTABLE};
+    use category::{ACTIVITY, BATTERY_LOW, RESTARTABLE};
     use NotificationLevel::{Active, TimeSensitive};
 
     let copy = |title: &str, body: String, level, category, kind: &str| AlertCopy {
@@ -112,29 +117,42 @@ pub fn alert_copy(alert: AlertEvent, snapshot: &TelemetrySnapshot) -> Option<Ale
         AlertEvent::LowBatteryWarning { vbat_mv } => {
             let reading = volts(vbat_mv);
             let lockout = snapshot.flags & ValidityFlags::START_LOCKOUT != 0;
-            let (title, body, level) = match snapshot.vehicle_state {
+            let (title, body, level, category) = match snapshot.vehicle_state {
                 VehicleState::Hibernating => (
                     "Car hibernating",
                     format!("The battery is at {reading}, so the car is sleeping to save power."),
                     TimeSensitive,
+                    ACTIVITY,
                 ),
                 VehicleState::LowBatteryLockout => (
                     "Start locked",
                     format!("The battery is at {reading}, so Start is turned off."),
                     TimeSensitive,
+                    ACTIVITY,
                 ),
                 _ if lockout => (
                     "Start locked",
                     format!("The battery is at {reading}, so Start is turned off."),
                     TimeSensitive,
+                    ACTIVITY,
+                ),
+                _ if can_start(snapshot) => (
+                    "Battery low",
+                    format!(
+                        "The battery is at {reading}. Start the car to charge it. \
+                         Make sure it’s out in the open first."
+                    ),
+                    Active,
+                    BATTERY_LOW,
                 ),
                 _ => (
                     "Battery low",
                     format!("The battery is at {reading}. Drive the car to charge it."),
                     Active,
+                    ACTIVITY,
                 ),
             };
-            copy(title, body, level, ACTIVITY, "lowBattery")
+            copy(title, body, level, category, "lowBattery")
         }
         AlertEvent::RemoteStartExpired => copy(
             "Run ended",
@@ -166,6 +184,20 @@ pub fn alert_copy(alert: AlertEvent, snapshot: &TelemetrySnapshot) -> Option<Ale
         ),
         AlertEvent::Parked { .. } | AlertEvent::RefuelDetected { .. } => return None,
     })
+}
+
+/// The car refuses a start below this fuel level (its `low_fuel_threshold_x2`).
+const START_MIN_FUEL_PCT_X2: u8 = 20;
+
+/// Whether the car would take a start now, as far as `snapshot` tells. The battery is judged apart.
+fn can_start(snapshot: &TelemetrySnapshot) -> bool {
+    let fuel_known = snapshot.flags & ValidityFlags::FUEL_VALID != 0
+        && snapshot.fuel_pct_x2 != UNKNOWN_FUEL_PCT_X2;
+    let needs_repair = snapshot.flags2 & ValidityFlags2::FAULT_LATCHED != 0;
+    snapshot.vehicle_state == VehicleState::Parked
+        && fuel_known
+        && snapshot.fuel_pct_x2 >= START_MIN_FUEL_PCT_X2
+        && !needs_repair
 }
 
 /// Title of the relay's walk-away push: the app's walk-away reminder title. The app's body ("You

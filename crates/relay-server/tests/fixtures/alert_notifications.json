@@ -1,5 +1,5 @@
 {
-  "_comment": "The app's notification for each car alert, checked by relay-server (tests/notification_fixture.rs) and RemoteStarterKit (AlertNotificationFixtureTests). The app's copy is the source: change it there, then here, then in src/notification_copy.rs. Levels use the app's names (timeSensitive); the relay sends time-sensitive. app_notifications holds the relay's own pushes (walk-away, climate, fill-up): the title is always the app's; a body is the app's too unless the entry has relay_body, which is the relay's own wording for a trigger the app's sentence would be untrue for. Numbers are formatted as in English (Canada).",
+  "_comment": "The app's notification for each car alert, checked by relay-server (tests/notification_fixture.rs) and RemoteStarterKit (AlertNotificationFixtureTests). The app's copy is the source: change it there, then here, then in src/notification_copy.rs. Levels use the app's names (timeSensitive); the relay sends time-sensitive. app_notifications holds the relay's own pushes (walk-away, climate, fill-up): the title is always the app's; a body is the app's too unless the entry has relay_body, which is the relay's own wording for a trigger the app's sentence would be untrue for. A snapshot without fuel_pct_x2 has no fuel reading, and one without needs_repair has no latched fault. Numbers are formatted as in English (Canada).",
   "device_id": "a1b2c3d4e5f60718",
   "thread": "vehicle.a1b2c3d4e5f60718",
   "alerts": [
@@ -220,12 +220,13 @@
       },
       "snapshot": {
         "state": "parked",
-        "start_lockout": false
+        "start_lockout": false,
+        "fuel_pct_x2": 130
       },
       "title": "Battery low",
-      "body": "The battery is at 12.1 V. Drive the car to charge it.",
+      "body": "The battery is at 12.1 V. Start the car to charge it. Make sure it’s out in the open first.",
       "level": "active",
-      "category": "rstart.category.activity",
+      "category": "rstart.category.batteryLow",
       "identifier": "rstart.a1b2c3d4e5f60718.lowBattery"
     },
     {
@@ -235,12 +236,13 @@
       },
       "snapshot": {
         "state": "parked",
-        "start_lockout": false
+        "start_lockout": false,
+        "fuel_pct_x2": 130
       },
       "title": "Battery low",
-      "body": "The battery is at 12.2 V. Drive the car to charge it.",
+      "body": "The battery is at 12.2 V. Start the car to charge it. Make sure it’s out in the open first.",
       "level": "active",
-      "category": "rstart.category.activity",
+      "category": "rstart.category.batteryLow",
       "identifier": "rstart.a1b2c3d4e5f60718.lowBattery"
     },
     {
@@ -250,10 +252,76 @@
       },
       "snapshot": {
         "state": "parked",
-        "start_lockout": false
+        "start_lockout": false,
+        "fuel_pct_x2": 20
       },
       "title": "Battery low",
-      "body": "The battery is at 12.2 V. Drive the car to charge it.",
+      "body": "The battery is at 12.2 V. Start the car to charge it. Make sure it’s out in the open first.",
+      "level": "active",
+      "category": "rstart.category.batteryLow",
+      "identifier": "rstart.a1b2c3d4e5f60718.lowBattery"
+    },
+    {
+      "alert": {
+        "kind": "low_battery_warning",
+        "vbat_mv": 12300
+      },
+      "snapshot": {
+        "state": "parked",
+        "start_lockout": false,
+        "fuel_pct_x2": 19
+      },
+      "title": "Battery low",
+      "body": "The battery is at 12.3 V. Drive the car to charge it.",
+      "level": "active",
+      "category": "rstart.category.activity",
+      "identifier": "rstart.a1b2c3d4e5f60718.lowBattery"
+    },
+    {
+      "alert": {
+        "kind": "low_battery_warning",
+        "vbat_mv": 12300
+      },
+      "snapshot": {
+        "state": "parked",
+        "start_lockout": false,
+        "fuel_pct_x2": null
+      },
+      "title": "Battery low",
+      "body": "The battery is at 12.3 V. Drive the car to charge it.",
+      "level": "active",
+      "category": "rstart.category.activity",
+      "identifier": "rstart.a1b2c3d4e5f60718.lowBattery"
+    },
+    {
+      "alert": {
+        "kind": "low_battery_warning",
+        "vbat_mv": 12300
+      },
+      "snapshot": {
+        "state": "parked",
+        "start_lockout": false,
+        "fuel_pct_x2": 130,
+        "needs_repair": true
+      },
+      "title": "Battery low",
+      "body": "The battery is at 12.3 V. Drive the car to charge it.",
+      "level": "active",
+      "category": "rstart.category.activity",
+      "identifier": "rstart.a1b2c3d4e5f60718.lowBattery"
+    },
+    {
+      "alert": {
+        "kind": "low_battery_warning",
+        "vbat_mv": 12300
+      },
+      "snapshot": {
+        "state": "fault_cooldown",
+        "start_lockout": false,
+        "fuel_pct_x2": 130
+      },
+      "title": "Battery low",
+      "body": "The battery is at 12.3 V. Drive the car to charge it.",
       "level": "active",
       "category": "rstart.category.activity",
       "identifier": "rstart.a1b2c3d4e5f60718.lowBattery"
@@ -265,7 +333,8 @@
       },
       "snapshot": {
         "state": "low_battery_lockout",
-        "start_lockout": true
+        "start_lockout": true,
+        "fuel_pct_x2": 130
       },
       "title": "Start locked",
       "body": "The battery is at 11.8 V, so Start is turned off.",
@@ -280,7 +349,8 @@
       },
       "snapshot": {
         "state": "parked",
-        "start_lockout": true
+        "start_lockout": true,
+        "fuel_pct_x2": 130
       },
       "title": "Start locked",
       "body": "The battery is at 11.4 V, so Start is turned off.",

@@ -24,7 +24,8 @@ use relay_server::settings::{Home, Settings};
 use relay_server::weather::Weather;
 use relay_server::{PushNotification, CATEGORY_WALK_AWAY_UNLOCKED};
 use rstart_proto::{
-    AlertEvent, FaultCode, ParkSource, TelemetrySnapshot, ValidityFlags, VehicleState,
+    AlertEvent, FaultCode, ParkSource, TelemetrySnapshot, ValidityFlags, ValidityFlags2,
+    VehicleState, UNKNOWN_FUEL_PCT_X2,
 };
 use serde_json::Value;
 use tokio::net::TcpListener;
@@ -88,10 +89,20 @@ fn snapshot(v: &Value) -> TelemetrySnapshot {
         "parked" => VehicleState::Parked,
         "low_battery_lockout" => VehicleState::LowBatteryLockout,
         "hibernating" => VehicleState::Hibernating,
+        "fault_cooldown" => VehicleState::FaultCooldown { remaining_s: 60 },
         other => panic!("unknown state {other}"),
     };
-    let flags = if v["start_lockout"].as_bool().unwrap() {
-        ValidityFlags::START_LOCKOUT
+    let mut flags = 0;
+    if v["start_lockout"].as_bool().unwrap() {
+        flags |= ValidityFlags::START_LOCKOUT;
+    }
+    let mut fuel_pct_x2 = UNKNOWN_FUEL_PCT_X2;
+    if !v["fuel_pct_x2"].is_null() {
+        flags |= ValidityFlags::FUEL_VALID;
+        fuel_pct_x2 = num(v, "fuel_pct_x2");
+    }
+    let flags2 = if v["needs_repair"].as_bool().unwrap_or(false) {
+        ValidityFlags2::FAULT_LATCHED
     } else {
         0
     };
@@ -99,6 +110,8 @@ fn snapshot(v: &Value) -> TelemetrySnapshot {
         vbat_mv: 12_400,
         vehicle_state,
         flags,
+        fuel_pct_x2,
+        flags2,
         ..Default::default()
     }
 }
