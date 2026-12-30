@@ -1,5 +1,5 @@
 //! The sleeps of the processor: the short ones of a parked module
-//! ([`Next::Rest`](rstart_core::control::Next::Rest)), and the long one that spares a nearly empty
+//! ([`Next::Rest`](rstart_core::control::Next::Rest)), and the long one that spares a low
 //! battery ([`Next::Sleep`](rstart_core::control::Next::Sleep)).
 //!
 //! # The short sleep

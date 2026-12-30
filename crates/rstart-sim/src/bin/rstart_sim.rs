@@ -5,7 +5,7 @@ use std::io::{self, Write};
 use std::time::Duration;
 
 use rstart_proto::Command;
-use rstart_sim::energy::meter_park;
+use rstart_sim::energy::{meter_hibernation, meter_park};
 use rstart_sim::{run_all_scenarios, run_scenario, run_signed_command, setup_harness};
 
 #[tokio::main]
@@ -49,7 +49,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-/// The average current of a parked module, for a day and for a week. Calculated, not measured.
+/// The average current of a parked module, for a day and for a week, and of one that hibernates.
+/// Calculated, not measured.
 async fn print_energy() {
     println!("Average from the battery at 12.6 V, parked with good coverage, calculated:");
     for (parked_rest, module) in [(false, "never rests"), (true, "rests")] {
@@ -63,6 +64,12 @@ async fn print_energy() {
             );
         }
     }
+    let meter = meter_hibernation(24).await;
+    println!(
+        "hibernates, day: {:.1} mA ({:.1} % awake)",
+        meter.average_ma(),
+        meter.awake_pct()
+    );
 }
 
 /// Runs an interactive REPL with a car connected to a local `relay-server`.

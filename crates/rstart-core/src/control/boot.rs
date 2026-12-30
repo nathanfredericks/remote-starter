@@ -41,7 +41,9 @@ pub struct Settings {
     pub gnss_timeout_ms: u32,
     /// The longest time between two keepalives while the car is not parked.
     pub keepalive_active_ms: u64,
-    /// The length of the deep sleep that this boot has ended. `None` after any other reset.
+    /// This boot has ended a deep sleep: the time since the last save before it, which
+    /// [`super::Next::Sleep`] tells, and the sleep. [`SLEPT_UNKNOWN`] when that is not known. `None`
+    /// after any other reset.
     pub slept_s: Option<u32>,
     /// Too many crashes in a row: no outputs, CAN or log.
     pub reduced: bool,
@@ -49,6 +51,9 @@ pub struct Settings {
     /// The module may rest while the car is parked ([`super::Next::Rest`]).
     pub parked_rest: bool,
 }
+
+/// For [`Settings::slept_s`].
+pub const SLEPT_UNKNOWN: u32 = u32::MAX;
 
 /// What a [`Controller`] is made of.
 pub struct BootParts<B: Board> {
@@ -63,7 +68,8 @@ pub struct BootParts<B: Board> {
 }
 
 impl<B: Board> Controller<B> {
-    /// Switches nothing on. May write to flash, so no output may be on.
+    /// Switches nothing on. May write to flash, so no output may be on. After a deep sleep it writes
+    /// nothing: the module may only look at the battery and sleep on.
     pub async fn boot(parts: BootParts<B>) -> Self {
         let BootParts {
             drivers,
@@ -87,7 +93,8 @@ impl<B: Board> Controller<B> {
             ));
         }
         let mut state = loaded.unwrap_or_default();
-        let wall = restored_wall(&state, settings.slept_s, boot_ms);
+        let slept_s = settings.slept_s.filter(|&slept_s| slept_s != SLEPT_UNKNOWN);
+        let wall = restored_wall(&state, slept_s, boot_ms);
 
         let ota = OtaManager::new(settings.board, settings.version, settings.ota_key);
         let ble = BleOtaSession::new(keys.device_priv, settings.ble_client_pub);
@@ -118,12 +125,10 @@ impl<B: Board> Controller<B> {
         let car = Car::new(drivers, CarState::new(supervisor, can, drive, wall, trips));
 
         let mut budget = DataBudgetGovernor::new(boot_ms);
-        let elapsed_s = state
-            .budget_elapsed_s
-            .saturating_add(settings.slept_s.unwrap_or(0));
+        let elapsed_s = state.budget_elapsed_s.saturating_add(slept_s.unwrap_or(0));
         budget.restore(boot_ms, state.budget_used_kb, elapsed_s);
         let battery = if settings.slept_s.is_some() {
-            BatteryGuardian::after_hibernation()
+            BatteryGuardian::after_hibernation(state.low_battery_lockout)
         } else {
             BatteryGuardian::new(state.low_battery_lockout)
         };
@@ -132,13 +137,11 @@ impl<B: Board> Controller<B> {
         let log_flash = opens_log(settings.reduced, rolled_back).then_some(flash);
         let log_ranges = settings.log_ranges.clone();
         let journal = Journal::open(log_flash, log_ranges, &car, &mut saves).await;
-        // From here on the alert epoch is fixed, and it is in flash before anything uses it.
-        let saved = saves.save_at_boot(&car, &mut budget).await;
+        // From here on the alert epoch is fixed.
         let boot_id = saves.state().alert_epoch;
-        let saved = if saved.is_ok() { "saved" } else { "not saved" };
-        B::print(format_args!("state: alert epoch {boot_id} ({saved})"));
+        let only_looks = settings.slept_s.is_some();
 
-        Self {
+        let mut controller = Self {
             car,
             auth: CommandAuthenticator::new(keys.device_id, settings.client_key),
             link: RelayLink::new(modem, keys, budget),
@@ -156,16 +159,32 @@ impl<B: Board> Controller<B> {
             settings,
             boot_ms,
             rested: false,
+            only_looks,
             fuel_dated,
             cabin_asked_ms: None,
             was_driving: false,
             announced_run: None,
+        };
+        if !only_looks {
+            controller.save_epoch().await;
         }
+        controller
+    }
+
+    /// Saves the alert epoch of this boot, before anything uses it.
+    pub(super) async fn save_epoch(&mut self) {
+        let saved = self.saves.save_at_boot(&self.car, &mut self.link.budget);
+        let saved = match saved.await {
+            Ok(()) => "saved",
+            Err(_) => "not saved",
+        };
+        let boot_id = self.saves.state().alert_epoch;
+        B::print(format_args!("state: alert epoch {boot_id} ({saved})"));
     }
 }
 
-/// The time is known only after a deep sleep: it was saved just before. An unknown time was saved
-/// as 0, and the clock ignores a time that long ago.
+/// The time is known only after a deep sleep: it was saved before. An unknown time was saved as 0,
+/// and the clock ignores a time that long ago.
 fn restored_wall(state: &PersistentState, slept_s: Option<u32>, now_ms: u64) -> WallClock {
     let mut wall = WallClock::new();
     if let Some(slept_s) = slept_s {

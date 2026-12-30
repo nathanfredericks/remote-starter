@@ -352,8 +352,6 @@ pub struct BoardHardwareConfig {
     pub ms_can_bitrate: u32,
     /// Hardware `MWDT0` (`TIMG0`) watchdog timeout in milliseconds (`15_000 ms`).
     pub watchdog_timeout_ms: u64,
-    /// Deep-sleep wakeup timer duration during `< 11.60 V` self-hibernation in seconds (`14_400 s` = 4 h).
-    pub hibernate_sleep_secs: u32,
     /// Active/normal keepalive cap in milliseconds (`60_000 ms` = 60 s).
     pub keepalive_active_ms: u64,
     /// Maximum GNSS fix acquisition timeout in milliseconds (`30_000 ms`).
@@ -373,7 +371,6 @@ impl BoardHardwareConfig {
             mcp2515_crystal_hz: MCP2515_CRYSTAL_HZ,
             ms_can_bitrate: MS_CAN_BITRATE,
             watchdog_timeout_ms: 15_000,
-            hibernate_sleep_secs: 4 * 3600,
             keepalive_active_ms: 60_000,
             gnss_acquire_timeout_ms: 30_000,
             safety_tick_ms: 5,

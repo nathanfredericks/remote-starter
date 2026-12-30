@@ -1,19 +1,66 @@
 //! What must be done and saved before the module sleeps or restarts.
 
-use super::{Board, Controller, Next};
+use rstart_proto::Packet;
+
+use super::{Board, Controller, Next, SLEPT_UNKNOWN};
 use crate::hal::HalError;
-use crate::restarts::{ALERT_SETTLE_MAX_MS, REDUCED_MODE_MS};
-use crate::{BatteryTier, OtaState};
+use crate::restarts::{ALERT_RETRY_S, ALERT_SETTLE_MAX_MS, REDUCED_MODE_MS};
+use crate::{BatteryTier, ClockSource, OtaState};
+
+/// The length of one deep sleep, from one look at the battery to the next (s).
+pub const HIBERNATE_SLEEP_S: u32 = 15 * 60;
+/// How long the relay has to answer the news of a sleep, before it goes again (ms).
+const TELL_AGAIN_MS: u64 = 10_000;
+/// How long a sleep waits after the starter has turned (ms). By then the alternator charges.
+const AFTER_CRANK_MS: u64 = 10_000;
 
 impl<B: Board> Controller<B> {
-    /// Gives the alerts some time to reach the relay, switches everything off and saves. Takes no
-    /// command meanwhile. If the battery recovers, the main loop goes on.
+    /// Whether a deep sleep that is due may begin now: with the car parked, and no output, command,
+    /// update or Bluetooth window in progress.
+    pub(super) fn may_hibernate(&self) -> bool {
+        self.is_parked()
+            && !self.car.outputs_busy()
+            && !self.link.hold.active(self.car.now_ms())
+            && !self.updates.is_busy()
+            && !self.car.state.ble_window.is_armed()
+    }
+
+    /// The short look at the battery after a deep sleep, with the modem off. When there is nothing
+    /// new the module sleeps on, and nothing was written to flash: hundreds of looks in a row would
+    /// wear it out. `None` when the pass goes on.
+    pub(super) async fn look_at_battery(&mut self) -> Option<Next> {
+        let locked_out = self.battery.start_locked_out();
+        while self.battery.tier() == BatteryTier::SelfHibernating && !self.battery.has_level() {
+            self.car.idle().await;
+            self.car.tick().await;
+            self.watch_battery().await;
+        }
+        let save_age_s = self.save_age_s();
+        let alert_is_due = !self.journal.alerts_settled() && save_age_s >= ALERT_RETRY_S;
+        let is_unchanged = self.battery.tier() == BatteryTier::SelfHibernating
+            && self.battery.start_locked_out() == locked_out
+            && !self.car.state.snap.start_sense
+            && !self.car.state.has_alert();
+        if is_unchanged && !alert_is_due {
+            self.switch_everything_off().await;
+            return Some(Next::Sleep { save_age_s });
+        }
+        self.only_looks = false;
+        self.save_epoch().await;
+        None
+    }
+
+    /// Gives the alerts and the news of the sleep some time to reach the relay, switches everything
+    /// off and saves. Takes no command meanwhile. If the battery recovers, the main loop goes on.
     ///
-    /// After a sleep it first looks at the battery, with the modem off. Only an alert that the relay
-    /// does not have yet brings an attempt to connect, and only one.
+    /// After a look at the battery, only an alert that the relay does not have yet brings an attempt
+    /// to connect, and only one.
     pub(super) async fn sleep_when_settled(&mut self) -> Next {
-        let mut may_connect = !self.battery.has_level();
+        let mut may_connect = self.settings.slept_s.is_some() && !self.link.is_up();
         let mut until_ms = self.car.now_ms().saturating_add(ALERT_SETTLE_MAX_MS);
+        let mut told_ms = None;
+        let mut not_before_ms = 0;
+        let mut relay_knows = false;
         loop {
             self.car.tick().await;
             self.store_tick_alerts().await;
@@ -30,25 +77,76 @@ impl<B: Board> Controller<B> {
                 self.connect().await;
                 until_ms = self.car.now_ms().saturating_add(ALERT_SETTLE_MAX_MS);
             }
-            let settled = self.journal.alerts_settled() || !self.link.is_up();
-            let may_sleep = settled || self.car.now_ms() >= until_ms;
+            let now_ms = self.car.now_ms();
+            // The owner starts the engine. A sense wire that is always high holds nothing up.
+            if self.car.state.snap.start_sense {
+                not_before_ms = now_ms + AFTER_CRANK_MS;
+            }
+            let relay_is_done = self.journal.alerts_settled() && relay_knows || !self.link.is_up();
+            let settled = relay_is_done && now_ms >= not_before_ms;
+            let may_sleep = settled || now_ms >= until_ms;
             // An accepted fob press is never cut short.
             if may_sleep && self.battery.has_level() && !self.car.state.supervisor.fob_busy() {
                 break;
             }
+            if !relay_knows && told_ms.is_none_or(|at_ms| now_ms >= at_ms + TELL_AGAIN_MS) {
+                told_ms = Some(now_ms);
+                self.tell_of_sleep().await;
+            }
             self.send_from_log().await;
-            if let Some(packet) = self.link.receive(&mut self.car).await {
-                let (car, saves) = (&self.car, &mut self.saves);
-                self.journal.on_ack(&packet, car, saves).await;
+            match self.link.receive(&mut self.car).await {
+                // The answer to the keepalive that went with the news.
+                Some(Packet::TimeSync { unix_s }) => {
+                    self.set_wall(unix_s, ClockSource::Relay);
+                    relay_knows = true;
+                }
+                Some(packet) => {
+                    let (car, saves) = (&self.car, &mut self.saves);
+                    self.journal.on_ack(&packet, car, saves).await;
+                }
+                None => {}
             }
             self.car.idle().await;
         }
-        self.link.shut_down(&mut self.car).await;
-        self.car.shut_down().await;
+        self.switch_everything_off().await;
         // An unknown time is saved as 0, and not as the one of an earlier save.
         self.saves.edit(|state| state.last_unix_s = 0);
         let _ = self.save_everything("sleep").await;
-        Next::Sleep
+        let save_age_s = self.save_age_s();
+        Next::Sleep { save_age_s }
+    }
+
+    /// The time since the last save that worked, before this boot or in it.
+    fn save_age_s(&self) -> u32 {
+        let since = |ms| (self.car.now_ms().saturating_sub(ms) + 500) / 1_000;
+        match self.saves.saved_ms() {
+            Some(saved_ms) => since(saved_ms) as u32,
+            None => {
+                let slept_s = self.settings.slept_s.unwrap_or(SLEPT_UNKNOWN);
+                slept_s.saturating_add(since(self.boot_ms) as u32)
+            }
+        }
+    }
+
+    /// Tells the relay that the car hibernates from now on, and asks for an answer. The app then
+    /// offers no start. It goes out above the data cap too: it is one packet before a long silence.
+    async fn tell_of_sleep(&mut self) {
+        if !self.link.is_up() {
+            return;
+        }
+        let snapshot = self.snapshot();
+        let news = self.live_status.now(self.car.now_ms(), snapshot);
+        let _ = self.link.send(&mut self.car, &news).await;
+        let (vbat_mv, state) = (snapshot.vbat_mv, snapshot.vehicle_state.code());
+        let _ = self
+            .link
+            .send_keepalive(&mut self.car, vbat_mv, state)
+            .await;
+    }
+
+    async fn switch_everything_off(&mut self) {
+        self.link.shut_down(&mut self.car).await;
+        self.car.shut_down().await;
     }
 
     /// Restarts the module for an update, after a rollback and at the end of the reduced mode,

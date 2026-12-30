@@ -352,6 +352,7 @@ impl CanBus for SimCan {
 pub struct SimFlash {
     plant: SharedPlant,
     flash: Rc<Mutex<MemFlash<'static>>>,
+    writes: Rc<Cell<usize>>,
 }
 
 impl SimFlash {
@@ -361,7 +362,18 @@ impl SimFlash {
         Self {
             plant,
             flash: Rc::new(Mutex::new(MemFlash::erased(mem))),
+            writes: Rc::default(),
         }
+    }
+
+    /// How often the module has written to it or erased a part of it.
+    pub fn writes(&self) -> usize {
+        self.writes.get()
+    }
+
+    fn note_write(&self) {
+        self.plant.check_flash_write();
+        self.writes.set(self.writes.get() + 1);
     }
 }
 
@@ -386,12 +398,12 @@ impl NorFlash for SimFlash {
     const ERASE_SIZE: usize = MemFlash::ERASE_SIZE;
 
     async fn erase(&mut self, from: u32, to: u32) -> Result<(), MemFlashError> {
-        self.plant.check_flash_write();
+        self.note_write();
         self.flash.lock().await.erase(from, to).await
     }
 
     async fn write(&mut self, offset: u32, bytes: &[u8]) -> Result<(), MemFlashError> {
-        self.plant.check_flash_write();
+        self.note_write();
         self.flash.lock().await.write(offset, bytes).await
     }
 }

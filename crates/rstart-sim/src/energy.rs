@@ -12,26 +12,36 @@ use crate::vehicle::SimVehicle;
 const HOUR_MS: u64 = 60 * 60_000;
 
 struct Load {
-    /// While the processor is awake, and while it sleeps (mA).
+    /// While the processor is awake, while it sleeps, and in the deep sleep (mA).
     awake_ma: f64,
     asleep_ma: f64,
+    hibernating_ma: f64,
 }
 
 const fn load(awake_ma: f64, asleep_ma: f64) -> Load {
     Load {
         awake_ma,
         asleep_ma,
+        hibernating_ma: asleep_ma,
+    }
+}
+
+/// The deep sleep switches it off, to a few hundredths of a mA.
+const fn off_in_hibernation(awake_ma: f64, asleep_ma: f64) -> Load {
+    Load {
+        hibernating_ma: 0.0,
+        ..load(awake_ma, asleep_ma)
     }
 }
 
 /// What is always on, with the modem registered and idle.
 const LOADS: [Load; 8] = [
     // ESP32. Asleep: 1.6 mA at 3.3 V, with the converter as good as for the antenna below.
-    load(12.9, 1.0),
+    off_in_hibernation(12.9, 1.0),
     // GPS antenna, fed all the time by the unmodified board.
     load(4.8, 6.1),
     // Modem.
-    load(2.0, 2.3),
+    off_in_hibernation(2.0, 2.3),
     // Modem's USB supply through R88.
     load(1.9, 2.2),
     // Charger chip.
@@ -56,6 +66,7 @@ const KEEPALIVE_MAS: f64 = 126.0;
 pub struct Meter {
     awake_ms: u64,
     asleep_ms: u64,
+    hibernating_ms: u64,
     can_ms: u64,
     keepalives: usize,
 }
@@ -70,13 +81,22 @@ impl Meter {
         self.asleep_ms += ms;
     }
 
+    pub(crate) fn add_hibernating(&mut self, ms: u64) {
+        self.hibernating_ms += ms;
+    }
+
     fn total_ms(&self) -> u64 {
-        self.awake_ms + self.asleep_ms
+        self.awake_ms + self.asleep_ms + self.hibernating_ms
     }
 
     /// The share of the time asleep (%).
     pub fn asleep_pct(&self) -> f64 {
         100.0 * self.asleep_ms as f64 / self.total_ms() as f64
+    }
+
+    /// The share of the time awake (%).
+    pub fn awake_pct(&self) -> f64 {
+        100.0 * self.awake_ms as f64 / self.total_ms() as f64
     }
 
     /// The share of the time with the CAN boards on (%).
@@ -86,12 +106,11 @@ impl Meter {
 
     /// Average from the battery (mA).
     pub fn average_ma(&self) -> f64 {
-        let (awake_ma, asleep_ma) = LOADS.iter().fold((0.0, 0.0), |(awake, asleep), load| {
-            (awake + load.awake_ma, asleep + load.asleep_ma)
-        });
+        let sum = |current: fn(&Load) -> f64| LOADS.iter().map(current).sum::<f64>();
         let ms = |ms: u64| ms as f64;
-        let charge = ms(self.awake_ms) * awake_ma
-            + ms(self.asleep_ms) * asleep_ma
+        let charge = ms(self.awake_ms) * sum(|load| load.awake_ma)
+            + ms(self.asleep_ms) * sum(|load| load.asleep_ma)
+            + ms(self.hibernating_ms) * sum(|load| load.hibernating_ma)
             + ms(self.can_ms) * CAN_MA
             + self.keepalives as f64 * KEEPALIVE_MAS * 1_000.0;
         charge / ms(self.total_ms())
@@ -122,6 +141,20 @@ pub async fn meter_park(parked_rest: bool, hours: u64) -> Meter {
     meter
 }
 
+/// Lets the battery get low, and meters the module for `hours` once it hibernates.
+pub async fn meter_hibernation(hours: u64) -> Meter {
+    let (relay, _, mut vehicle, ..) = setup_resting_harness(AMPLE_TTL, false).await;
+    vehicle.plant_mut().open_circuit_vbat_mv = 12_100;
+    while !vehicle.is_asleep() {
+        vehicle.tick(HOUR_MS / 60).await;
+    }
+    vehicle.meter = Meter::default();
+    vehicle.tick(hours * HOUR_MS).await;
+    let meter = vehicle.meter;
+    relay.shutdown().await;
+    meter
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -132,6 +165,7 @@ mod tests {
         let day = Meter {
             awake_ms: 24 * HOUR_MS,
             asleep_ms: 0,
+            hibernating_ms: 0,
             can_ms: 24 * HOUR_MS * 77 / 1_000,
             keepalives: 480,
         };
@@ -148,5 +182,14 @@ mod tests {
         assert!(resting.asleep_pct() > 90.0);
         let saved_ma = awake.average_ma() - resting.average_ma();
         assert!(saved_ma > 7.0, "{saved_ma}");
+    }
+
+    #[tokio::test]
+    async fn a_hibernating_module_is_awake_for_30_s_in_15_minutes() {
+        let resting = meter_park(true, 2).await;
+        let hibernating = meter_hibernation(6).await;
+        let awake_pct = hibernating.awake_pct();
+        assert!((3.0..4.0).contains(&awake_pct), "{awake_pct}");
+        assert!(hibernating.average_ma() < resting.average_ma() - 3.0);
     }
 }

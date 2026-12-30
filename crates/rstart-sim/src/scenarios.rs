@@ -21,7 +21,7 @@ use rstart_proto::{
     initiator_start, x25519_public_from_secret, AlertEvent, AuthenticatedCommand, BleFragmenter,
     Command, CommandOutcome, DoorMask, FaultCode, FuelMethod, HandshakeInit, LocationReport,
     LockState, LogBody, OtaBoard, OtaManifest, Packet, ParkSource, RefusalReason,
-    SignedCommandPayload, TelemetrySnapshot, ValidityFlags, ValidityFlags2,
+    SignedCommandPayload, TelemetrySnapshot, ValidityFlags, ValidityFlags2, VehicleState,
     DEFAULT_BLE_ATT_PAYLOAD, UNKNOWN_CABIN_C_X10, UNKNOWN_FUEL_PCT_X2,
 };
 use sha2::{Digest, Sha256};
@@ -1152,14 +1152,33 @@ async fn scenario_11_low_battery_guardian() -> Result<String, String> {
     assert!(!veh.battery().start_locked_out());
     assert_eq!(veh.battery().tier(), BatteryTier::Normal);
 
-    // 11.55 V settled -> SelfHibernating: a deep sleep, and a short look every 4 h.
+    // 12.10 V: one last notice after 4 h, and a start is still allowed. An hour later a deep
+    // sleep, and a short look every 15 minutes.
     key_off_and_park(&mut veh).await?;
-    veh.plant_mut().open_circuit_vbat_mv = 11_550;
+    veh.plant_mut().open_circuit_vbat_mv = 12_100;
     veh.tick(1_000).await;
     let before = low_alerts(&veh);
-    veh.tick(1_800_000).await;
+    veh.tick(4 * HOUR_MS - 120_000).await;
+    check(low_alerts(&veh) == before, "no notice within 4 h")?;
+    veh.tick(240_000).await;
+    check(low_alerts(&veh) == before + 1, "the last notice")?;
+    check(!veh.battery().refuses_start(), "a start may still save it")?;
+    veh.tick(HOUR_MS - 240_000).await;
+    check(!veh.is_asleep(), "awake for the hour")?;
+    veh.tick(300_000).await;
     assert_eq!(veh.battery().tier(), BatteryTier::SelfHibernating);
     check(veh.is_asleep(), "a deep sleep with everything off")?;
+    check(!veh.battery().start_locked_out(), "no start lockout")?;
+    let shadow = relay.shadow_state(veh.device_id).await.ok_or("no shadow")?;
+    let told = shadow
+        .latest_snapshot
+        .map(|snapshot| snapshot.vehicle_state);
+    check(
+        told == Some(VehicleState::Hibernating),
+        &format!("the relay knows that the car sleeps: {told:?}"),
+    )?;
+
+    let writes = veh.flash().writes();
     let (from_ms, mut awake_ms) = (veh.now_ms(), 0);
     while veh.now_ms() < from_ms + 72 * HOUR_MS {
         const STEP_MS: u64 = 1_000;
@@ -1169,25 +1188,25 @@ async fn scenario_11_low_battery_guardian() -> Result<String, String> {
         let slept_ms = if was_asleep { STEP_MS } else { 0 };
         awake_ms += veh.now_ms() - began_ms - slept_ms;
     }
-    check(low_alerts(&veh) - before == 1, "one alert in three days")?;
+    check(low_alerts(&veh) == before + 1, "one alert in three days")?;
     check(
-        (17 * 30_000..72 * HOUR_MS / 100).contains(&awake_ms),
-        &format!("awake for less than 1 % of the time: {awake_ms} ms"),
+        veh.flash().writes() == writes,
+        "nothing written in three days",
+    )?;
+    check(
+        (270 * 30_000..72 * HOUR_MS * 4 / 100).contains(&awake_ms),
+        &format!("awake for less than 4 % of the time: {awake_ms} ms"),
     )?;
 
-    // The owner charges the battery meanwhile. The module looks within 4 h and connects.
+    // The owner charges the battery meanwhile. The module looks within 15 minutes, connects and
+    // takes a start.
     veh.plant_mut().open_circuit_vbat_mv = 12_600;
-    veh.tick(4 * HOUR_MS + 60_000).await;
+    veh.tick(17 * 60_000).await;
     check(!veh.is_asleep(), "awake again")?;
-    let status = Command::RequestStatus;
-    let out = send_outcome(&relay, &mut veh, &ios_sk, &mut counter, status).await?;
-    check(
-        out == CommandOutcome::Confirmed,
-        "the relay reaches the car again",
-    )?;
+    start_and_run(&relay, &mut veh, &ios_sk, &mut counter, 900).await?;
 
     relay.shutdown().await;
-    Ok("Low-battery guardian: one reminder a day at 12.30V in the cold, 11.80V start lockout (Unlock/PanicPress work), key recovery, 11.55V deep sleep for 3 days with one alert, reachable once charged".into())
+    Ok("Low-battery guardian: one reminder a day at 12.30V in the cold, 11.80V start lockout (Unlock/PanicPress work), key recovery, one last notice at 12.10V after 4h and an hour later a deep sleep for 3 days without a write to flash, a start once charged".into())
 }
 
 async fn scenario_12_dual_slot_ota_and_budget() -> Result<String, String> {
@@ -4812,13 +4831,13 @@ mod tests {
 
     #[tokio::test]
     async fn a_command_to_a_car_without_a_session_times_out() {
-        for resting_mv in [12_600, 11_550] {
+        for resting_mv in [12_600, 12_100] {
             let (relay, _, mut veh, ios_sk, _) = setup_harness(Duration::from_millis(200)).await;
             veh.net.blackout.set(true);
             veh.plant_mut().open_circuit_vbat_mv = resting_mv;
-            veh.tick(1_801_000).await;
+            veh.tick(5 * HOUR_MS + 120_000).await;
             assert!(!veh.controller.link().is_up());
-            assert_eq!(veh.is_asleep(), resting_mv == 11_550);
+            assert_eq!(veh.is_asleep(), resting_mv == 12_100);
 
             let lock = Command::Lock;
             let result = run_signed_command(&relay, &mut veh, &ios_sk, &mut 0, lock).await;

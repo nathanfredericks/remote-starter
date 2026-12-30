@@ -215,7 +215,7 @@ impl Module {
                     let world = &self.world;
                     world.rest(max_ms, || network.has_datagram()).await;
                 }
-                Next::Restart(_) | Next::Sleep => {}
+                Next::Restart(_) | Next::Sleep { .. } => {}
             }
             next
         };

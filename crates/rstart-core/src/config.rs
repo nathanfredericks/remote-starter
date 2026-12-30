@@ -501,13 +501,17 @@ pub struct PowerGpsConfig {
     pub vbat_remind_mild_mv: u16,
     /// A period is cold when the cabin has been this cold or colder in it (tenths of a degree C).
     pub vbat_cold_c_x10: i16,
-    /// Below this the owner is reminded at once (mV).
-    pub vbat_low_warn_mv: u16,
     /// Critical battery lockout threshold (mV).
     pub vbat_critical_lockout_mv: u16,
-    /// Self-hibernation threshold (mV). It ends at `vbat_critical_lockout_mv` or when charging.
+    /// Self-hibernation threshold (mV): below it the owner gets a last notice. The relay and the
+    /// app know the notice by it (`LAST_NOTICE_BELOW_MV` in the relay's `notification_copy.rs`).
     pub vbat_hibernate_mv: u16,
-    /// Settled voltage required to clear `start_locked_out` without starting via key (mV).
+    /// The rest after which a level below `vbat_hibernate_mv` counts (ms).
+    pub vbat_hibernate_settle_ms: u64,
+    /// From the last notice to the hibernation (ms).
+    pub vbat_last_notice_ms: u64,
+    /// Settled voltage required to clear `start_locked_out` without starting via key, and to end
+    /// the hibernation without charging (mV).
     pub vbat_lockout_clear_mv: u16,
     /// Voltage at or above which the battery is being charged (mV); such a reading is
     /// never a settled one. Unproven: as `CanProfileConfig::vbat_charging_mv` (docs/checks.md).
@@ -536,9 +540,10 @@ impl PowerGpsConfig {
             vbat_remind_cold_mv: 12_400,
             vbat_remind_mild_mv: 12_250,
             vbat_cold_c_x10: -50,
-            vbat_low_warn_mv: 12_150,
             vbat_critical_lockout_mv: 11_850,
-            vbat_hibernate_mv: 11_600,
+            vbat_hibernate_mv: 12_200,
+            vbat_hibernate_settle_ms: 4 * 60 * 60_000,
+            vbat_last_notice_ms: 60 * 60_000,
             vbat_lockout_clear_mv: 12_400,
             vbat_charging_mv: 13_200,
             running_rpm_threshold: 400,

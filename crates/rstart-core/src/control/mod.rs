@@ -19,9 +19,10 @@ mod updates;
 
 pub use bench::{bench_output_refusal, REDUCED_REFUSAL};
 pub use board::{Board, Drivers, NoHooks, TickHooks};
-pub use boot::{BootParts, Settings};
+pub use boot::{BootParts, Settings, SLEPT_UNKNOWN};
 pub use car::{Car, CarDrivers, CarState, FlashPermit};
 pub use journal::Journal;
+pub use power::HIBERNATE_SLEEP_S;
 pub use relay_link::{LinkKeys, RelayLink};
 pub use rest::REST_MAX_MS;
 use saves::Kept;
@@ -53,9 +54,10 @@ pub enum Next {
     Rest { max_ms: u64 },
     /// Restarts the module, for this reason. Everything is saved.
     Restart(&'static str),
-    /// A deep sleep, because the battery is nearly empty. Everything is saved, and the modem, CAN
-    /// and every output are off.
-    Sleep,
+    /// A deep sleep, so that the car can still start. The modem, CAN and every output are off, and
+    /// everything is saved, `save_age_s` ago. The next boot gets that plus the length of the sleep,
+    /// [`HIBERNATE_SLEEP_S`] ([`Settings::slept_s`]).
+    Sleep { save_age_s: u32 },
 }
 
 /// The module: who owns what, and the order of one pass of the main loop.
@@ -81,6 +83,9 @@ pub struct Controller<B: Board> {
     boot_ms: u64,
     /// The last pass ended with a rest.
     rested: bool,
+    /// The module woke from its deep sleep and has only looked at the battery so far. Nothing of
+    /// this boot is in flash.
+    only_looks: bool,
     /// The fuel level from before the boot has its age, or needs none.
     fuel_dated: bool,
     /// When a parked car's cabin temperature was last asked for.
@@ -96,10 +101,18 @@ impl<B: Board> Controller<B> {
     pub async fn pass(&mut self) -> Next {
         self.note_wake();
         self.car.tick().await;
+        if self.only_looks {
+            if let Some(sleep) = self.look_at_battery().await {
+                return sleep;
+            }
+        }
         self.journal.keep(&mut self.car, &mut self.saves).await;
         self.date_restored_fuel();
         self.watch_battery().await;
         self.save_changes().await;
+        if self.battery.sleep_is_due(self.car.now_ms()) && self.may_hibernate() {
+            self.battery.hibernate();
+        }
         if self.battery.tier() == BatteryTier::SelfHibernating {
             return self.sleep_when_settled().await;
         }

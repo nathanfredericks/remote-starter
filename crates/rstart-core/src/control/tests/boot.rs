@@ -20,23 +20,31 @@ fn used(state: &mut PersistentState) {
 #[test]
 fn only_after_a_sleep_is_the_time_known_at_once() {
     block_on(async {
-        for (slept_s, unix_s) in [(None, None), (Some(14_400), Some(BEGIN_UNIX_S + 14_400))] {
+        for (slept_s, unix_s) in [
+            (None, None),
+            (Some(14_400), Some(BEGIN_UNIX_S + 14_400)),
+            (Some(SLEPT_UNKNOWN), None),
+        ] {
             let module = Module::with_state(used, |settings| settings.slept_s = slept_s).await;
             let wall = &module.controller.car.state.wall;
             assert_eq!(wall.unix_s(module.world.now_ms()), unix_s);
         }
+        // Nor with no time saved.
+        let unknown = |settings: &mut Settings| settings.slept_s = Some(SLEPT_UNKNOWN);
+        let module = Module::with(unknown).await;
+        assert!(!module.controller.car.state.wall.is_known());
     });
 }
 
 #[test]
 fn the_data_month_goes_on_and_a_sleep_counts() {
     block_on(async {
-        for slept_s in [None, Some(14_400)] {
+        for (slept_s, counted_s) in [(None, 0), (Some(14_400), 14_400), (Some(SLEPT_UNKNOWN), 0)] {
             let mut module = Module::with_state(used, |settings| settings.slept_s = slept_s).await;
             let budget = &mut module.controller.link.budget;
             let (used_kb, elapsed_s) = budget.export(module.world.now_ms());
             assert_eq!(used_kb, 5_000);
-            assert_eq!(elapsed_s, 1_000_000 + slept_s.unwrap_or(0));
+            assert_eq!(elapsed_s, 1_000_000 + counted_s);
         }
     });
 }

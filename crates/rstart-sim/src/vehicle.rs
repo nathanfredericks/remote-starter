@@ -6,7 +6,9 @@ use std::rc::Rc;
 
 use ed25519_dalek::SigningKey;
 use rstart_core::clock::BOOT_BASE_MS;
-use rstart_core::control::{BootParts, CarDrivers, Controller, LinkKeys, Next, Settings};
+use rstart_core::control::{
+    BootParts, CarDrivers, Controller, LinkKeys, Next, Settings, HIBERNATE_SLEEP_S,
+};
 use rstart_core::inputs::InputFilter;
 use rstart_core::{
     BatteryGuardian, Clock, FlashPersistence, IgnitionConfig, IgnitionState, IgnitionSupervisor,
@@ -35,9 +37,6 @@ const TICK_MS: u64 = 5;
 
 /// The plant gives the battery's own voltage.
 const NO_DIVIDER: (u32, u32) = (0, 1);
-
-/// How long the module sleeps when the battery is nearly empty, as in the firmware (s).
-const DEEP_SLEEP_S: u32 = 4 * 3_600;
 
 /// The version that a new module runs.
 const FIRST_VERSION: u32 = 1;
@@ -133,6 +132,8 @@ pub struct SimVehicle {
     /// The version in the other slot.
     other_version: u32,
     asleep_until_ms: Option<u64>,
+    /// What the boot after the deep sleep is told of it.
+    slept_s: u32,
     /// A rest ends then, unless a datagram ends it.
     resting_until_ms: Option<u64>,
     pub(crate) meter: Meter,
@@ -184,6 +185,7 @@ impl SimVehicle {
             version: FIRST_VERSION,
             other_version: FIRST_VERSION,
             asleep_until_ms: None,
+            slept_s: 0,
             resting_until_ms: None,
             meter: Meter::default(),
         };
@@ -220,7 +222,7 @@ impl SimVehicle {
                 return;
             }
             self.asleep_until_ms = None;
-            self.boot(Some(DEEP_SLEEP_S)).await;
+            self.boot(Some(self.slept_s)).await;
         }
         if let Some(until_ms) = self.resting_until_ms {
             if self.now_ms() < until_ms && !self.net.announces_datagram() {
@@ -244,8 +246,9 @@ impl SimVehicle {
                 }
                 _ => self.reboot().await,
             },
-            Next::Sleep => {
-                self.asleep_until_ms = Some(self.now_ms() + u64::from(DEEP_SLEEP_S) * 1_000);
+            Next::Sleep { save_age_s } => {
+                self.slept_s = save_age_s + HIBERNATE_SLEEP_S;
+                self.asleep_until_ms = Some(self.now_ms() + u64::from(HIBERNATE_SLEEP_S) * 1_000);
             }
         }
     }
@@ -287,6 +290,8 @@ impl SimVehicle {
             if self.is_resting() {
                 self.hardware.plant.check_rest();
                 self.meter.add_asleep(step);
+            } else if self.is_asleep() {
+                self.meter.add_hibernating(step);
             } else {
                 self.meter.add_awake(step, can_on);
             }

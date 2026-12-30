@@ -38,6 +38,8 @@ pub struct Saves<B: Board> {
     state: PersistentState,
     /// `state` holds a change that is not in flash.
     dirty: bool,
+    /// When this boot last saved `state`.
+    saved_ms: Option<u64>,
     store: Guarded<FlashPersistence<B::Flash>>,
     /// The store was unreadable at boot. It is not written, so the next boot finds the same.
     fault: bool,
@@ -71,6 +73,7 @@ impl<B: Board> Saves<B> {
             next_alert_seq: first_alert_seq(state.alert_epoch),
             state,
             dirty: true,
+            saved_ms: None,
             store: Guarded::new(store),
             fault,
             idle,
@@ -82,6 +85,11 @@ impl<B: Board> Saves<B> {
 
     pub const fn state(&self) -> &PersistentState {
         &self.state
+    }
+
+    /// When this boot last saved the state.
+    pub(super) const fn saved_ms(&self) -> Option<u64> {
+        self.saved_ms
     }
 
     /// The store was unreadable at boot.
@@ -170,6 +178,9 @@ impl<B: Board> Saves<B> {
         car.state.can.store_into(wall, state);
         let saved = self.store.open(permit).save(state).await;
         self.dirty = saved.is_err();
+        if saved.is_ok() {
+            self.saved_ms = Some(now_ms);
+        }
         saved
     }
 

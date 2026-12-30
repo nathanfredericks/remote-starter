@@ -1,8 +1,10 @@
-//! Why the chip started, and the two words of [`rstart_core::restarts`] in RTC memory, which
-//! keep their values through a watchdog or software reset. `esp-hal` clears them at power-up.
+//! Why the chip started, and what is kept in RTC memory: the two words of
+//! [`rstart_core::restarts`] and the length of a deep sleep. It outlasts a watchdog or software reset
+//! and the deep sleep. `esp-hal` clears it at power-up.
 
 use esp_hal::rtc_cntl::SocResetReason;
 use esp_println::println;
+use rstart_core::control::SLEPT_UNKNOWN;
 use rstart_core::restarts::{crashes_in_a_row, kept_word, resting_word, RestHistory};
 
 use crate::config::FIRMWARE_VERSION;
@@ -13,6 +15,29 @@ static mut KEPT: u32 = 0;
 /// [`resting_word`] while the processor sleeps, otherwise what [`RestHistory::word`] says.
 #[esp_hal::ram(unstable(rtc_fast, persistent))]
 static mut SLEEP: u32 = 0;
+
+/// What the boot after a deep sleep gets as its `slept_s`, and the same with every bit turned: other
+/// content is no answer.
+#[esp_hal::ram(unstable(rtc_fast, persistent))]
+static mut SLEPT_S: [u32; 2] = [0; 2];
+
+/// Right before a deep sleep.
+pub fn keep_slept_s(slept_s: u32) {
+    // SAFETY: as in `keep`.
+    unsafe { (&raw mut SLEPT_S).write_volatile([slept_s, !slept_s]) }
+}
+
+/// Right after a deep sleep.
+pub fn slept_s() -> u32 {
+    // SAFETY: as in `keep`.
+    match unsafe { (&raw const SLEPT_S).read_volatile() } {
+        [slept_s, turned] if turned == !slept_s => slept_s,
+        _ => {
+            println!("sleep: its length was not kept, so the time is unknown");
+            SLEPT_UNKNOWN
+        }
+    }
+}
 
 fn keep_sleep(word: u32) {
     // SAFETY: as in `keep`.

@@ -41,25 +41,33 @@ impl LiveStatus {
     /// only while the link is up and the data budget allows telemetry.
     pub fn next(&mut self, now_ms: u64, snapshot: TelemetrySnapshot) -> Option<Packet> {
         let state = snapshot.vehicle_state;
-        let lock_from_press = snapshot.flags2 & ValidityFlags2::LOCK_FROM_PRESS != 0;
         let changed = discriminant(&state) != discriminant(&self.state)
             || snapshot.lock_state != self.lock_state
-            || lock_from_press != self.lock_from_press
+            || is_from_press(&snapshot) != self.lock_from_press
             || snapshot.doors_ajar_mask != self.doors_ajar_mask;
         let running = matches!(state, VehicleState::RemoteRunning { .. });
         if !changed && !(running && now_ms.saturating_sub(self.sent_ms) >= RUN_STATUS_INTERVAL_MS) {
             return None;
         }
-        self.state = state;
+        Some(self.now(now_ms, snapshot))
+    }
+
+    /// The packet with `snapshot`, whether anything has changed or not. It counts as sent.
+    pub fn now(&mut self, now_ms: u64, snapshot: TelemetrySnapshot) -> Packet {
+        self.state = snapshot.vehicle_state;
         self.lock_state = snapshot.lock_state;
-        self.lock_from_press = lock_from_press;
+        self.lock_from_press = is_from_press(&snapshot);
         self.doors_ajar_mask = snapshot.doors_ajar_mask;
         self.sent_ms = now_ms;
         self.batch_seq = self.batch_seq.wrapping_add(1);
         let mut batch = TelemetryBatch::new(self.batch_seq);
         batch.push(snapshot);
-        Some(Packet::TelemetryPush(batch))
+        Packet::TelemetryPush(batch)
     }
+}
+
+fn is_from_press(snapshot: &TelemetrySnapshot) -> bool {
+    snapshot.flags2 & ValidityFlags2::LOCK_FROM_PRESS != 0
 }
 
 #[cfg(test)]

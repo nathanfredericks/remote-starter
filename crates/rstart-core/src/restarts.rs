@@ -17,6 +17,9 @@ pub const REDUCED_MODE_MS: u64 = 60 * 60 * 1_000;
 /// Before a hibernate sleep or a restart, unacknowledged alerts are given this long to
 /// reach the relay (ms). They stay in the flash log either way.
 pub const ALERT_SETTLE_MAX_MS: u64 = 60_000;
+/// In hibernation an alert that the relay does not have brings an attempt to connect only this long
+/// after the last save, and each attempt ends with one (s).
+pub const ALERT_RETRY_S: u32 = 4 * 60 * 60;
 /// This many crashes in a row bring the reduced mode.
 const REDUCED_MODE_CRASHES: u32 = 3;
 /// Upper half of the word. Memory that was never written, or that another image used for

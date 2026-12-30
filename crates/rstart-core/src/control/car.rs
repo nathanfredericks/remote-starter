@@ -89,6 +89,11 @@ impl CarState {
         }
     }
 
+    /// A tick has raised an alert that nobody has taken yet.
+    pub(super) const fn has_alert(&self) -> bool {
+        self.alerts[0].is_some()
+    }
+
     /// Takes the oldest alert raised by a tick, if any.
     pub(super) fn take_alert(&mut self) -> Option<AlertEvent> {
         let first = self.alerts[0].take();

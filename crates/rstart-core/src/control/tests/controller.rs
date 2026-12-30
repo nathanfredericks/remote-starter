@@ -240,32 +240,6 @@ fn a_weak_battery_brings_a_reminder_once_a_day_with_the_cabin_deciding_how_weak(
 }
 
 #[test]
-fn a_start_that_fails_brings_no_second_reminder_but_a_run_does() {
-    const WEAK_MV: u16 = 12_100;
-    let start = Command::Start { run_s: 600 };
-    block_on(async {
-        for (rpm, reminders) in [(None, 1), (Some(900), 2)] {
-            let mut module = Module::new().await;
-            module.world.vbat_mv.set(WEAK_MV);
-            module.rest(31 * MINUTE_MS).await;
-            assert_eq!(module.command(start).await, CommandOutcome::Confirmed);
-            if rpm.is_none() {
-                module.command(Command::Stop).await;
-            } else {
-                module.run_until(|module| module.is_running()).await;
-                module.run(10_000).await;
-                module.command(Command::Stop).await;
-            }
-            module.world.vbat_mv.set(WEAK_MV);
-            module.rest(40 * MINUTE_MS).await;
-            let is_low =
-                |alert: &&AlertEvent| matches!(alert, AlertEvent::LowBatteryWarning { .. });
-            assert_eq!(module.alerts().iter().filter(is_low).count(), reminders);
-        }
-    });
-}
-
-#[test]
 fn a_fuel_level_from_before_the_boot_gets_its_age_with_the_time() {
     block_on(async {
         let mut module = Module::new().await;

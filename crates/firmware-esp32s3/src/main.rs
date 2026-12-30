@@ -81,7 +81,10 @@ use esp_hal::twai::{BaudRate, TwaiConfiguration, TwaiMode};
 use esp_hal::uart::{Config as UartConfig, Uart};
 use esp_println::println;
 use esp_storage::FlashStorage;
-use rstart_core::control::{BootParts, CarDrivers, Controller, LinkKeys, Next, Settings};
+use rstart_core::clock::uptime_ms;
+use rstart_core::control::{
+    BootParts, CarDrivers, Controller, LinkKeys, Next, Settings, HIBERNATE_SLEEP_S,
+};
 use rstart_core::inputs::InputFilter;
 use rstart_core::restarts::{is_reduced, GOOD_RUN_MS};
 #[cfg(feature = "bench")]
@@ -186,8 +189,7 @@ async fn main(spawner: Spawner) {
     let parts = boards::take_parts!(peripherals);
     let hw_cfg = BoardHardwareConfig::default_config();
     // A timer wake from deep sleep can only be the end of the hibernate sleep (the only deep
-    // sleep this firmware takes): the wall time saved before it, plus its length, is usable.
-    // Empty on a cold boot or any other reset.
+    // sleep this firmware takes). Empty on a cold boot or any other reset.
     let woke_from_hibernate_timer =
         esp_hal::rtc_cntl::wakeup_cause().contains(esp_hal::rtc_cntl::WakeupSource::Timer);
 
@@ -415,7 +417,10 @@ async fn main(spawner: Spawner) {
             log_ranges: [partitions::LOG_ALERTS, partitions::LOG_RECORDS],
             gnss_timeout_ms: hw_cfg.gnss_acquire_timeout_ms,
             keepalive_active_ms: hw_cfg.keepalive_active_ms,
-            slept_s: woke_from_hibernate_timer.then_some(hw_cfg.hibernate_sleep_secs),
+            slept_s: woke_from_hibernate_timer.then(|| {
+                let booted_s = uptime_ms(boot_ms).div_ceil(1_000) as u32;
+                restarts::slept_s().saturating_add(booted_s)
+            }),
             reduced,
             has_cabin_sensor: boards::HAS_CABIN_SENSOR,
             // A bench build rests only after `rest on`.
@@ -463,10 +468,11 @@ async fn main(spawner: Spawner) {
                 restarts::forget_crashes();
                 esp_hal::system::software_reset();
             }
-            Next::Sleep => {
+            Next::Sleep { save_age_s } => {
+                restarts::keep_slept_s(save_age_s.saturating_add(HIBERNATE_SLEEP_S));
                 #[cfg(feature = "bench")]
                 let sleeper = &mut rests.sleeper;
-                sleeper.hibernate(hw_cfg.hibernate_sleep_secs);
+                sleeper.hibernate(HIBERNATE_SLEEP_S);
             }
         }
         #[cfg(feature = "bench")]

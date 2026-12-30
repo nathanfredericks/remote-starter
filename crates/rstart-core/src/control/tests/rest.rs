@@ -227,18 +227,17 @@ fn a_trip_that_waits_for_its_place_keeps_the_module_awake() {
 }
 
 #[test]
-fn a_nearly_empty_battery_brings_the_deep_sleep_and_no_rest() {
+fn a_low_battery_brings_the_deep_sleep_after_an_hour_with_rests() {
     block_on(async {
         let mut module = resting_module().await;
-        module.world.vbat_mv.set(11_400);
-        loop {
-            let next = module.pass().await;
-            if module.controller.battery.tier() == BatteryTier::SelfHibernating {
-                assert_eq!(next, Next::Sleep);
-                break;
-            }
-            assert!(goes_on(&next));
-        }
+        module.world.vbat_mv.set(12_100);
+        let began_ms = module.world.now_ms();
+        let next = module.run_to_end(6 * HOUR_MS).await;
+        assert_eq!(next, Next::Sleep { save_age_s: 0 });
+        let awake_ms = module.world.now_ms() - began_ms;
+        assert!(awake_ms <= 5 * HOUR_MS + 2 * MINUTE_MS, "{awake_ms}");
+        assert_eq!(module.alerts().len(), 1);
+        assert!(module.rested_pct(HOUR_MS) >= 85);
     });
 }
 
@@ -252,7 +251,7 @@ fn a_wrong_first_reading_after_a_rest_hides_no_empty_battery() {
             let mut module = resting_module().await;
             let end_ms = module.world.now_ms() + HOUR_MS;
             let mut rested = true;
-            while module.controller.battery.tier() != BatteryTier::SelfHibernating {
+            while !module.controller.battery.start_locked_out() {
                 assert!(module.world.now_ms() < end_ms, "{first_mv} mV hid it");
                 let vbat_mv = if rested { first_mv } else { EMPTY_MV };
                 module.world.vbat_mv.set(vbat_mv);
@@ -267,12 +266,20 @@ fn a_wrong_first_reading_after_a_rest_hides_no_empty_battery() {
 fn a_search_that_the_low_battery_forbids_does_not_keep_the_module_awake() {
     block_on(async {
         let world = new_world();
-        world.vbat_mv.set(11_900);
+        let state = PersistentState {
+            alert_epoch: 1,
+            low_battery_lockout: true,
+            ..PersistentState::default()
+        };
+        sec_store(&world).save(&state).await.unwrap();
+        world.vbat_mv.set(CHARGING_MV);
         let mut module = Module::boot(world, BootRecord::Confirmed, |settings| {
             may_rest(settings);
-            settings.slept_s = Some(14_400);
+            settings.slept_s = Some(900);
         })
         .await;
+        module.run(1_000).await;
+        module.world.vbat_mv.set(11_900);
         let car = &mut module.controller.car;
         let driving = IgnitionState::DrivingKey { off_since_ms: None };
         car.state.drive.gps.note_state(car.now_ms(), driving, 50);

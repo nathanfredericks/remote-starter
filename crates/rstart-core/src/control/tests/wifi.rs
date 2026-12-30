@@ -98,13 +98,15 @@ fn the_radio_is_off_in_the_deep_sleep_and_after_it() {
         module.world.vbat_mv.set(EMPTY_MV);
         module.rest(SETTLE_MS - 10_000).await;
         assert!(module.network.wifi_on.get());
-        assert_eq!(module.run_to_end(5 * MINUTE_MS).await, Next::Sleep);
+        module.rest(SETTLE_MS * 9).await;
+        let asleep = Next::Sleep { save_age_s: 0 };
+        assert_eq!(module.run_to_end(5 * MINUTE_MS).await, asleep);
         assert!(!module.network.wifi_on.get());
 
         let mut module = module
-            .reboot_with(|settings| settings.slept_s = Some(14_400))
+            .reboot_with(|settings| settings.slept_s = Some(900))
             .await;
-        module.world.vbat_mv.set(LOW_MV);
+        module.world.vbat_mv.set(CHARGING_MV);
         module.run(MINUTE_MS).await;
         assert!(module.controller.link.is_up());
         assert!(module.network.calls_of("set_wifi").is_empty());
@@ -124,7 +126,7 @@ fn a_lockout_from_before_a_reset_keeps_the_radio_off() {
 #[test]
 fn a_wake_from_the_deep_sleep_alone_keeps_the_radio_off() {
     block_on(async {
-        let slept = |settings: &mut Settings| settings.slept_s = Some(14_400);
+        let slept = |settings: &mut Settings| settings.slept_s = Some(900);
         let mut module = Module::with(slept).await;
         module.run(1_000).await;
         assert!(!module.controller.battery.start_locked_out());
