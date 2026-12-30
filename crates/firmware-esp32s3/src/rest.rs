@@ -114,7 +114,8 @@ impl Sleeper {
 /// The RTC watchdog, which `esp-hal` would stop during a sleep.
 fn start_watchdog(rwdt: &mut Rwdt) {
     rwdt.set_timeout(RwdtStage::Stage0, Duration::from_secs(WATCHDOG_S));
-    rwdt.set_timeout(RwdtStage::Stage1, Duration::from_secs(WATCHDOG_LAST_S));
+    // `esp-hal` halves the time of every stage, but the chip doubles only that of the first.
+    rwdt.set_timeout(RwdtStage::Stage1, Duration::from_secs(2 * WATCHDOG_LAST_S));
     rwdt.enable();
     rwdt.set_stage_action(RwdtStage::Stage0, RwdtStageAction::ResetCore);
     rwdt.set_stage_action(RwdtStage::Stage1, RwdtStageAction::ResetSystem);
