@@ -67,9 +67,9 @@ The relay speaks plain HTTP. Put TLS (Transport Layer Security) in front of it. 
 | [ios](ios/README.md) | iPhone app and widgets |
 | `scripts` | Checks, bench console and provisioning |
 | `docs` | Build, design and test documents |
-| [hardware/enclosure-v2](docs/build.md#8-case) | The printed case: model, checks, drilling template and assembly instructions |
+| [hardware/enclosure-v2](docs/build.md#8-case) | The printed cases for the module and the cabin sensor: model, checks, drilling template and assembly instructions |
 
-The printed case is made for one hand-wired module and the space behind the knee plate of a 2009 Focus. It has not been tested in the car. See [docs/build.md](docs/build.md#8-case) for what a case must do.
+The module's printed case is made for one hand-wired module with the Waveshare board and the space behind the knee plate of a 2009 Focus. It has not been tested in the car. See [docs/build.md](docs/build.md#8-case) for what a case must do.
 
 ## Try it without a car
 

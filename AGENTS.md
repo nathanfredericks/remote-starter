@@ -16,7 +16,7 @@ The app and the relay are generic, apart from the regional features listed in [R
 | `crates/rstart-ble-ota` | Mac tool for Bluetooth updates |
 | `ios` | App, widgets and two Swift packages. See [ios/README.md](ios/README.md) |
 | `scripts` | Checks, bench console, client generator, provisioning |
-| `hardware/enclosure-v2` | Printed case in CadQuery. Positions in `layout.py`, parts in `concept.py`, fit and strength in `checks.py`, print files in `plates.py` |
+| `hardware/enclosure-v2` | Printed case in CadQuery. Positions in `layout.py`, parts in `concept.py`, the cabin sensor's case in `sensor_case.py`, fit and strength in `checks.py`, print files in `plates.py` |
 | `docs` | [build.md](docs/build.md), [architecture.md](docs/architecture.md), [checks.md](docs/checks.md) |
 
 ## Commands
@@ -43,7 +43,7 @@ If `macq` is installed, `cargo`, `swift` and `xcodebuild` wait in one build queu
 
 `scripts/check.sh` with no argument runs `host`, `firmware`, `image` and `audit`. Its images trust a published test key. Never flash one.
 
-A `cfg` for the board belongs only in `src/boards/mod.rs`. Shared code uses the names that every board file provides. Case scripts in `hardware/enclosure-v2` take the board from `RSTART_CASE_BOARD` (`lilygo` by default, or `waveshare`).
+A `cfg` for the board belongs only in `src/boards/mod.rs`. Shared code uses the names that every board file provides. The case in `hardware/enclosure-v2` is for the Waveshare board. The LilyGO case is on the main branch.
 
 ## Safety rules
 

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1100" height="960" viewBox="0 0 1100 960" role="img" aria-labelledby="svg-title svg-desc">
   <title id="svg-title">The holes of the Waveshare board</title>
-  <desc id="svg-desc">The two rows of 19 holes of the Waveshare ESP32-S3-SIM7670G-4G, with the parts side toward you and the Wi-Fi antenna at the top. It shows which hole gets which wire. The table in the build guide lists the same wires.</desc>
+  <desc id="svg-desc">The two rows of 19 holes of the Waveshare ESP32-S3-SIM7670G-4G, with the parts side toward you and the Wi-Fi antenna at the top. It shows which hole gets which wire. The wires go in from this side and are soldered on the back. The table in the build guide lists the same wires.</desc>
   <style>
     text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1F2328; }
     .title { font-size: 24px; font-weight: 700; }
@@ -22,7 +22,7 @@
   </style>
   <rect id="background" width="1100" height="960" fill="#FFFFFF"/>
   <text x="24" y="40" class="title">The holes of the Waveshare board</text>
-  <text x="24" y="66" class="label">The parts side faces you and the Wi-Fi antenna is at the top. The names are printed beside the holes. Gray holes stay empty, except perhaps IO2.</text>
+  <text x="24" y="66" class="label">The parts side faces you and the Wi-Fi antenna is at the top. Wires go in from this side. Gray holes stay empty, except perhaps IO2.</text>
   <g id="legend">
     <rect x="24" y="84" width="18" height="18" fill="#1558B0"/>
     <text x="52" y="98" class="label">13 wires to the logic board and the power board</text>

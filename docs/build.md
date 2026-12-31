@@ -60,7 +60,7 @@ The software design is in [architecture.md](architecture.md).
 | Waveshare ESP32-S3-SIM7670G-4G, version 2 (ESP32-S3R8, 16 MB flash, 8 MB PSRAM) | 1 | "VER 2.0" is printed on its back. Version 1 does not work with this firmware. Buy no 18650 cell and no camera |
 | MCP23017 I/O expander, DIP package | 1 | |
 | 5 V buck converter module (TPS54360 class) | 1 | 4.75 to 5.25 V out from 12 V. Input capacitor rated 35 V or more, 63 V preferred |
-| SN65HVD230 CAN transceiver board | 2 | 3.3 V type. The printed case takes boards of 28 x 10 mm |
+| SN65HVD230 CAN transceiver board | 2 | 3.3 V type. The printed case is drawn for boards of 28.31 x 11.15 x 1.53 mm with no screw terminal, header or jumper pins |
 | MCP2515 CAN controller board (with TJA1050) | 1 | Firmware default is an 8 MHz crystal |
 | KY-028 thermistor board | 1 | Cabin temperature |
 | Automotive relay, 12 V 40 A SPDT (blades 30, 85, 86, 87, 87a) | 4 | Coil about 60 to 100 ohm |
@@ -92,15 +92,14 @@ Multimeter (DC volts, ohms, continuity, diode test), calipers if you print the c
 
 Each step must pass before the next one. A step that fails is much easier to find while little is connected.
 
-1. [Look at the Waveshare board](#look-at-it-before-you-plug-it-in), set its switches and measure it. If you print the case, measure one CAN board too. Print the parts for them only after that.
+1. [Look at the Waveshare board](#look-at-it-before-you-plug-it-in), set its switches and measure it. If you print the case, measure one CAN board too, and print only after that.
 2. [Test the bare board on USB](#test-it-before-you-solder). Solder nothing to it before it has passed.
-3. Take its [battery holder](#take-the-battery-holder-off) off.
-4. If you want the [antenna wire](#optional-antenna-wire-on-io2), fit it now. Then build the power board, the logic board, the driver board with the relays, the fob, the sense inputs, the CAN boards and the cabin sensor (section 5). Solder the wires to the Waveshare board as you go. If the car is your only 12 V supply, make the OBD cable (section 6) first.
-5. Make the rest of the OBD cable and the leads (section 6).
-6. Do the [meter check](#58-meter-check-before-power), then the USB tests in [checks.md](checks.md).
-7. Test in the car with only the OBD plug in. No other lead touches the car.
-8. Put everything in the case (section 8), up to step 6 of its guide. Do not drill or mount yet.
-9. Check your car (section 9). Then install, which includes the drilling (section 10).
+3. If you want the [antenna wire](#optional-antenna-wire-on-io2), fit it now. Then build the power board, the logic board, the driver board with the relays, the fob, the sense inputs, the CAN boards and the cabin sensor (section 5). Solder the wires to the Waveshare board as you go. If the car is your only 12 V supply, make the OBD cable (section 6) first.
+4. Make the rest of the OBD cable and the leads (section 6).
+5. Do the [meter check](#58-meter-check-before-power), then the USB tests in [checks.md](checks.md).
+6. Test in the car with only the OBD plug in. No other lead touches the car.
+7. Put everything in the case (section 8), up to step 6 of its guide. Do not drill or mount yet.
+8. Check your car (section 9). Then install, which includes the drilling (section 10).
 
 ## 4. The Waveshare board
 
@@ -121,7 +120,7 @@ Do all of this with nothing connected to the board.
 | IO4 to 3V3 | Much more than 10 kohm | **About 10 kohm: stop. A resistor there (R38) could keep the outputs on when the firmware hangs** |
 | IO5 to 3V3, and IO6 to 3V3 | Much more than 10 kohm | Stop. The cabin sensor or the heartbeat would not work as designed |
 
-If you print the case, measure the board now. The page "Measure, then print" of the [case guide](../hardware/enclosure-v2/assembly-instructions.pdf) says what and how much is allowed.
+If you print the case, measure the board now. The page "When the Waveshare board arrives" of the [case guide](../hardware/enclosure-v2/assembly-instructions.pdf) says what and how much is allowed.
 
 ### Switches
 
@@ -139,7 +138,7 @@ If you print the case, measure the board now. The page "Measure, then print" of 
 
 ![The holes of the Waveshare board](images/waveshare-pins.svg)
 
-Hold the board with the parts side toward you and the Wi-Fi antenna at the top. L is the left row, R the right row. Count from the antenna end. From the back, left and right are swapped, so always read the name beside the hole.
+Hold the board with the parts side toward you and the Wi-Fi antenna at the top. L is the left row, R the right row. Count from the antenna end. The wires go in from this side and are soldered on the back. Seen from the back, left and right are swapped, so always read the name beside the hole.
 
 IO4 is GPIO 4 of the ESP32, and so on. "Other end" names the signal. In brackets is the hole on the boards in the photos: the letter is printed on the board, and the rows count from the top of the photo. On your own boards go by the signal.
 
@@ -180,28 +179,20 @@ The cabin sensor sits between KILL and the heartbeat on purpose. A driven signal
 
 ### Test it before you solder
 
-Do the [bare-board test](checks.md#bare-board-test-before-any-soldering) now. The board must find the SIM, the network, your relay and its position. **If it cannot, send it back.** After you solder to it or take the battery holder off, that is hardly possible.
+Do the [bare-board test](checks.md#bare-board-test-before-any-soldering) now. The board must find the SIM, the network, your relay and its position. **If it cannot, send it back.** After you solder to it, that is hardly possible.
 
-### Take the battery holder off
+### The battery holder
 
-The printed case has no room for the holder: the CAN boards go there. In another case it may stay, empty. This step cannot be undone.
-
-1. Check that the board has passed its bare-board test. Unplug it. No battery is in the holder.
-2. Find the two gold contacts, one at each end. Cut each where it leaves the plastic, with small cutters. Do not pry against the board.
-3. Lift the holder off. A small peg sits in a hole of the board.
-4. Cut down what is left. Nothing may stand more than 3 mm above the back.
-5. Check that the two flat metal pads do not beep to each other. Then cover both with insulating tape. The one marked + can be live when the board has power.
-
-You should see a flat back and two covered pads. If the holder does not lift, stop and look for metal that still holds it. If a pad has come loose, do not power the board.
+It may stay on the board or come off: the printed case has room for both. **Never fit a battery.** If the holder is off, check that its two flat metal pads do not beep to each other, then cover both with insulating tape. The one marked + can be live when the board has power.
 
 ### Solder the wires
 
 1. Label both ends of each wire. KILL and the heartbeat are easy to swap.
-2. Push each wire in **from the back** and solder it on the parts side. Trim the end to 1.5 mm or less.
+2. Push each wire in **from the parts side** and solder it on the back. Trim the end on the back to 2 mm or less.
 3. Begin with both grounds, then 3.3 V. Solder 5 V only after the buck output test. Then the rest of the left row, then the right row. The CAN wires come last.
-4. Lay the wires flat on the back. The printed case leaves 3 mm for them.
+4. Lead the wires over the parts side. In the printed case the board lies parts side up, and no wire may stand more than 10 mm above it. Make the wire from logic A2 to 3V3 about 20 cm long, and the ones from A7 to IO6 and from A17 to GND about 15 cm: in the case their ends lie far apart. The wires from the engine CAN board to IO11 and IO13 can be as short as 12 cm.
 
-You should see each wire in the hole with its name, and no solder between two holes. If not, take that wire out before you plug anything in. Then do the [meter check](#58-meter-check-before-power).
+You should see each wire in the hole with its name, and on the back no solder between two holes. If not, take that wire out before you plug anything in. Then do the [meter check](#58-meter-check-before-power).
 
 ### Optional: antenna wire on IO2
 
@@ -237,7 +228,7 @@ With the wire, a shorted antenna cable makes the firmware switch the supply off 
 R88 feeds 5 V to the USB supply pin of the modem, which this module does not use. It may cost 2.5 to 3 mA. **Leave it unless** row 3 of [Parked current](checks.md#parked-current) shows 6 mA or more for the modem. Do it only after the module works, and before the case is closed.
 
 1. Unplug USB and OBD.
-2. Find R88 with the meter. It is a 0 ohm part on the back, beside the minus end of the battery holder. One end beeps to pin 24 of the modem (USB_VBUS). If you are not certain, leave it.
+2. Find R88 with the meter. It is a 0 ohm part on the back, beside the minus end of the battery holder or of its place. One end beeps to pin 24 of the modem (USB_VBUS). If you are not certain, leave it.
 3. Take it out. Nothing goes in its place.
 
 | Check | Pass |
@@ -476,17 +467,17 @@ Power switch: AO3401A source to 3V3, gate to GPIO 39, 10 kohm from gate to 3V3. 
 
 **Get the two SN65HVD230 boards ready.** They look the same, so write Engine on one and Body on the other.
 
-1. For the printed case, take off the screw terminal and the pin header of both. Cut the black plastic apart and pull one pin at a time, so that the copper rings stay on. Clear the holes with solder wick.
-2. Pull the yellow cap off its two pins, on both boards, and throw it away. It switches on a 120 ohm resistor, and the car's buses already have theirs. If your boards have no such cap, unsolder the 120 ohm resistor.
+1. For the printed case, take off the screw terminal, the pin header and the two pins under the yellow cap, on both boards. Cut the header's black plastic apart and pull one pin at a time, so that the copper rings stay on. Clear the holes with solder wick.
+2. Throw the yellow caps away, also if you keep the pins. A cap switches on a 120 ohm resistor, and the car's buses already have theirs. If your boards have no such cap, unsolder the 120 ohm resistor.
 3. Before any wire is on, measure CANH to CANL. Pass: well above 120 ohm, or open. About 120 ohm: the resistor is still connected.
 4. Measure leg 8 of the chip to GND. Pass: about 0 ohm. If it reads about 10 kohm, bridge the small resistor marked 103 with solder. With 10 kohm there the board sends too slowly for the engine bus.
 
 **Get the MCP2515 board ready.**
 
 1. Read the crystal: 8 or 16 MHz.
-2. Cut the legs of the TJA1050 at its body and remove the chip. You need its pad 4. It is the last one in the row of four that starts at pin 1. In the photo that should be the pad at the top left. Proof: it beeps to leg 2 of the MCP2515 chip, in the photo the second leg from the left in its lower row. Leave pad 1 empty.
+2. Cut the legs of the TJA1050 at its body and remove the chip. You need its pad 4. It is the last one in the row of four that starts at pin 1. In the photo that should be the pad at the top left. Proof: it beeps to leg 2 of the MCP2515 chip, in the photo the second leg from the left in its lower row. Leave pad 1 empty. If pad 4 is lifted or does not beep, solder the body board's RX wire straight to leg 2 of the MCP2515 chip (RXCAN) instead.
 3. Solder 10 kohm from CS to VCC.
-4. For the printed case, take the pin header off. The wires go straight into the holes.
+4. For the printed case, take the pin header off. The wires go straight into the holes. The blue screw terminal may stay.
 
 **Wire them** with wires of about 20 cm. Before you solder a bus wire, find its OBD pin by beeping to the plug, never by colour. Pins 3 and 11 are a live bus of the car, so cover the ends until you use them.
 
@@ -531,7 +522,7 @@ Test the buses after the OBD cable (section 6) is built. In the car, engine idli
 
 3V3 to AO3401A source. Gate to expander pin 4, with 10 kohm from gate to 3V3. Drain to KY-028 +. KY-028 GND to module GND. DO is not used. KY-028 A to GPIO 5 through 1 kohm, with 100 nF from GPIO 5 to GND.
 
-Pin order varies between boards; read the labels. Before wiring, + to A reads about 8 to 15 kohm at room temperature and falls when you breathe on the bead. If A to GND reads far above 10 kohm, the board has no resistor: solder 10 kohm from A to GND across the pins at the sensor. It then reads a little under 10 kohm. Pass: `sense` shows a temperature within 2 C of a household thermometer.
+Pin order varies between boards; read the labels. Before wiring, + to A reads about 8 to 15 kohm at room temperature and falls when you breathe on the bead. If A to GND reads far above 10 kohm, the board has no resistor: solder 10 kohm from A to GND at the sensor. For the printed case, take the pin header off first and solder the resistor and the three wires straight to the holes. It then reads a little under 10 kohm. Pass: `sense` shows a temperature within 2 C of a household thermometer.
 
 Thermistors differ. The firmware assumes that yours measures 10 kohm at 25.0 C. To set it for your sensor, do this before wiring it: leave the board next to the thermometer, warm or cool both until + to A reads 10.0 kohm, and note the temperature. Do not touch the bead while you measure. Build with `RSTART_NTC_REF_C_X10` set to that temperature in tenths of a degree, for example `230` for 23.0 C. The reading is only shown to you. No safety rule uses it.
 
@@ -553,7 +544,7 @@ Do this after you have soldered to the Waveshare board, and again after any late
 | Expander pin 12 to pin 13, and each to GND | No beep |
 | Leg 8 of each SN65HVD230 chip to GND | About 0 ohm |
 | 3.3V to GND on each CAN board | Not near 0 ohm |
-| The two pads of the battery holder | Covered with tape |
+| Only with the battery holder off: its two pads | Covered with tape |
 
 If a line differs, plug nothing in. Look for solder between two holes, or for a wire in the hole beside the right one.
 
@@ -640,12 +631,12 @@ Bench tests need no case. **Do not install the bare boards in a car.** They need
 - is made of a material that keeps its shape in a parked car in summer (not PLA);
 - leaves the fuses within reach, and is fixed clear of the pedals, the steering column and airbags.
 
-`hardware/enclosure-v2` holds such a case: two halves, 170 x 96 x 72 mm, in PETG, bolted behind the knee plate. It fits the boards, wire lengths and car listed in its [measurements](../hardware/enclosure-v2/MEASUREMENTS.md). Measure yours before you print. Fit and strength were checked on a computer. Heat, vibration and antenna reception have not been tested in the car.
+`hardware/enclosure-v2` holds such a case for this board: two halves in PETG, bolted behind the knee plate, and a second small case for the cabin sensor (`sensor_case.py`). The sensor case holds its cable with a screwed saddle and is fixed with double-sided tape or zip ties. The nuts are printed over: the print pauses, you put them in, and it goes on. The case for the LilyGO board is on the [main branch](https://github.com/nathanfredericks/remote-starter/tree/main/hardware/enclosure-v2). The case for this board fits the boards, wire lengths and car listed in its [measurements](../hardware/enclosure-v2/MEASUREMENTS.md). Measure yours before you print. Fit and strength were checked on a computer. Heat, vibration and antenna reception have not been tested in the car.
 
 - [assembly-instructions.pdf](../hardware/enclosure-v2/assembly-instructions.pdf): measuring, printing, nuts, boards, cables and mounting. It is only about the case, so finish the soldering and the USB tests first.
 - [drilling-template.pdf](../hardware/enclosure-v2/drilling-template.pdf): the four holes in the knee plate. Print it at 100%.
 
-**Do not close the case until the module has passed the car tests with only the OBD plug in.** Before the Waveshare board goes in, fit the SIM, both antenna leads and tape over their plugs, and check that all its switches are OFF. (HUB stays ON only if your board needed it for its port. Then 4G must be OFF.) You cannot reach them, or BOOT and RESET, afterwards.
+**Do not close the case until the module has passed the car tests with only the OBD plug in.** Put the SIM in before the Waveshare board is clamped, and check that all its switches are OFF. (HUB stays ON only if your board needed it for its port. Then 4G must be OFF.) With the case open you can reach BOOT, RESET and the antenna sockets. With it closed you cannot.
 
 To make the print files you need Python 3.12 and, for `plates.py`, PrusaSlicer on a Mac with the Prusa MINI profiles. They go to `print/`:
 
@@ -655,11 +646,7 @@ python3.12 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 .venv/bin/python concept.py
 .venv/bin/python plates.py 1 2 3 4
-RSTART_CASE_BOARD=waveshare .venv/bin/python concept.py
-RSTART_CASE_BOARD=waveshare .venv/bin/python plates.py 6
 ```
-
-The halves and most clamps are the same for both boards. Plate 6 makes `waveshare-and-can-parts`: the supports and clamps for the Waveshare board, and the parts that hold the two CAN boards and the MCP2515. Print it only after you have measured your boards. From plate 4, `printer-4-clamps`, leave out the two controller clamps and the plain relay clamp. No real Waveshare board had been measured when these parts were drawn.
 
 ## 9. Check your car
 
@@ -752,7 +739,7 @@ No soldering in the car. Use crimped, glue-lined heat-shrink butt connectors: bl
 
 ### Antennas
 
-Plug both leads in before the board goes into the case: LTE on the socket MAIN, the GPS adapter on the socket GNSS. Press each straight down until it clicks. The socket at the Wi-Fi end stays empty.
+Plug both leads in while the case is open, and tape over their plugs: LTE on the socket MAIN, the GPS adapter on the socket GNSS. Press each straight down until it clicks. The socket at the Wi-Fi end stays empty.
 
 - **LTE:** beside the case, or on the printed antenna block behind it, 2 cm or more from metal where you can.
 - **GPS:** lead only the thin lead of the adapter through the slot of the case. The gold SMA joint stays outside, because it is too thick for the slot. Leave about 10 cm of thin lead outside in a loose loop. Screw the antenna on with your fingers and wrap the joint in tape: it is bare metal.
@@ -769,7 +756,7 @@ Reception in the closed case has not been tested.
 5. Splice constant (holder already in the lead, fuse out), RUN, ACC and START. Fix F1 where the driver can reach it, just below the dash edge.
 6. Bypass box: coded key taped inside, loop round the ignition barrel, red to the F_BOX lead, black to the BYPASS lead. Keep the box clear of steering parts.
 7. Route the antennas and their leads away from the pedals, the steering column and the airbags.
-8. Put the cabin sensor in open cabin air, 30 cm or more from the module, away from vents and sun.
+8. Put the cabin sensor in open cabin air, 30 cm or more from the module, away from vents and sun. Fix its case with double-sided tape or zip ties.
 9. Reconnect the battery with the module's OBD cable unplugged. Pass: the car starts on the key, the theft light is normal, the brake lamps work, the keyring fob works. If the theft light stays on, take the loop off the barrel and retry.
 10. Read the stored fault codes again and compare. A new code, especially a U (network) code: stop.
 11. Check that the 3 A fuse is in F2. Plug in the module. Zip-tie the cable, not the plug, about 15 cm back.

@@ -112,7 +112,7 @@ After **every** USB flash, read the line `update: running from`. A USB flash wri
 
 ### Bare-board test, before any soldering
 
-This decides whether you keep the board. **Solder nothing to it, and leave the battery holder on, until the rows marked "Must pass" have passed.** You need a bench build with your own `RSTART_*` values, a relay that runs, your SIM and both antennas.
+This decides whether you keep the board. **Solder nothing to it until the rows marked "Must pass" have passed.** You need a bench build with your own `RSTART_*` values, a relay that runs, your SIM and both antennas.
 
 - Unplug USB before you put the SIM or an antenna in or take it out. LTE goes on the socket MAIN, GPS on GNSS.
 - With USB unplugged, join IO10 to GND with a jumper wire. Use the GND at the antenna end of the right row (R1): the one below IO14 is beside 5V. With nothing on it, IO10 can look like a low battery, and after about 5 hours the board may go to sleep, for 15 minutes at a time. RESET ends that. With the jumper it reads 0 V, and that begins no sleep. Without a jumper, press RESET before each long test. Take the jumper out before you wire the board.
@@ -130,7 +130,7 @@ This decides whether you keep the board. **Solder nothing to it, and leave the b
 | **Relay. Must pass** | Press RESET. Once it is online, leave it for 15 minutes | The relay shows `online: true` all the time, and `last_seen_ms_ago` starts again at least every 3 minutes | The log names the step that failed. See "Modem and relay link" in section 3 |
 | **GPS. Must pass** | Outdoors, GPS antenna on, restart | The app or the status shows the right place within a few minutes | Restart and wait again with a clear view of the sky. Check the plug on GNSS |
 | Voltage | `modem volts`, three times | 3.4 to 4.4 V. Write it down | Lower: another cable or USB port |
-| Charger chip | DC volts from the + contact of the empty battery holder to GND, for a minute. Do not let the probe slip | Steady, near 4.2 V. Write it down | It jumps: the charger chip switches all the time. Expect about 2 mA more in every current below. There is no repair |
+| Charger chip | DC volts from the + contact of the empty battery holder, or its pad marked + if the holder is off, to GND, for a minute. Do not let the probe slip | Steady, near 4.2 V. Write it down | It jumps: the charger chip switches all the time. Expect about 2 mA more in every current below. There is no repair |
 | GPS antenna current | GPS antenna on. Find [R69](build.md#optional-antenna-wire-on-io2) first. Millivolts across it, divided by 10, are mA | About 100 mV, which is 10 mA. Write it down | **Under 70 mV: do not fit the antenna wire.** It would save too little |
 | Modem firmware | `modem volts`, line `modem: firmware` | It contains 2374B04 or 2374B05. Write it down | 2388B03: settle first whether the modem needs an update. It is not possible over USB without R88 |
 | Silence | [The test below](#how-long-the-carrier-remembers-the-car) | Unknown. Write down the longest silence after which every command arrived | Under 30 s: see there |
@@ -523,7 +523,7 @@ Every expected value here is calculated from datasheets. Nobody has measured thi
 | Row | When | Do | Expect | If not |
 |---|---|---|---|---|
 | 1 | Before all else, no module needed | Battery label (type, date) and a battery test at a shop. Then the car alone, 60 min | A good battery. 12 to 50 mA | Weak: replace it, which helps more than any soldering. Over 50 mA: find the car's fault first |
-| 2 | Module at 12 V, not joined to the car's wires | `rest probe 5 off`, GPS antenna unplugged | About 4 mA, 5.5 at most. 2 to 3 more if the voltage at the holder's + contact jumps | Over 5.5: a newer `esp-hal` before any rest in the car |
+| 2 | Module at 12 V, not joined to the car's wires | `rest probe 5 off`, GPS antenna unplugged | About 4 mA, 5.5 at most. 2 to 3 more if the voltage at the battery holder's + jumps | Over 5.5: a newer `esp-hal` before any rest in the car |
 | 3 | The same | `rest probe 5` with the modem connected. Read after the first minute | About 3 mA more than row 2 | **6 mA more, or over: [R88](build.md#optional-take-r88-out) may come out.** Less: leave it |
 | 4 | The same, only without the antenna wire. With it the antenna has no power between searches | GPS antenna plugged in | 4 to 5 mA more | Compare with the millivolts across R69 |
 | 5 | The same | Power off, take the LTE antenna off, power on. 10 min, no probe | Unknown. Write it down | Far over 40 mA: the search for a network needs a limit |

@@ -47,36 +47,37 @@ ul{margin:0;padding-left:1.1em}li{margin-bottom:6px}
 </div>
 <article>
 <h1>The case, opened up</h1>
-<p>The case is built around your own measurements. The place for the Waveshare board comes from the maker’s drawing until the real board is measured. The two halves open like a book along the bottom edge, so you never have to untangle, unplug or thread a wire.</p>
+<p>The case is built around your own measurements. The place for the Waveshare board comes from the maker’s 3D model until the real board is here. The two halves open like a book along the bottom edge, so you never have to untangle, unplug or thread a wire.</p>
 <div class="size"><div><b>170</b><span>mm wide</span></div><div><b>96</b><span>mm tall</span></div><div><b>72</b><span>mm deep</span></div></div>
 <h2>Where things go</h2>
 <ul>
-<li><b>Half against the knee plate:</b> the Waveshare board along the bottom, and the logic and driver boards side by side above it. The Waveshare board lies with its parts toward the plate and its modem end at the antenna opening, on two supports under two clamps.</li>
-<li><b>Half facing the engine:</b> the four relays, the power board, the spare fob, and the power converter along the top. The two new CAN boards lie on the relay clamp, and the MCP2515 sits on a shelf above the fob. The wire tangle goes beside that shelf, over the logic board.</li>
+<li><b>Half against the knee plate:</b> the Waveshare board at the lower left, parts up, with the USB port down and the antenna sockets left. The two CAN boards lie beside it in pockets marked ENG and BODY. The logic and driver boards sit side by side above them.</li>
+<li><b>Half facing the engine:</b> the four relays, the power board, the spare fob, and the power converter along the top. The MCP2515 sits on a shelf above the fob. The wire tangle goes beside that shelf, over the logic board.</li>
 <li>The thick relay and fuse wires leave on the left, side by side in one wide opening. The fuse 2, ground, OBD and sensor cables and the two antenna leads leave at the bottom. Every opening sits at the seam, so a cable is laid in before the case closes.</li>
+<li>The cabin sensor’s cable is clamped under a small saddle, so a pull never reaches the solder.</li>
 <li>The air slots are in the flat face toward the engine, behind and above the relays. That face prints flat on the bed.</li>
 </ul>
 <h2>Why it is stronger</h2>
 <ul>
 <li>No pins, pegs or loose spacers.</li>
-<li>Each of the 30 nuts in the two halves slides into its own slot in solid plastic, and the print never stops. The slot ends in a point, so the nut stops right under its bolt hole and cannot turn.</li>
-<li>Every board is held by bolts or by a thick bolted bar. The two new CAN boards have no holes, so they lie in pockets and one bar with foam holds both.</li>
+<li>All 32 nuts in the two halves are printed over: the printer pauses, you drop the nuts in, and the next layers close them in. They sit in solid plastic and cannot turn or fall out.</li>
+<li>Every board is held by bolts or by a thick bolted bar. The Waveshare board and the two CAN boards have no holes for M3, so they lie between stops under two clamps with foam.</li>
 <li>Where a bolt hole sits close to an edge, the hole is open to that edge, so no thin sliver is left to snap.</li>
 <li>The narrow teeth between the cable openings are gone. By calculation, the weakest piece that still stands on its own takes about 8 kg of push to snap.</li>
 </ul>
 <h2>Printing</h2>
-<p>Four Prusa MINI+ printers, 0.4 mm nozzles, PETG. The only support is a small one inside the USB hole, which you push out afterwards. The longest print sets the total: 4 h 51 min. No print pauses.</p>
+<p>Four Prusa MINI+ printers, 0.4 mm nozzles, PETG. The only support is a small one inside the USB hole, which you push out afterwards. The times are in the assembly instructions.</p>
 <ul>
-<li><b>Printer 1, front half:</b> 4 h 51 min.</li>
-<li><b>Printer 2, rear half:</b> 4 h 31 min.</li>
-<li><b>Printer 3, both spacers and the antenna block:</b> 1 h 31 min.</li>
-<li><b>Printer 4, clamps:</b> 1 h 27 min. The plain relay clamp and the two controller clamps in this file are not used.</li>
-<li><b>Any printer, parts for the CAN boards:</b> 48 min.</li>
-<li><b>Any printer, supports and clamps for the Waveshare board:</b> 49 min. Measure the board before you print them.</li>
+<li><b>Printer 1, front half:</b> one pause for 16 nuts.</li>
+<li><b>Printer 2, rear half:</b> a pause for 12 nuts, and one near the end for the 4 corner nuts.</li>
+<li><b>Printer 3, parts without nuts:</b> no pause.</li>
+<li><b>Printer 4, parts with nuts:</b> one pause for 10 nuts.</li>
 </ul>
+<h2>The cabin sensor</h2>
+<p>It gets its own small case, 66 × 31 × 24 mm, which is not in this picture. The board sits on one bolt, and a ribbed saddle holds the cable. Fix it with double-sided tape or two zip ties, in open cabin air and at least 30 cm from the module.</p>
 <h2>Antennas</h2>
 <ul>
-<li><b>LTE sticker:</b> it needs about 20 mm of distance from metal, and inside the case there is metal everywhere. So it sits on a solid block behind the case, 15 mm off its back face. Its cable is 120 mm long and needs 107 to 117 of that, so turn the cable end toward the antenna opening.</li>
+<li><b>LTE sticker:</b> it needs about 20 mm of distance from metal, and inside the case there is metal everywhere. So it sits on a solid block behind the case, 15 mm off its back face. Its cable is 120 mm long and needs about 105 of that, so turn the cable end toward the antenna opening.</li>
 <li><b>GPS:</b> an active antenna with its own cable. A thin adapter lead runs from the board through the opening at the bottom. The screw joint stays outside, and the antenna’s cable is tied to the OBD cable, so a pull never reaches the tiny socket.</li>
 <li>Both can only be proven with a signal test in the car.</li>
 </ul>
@@ -90,7 +91,7 @@ ul{margin:0;padding-left:1.1em}li{margin-bottom:6px}
 </ul>
 <h2>What only the real case can show</h2>
 <ul>
-<li>Whether the real Waveshare board fits. Its supports were drawn from the maker’s model and drawing.</li>
+<li>Whether the real Waveshare board fits. Its place was drawn from the maker’s 3D model.</li>
 <li>How well the two antennas receive in the car.</li>
 <li>How warm it gets, and whether anything rattles.</li>
 <li>Whether the case still goes in from below with the antenna block on, about 98 mm deep. The block comes off if it doesn’t.</li>
@@ -109,35 +110,35 @@ plate:['Knee plate','The steel plate in the car, about 296 × 197 mm and 1.5 mm 
 'left spacer':['Left spacer','A solid block, 28 mm wide, shaped to the back of the plate.'],
 'right spacer':['Right spacer','A solid block, 24 mm wide, shaped to the back of the plate.'],
 'mounting bolts':['Mounting bolts','Four black M3 × 20 bolts, from the driver’s side.'],
-'front half':['Front half','Sits against the spacers. 14 nuts slide into it.'],
-'rear half':['Rear half','Faces the engine. 16 nuts slide into it. The long slots let the relay heat out.'],
-'relay clamp':['Relay clamp','One thick plate over all four relays, held by three M3 × 30 bolts. It carries the two new CAN boards.'],
-'CAN bar':['CAN bar','Holds both new CAN boards. One end sits in a window, one M3 × 12 holds the other. Foam lies between the bar and the chips.'],
+'front half':['Front half','Sits against the spacers. 16 nuts are printed into it.'],
+'rear half':['Rear half','Faces the engine. 16 nuts are printed into it, 4 of them in the corners. The long slots let the relay heat out.'],
+'relay clamp':['Relay clamp','One thick plate over all four relays, held by three M3 × 30 bolts.'],
+'cable saddle':['Cable saddle','Presses the sensor cable into the groove of the right clamp. Two M3 × 12 hold it.'],
 shelf:['Shelf','Carries the MCP2515 above the fob. Two M3 × 30 go through it and the fob clamp.'],
-nuts:['Nuts','M3 nuts. Most slide in from the outer walls, four from inside, and six sit in the relay clamp, the shelf and the right support. They cannot turn, and their bolts hold them.'],
-bolts:['Bolts','They hold the clamps, the CAN bar and the MCP2515. All of them come from the black kit.'],
+nuts:['Nuts','M3 nuts. The printer pauses while they go in, then prints over them. Three sit in the shelf and two in the right clamp.'],
+bolts:['Bolts','They hold the clamps, the cable saddle and the MCP2515. All of them come from the black kit.'],
 'corner bolts':['Corner bolts','Four M3 × 30 bolts close the case.'],
-controller:['Waveshare board','The ESP32-S3-SIM7670G-4G. It lies parts side down, without its battery holder. The SIM and the antenna sockets can only be reached with the board out.'],
+controller:['Waveshare board','The ESP32-S3-SIM7670G-4G. It lies parts side up. There is room for its battery holder, but never fit a battery. The SIM goes in before the board is clamped.'],
 'logic board':['Logic board','Beside the driver board, because ten wires join the two.'],
 'driver board':['Driver board','Its relay wires leave at the top edge, the fob wires at the bottom edge.'],
 'power board':['Power board','Its cables leave straight through the bottom of the case.'],
-'engine CAN board':['Engine CAN board','New SN65HVD230 board without its terminal and header. It talks to the engine bus.'],
-'body CAN board':['Body CAN board','The same board for the body bus. It only listens.'],
+'engine CAN board':['Engine CAN board','SN65HVD230 board without its terminal and pins, in the pocket marked ENG. It talks to the engine bus.'],
+'body CAN board':['Body CAN board','The same board for the body bus, in the pocket marked BODY. It only listens.'],
 MCP2515:['MCP2515','Reads the body bus for the controller. Three M3 × 8 hold it. The hole beside VCC stays empty, because there is solder beside it.'],
 'power converter':['Power converter','Stands on its long edge along the top wall.'],
 'spare fob':['Spare fob','Two clamps hold its bare long edges, clear of its wires and the battery clip. The lower one has a roof, so loose wires cannot press a button.'],
 'antenna block':['Antenna block','A solid block behind the case. It keeps the LTE sticker 15 mm off the case, away from the metal inside. Two M3 × 12 bolts hold it.'],
 'LTE sticker':['LTE sticker','Goes on the flat back of the antenna block. Its cable runs along the bottom and into the antenna opening. It is only just long enough.'],
-'antenna leads':['Antenna leads','The thin leads of the GPS and LTE antennas. They come up at the modem end, pass between the bolt heads and leave through the opening at the bottom.'],
+'antenna leads':['Antenna leads','The thin leads of the GPS and LTE antennas. They start at the modem end and leave through the opening at the lower left of the front half.'],
+'sensor cable':['Sensor cable','Comes from the cabin sensor. The saddle takes every pull.'],
 'OBD cable':['OBD cable','Its jacket ends inside, over the low corner of the power board.'],
 wires:['Wires','Straight lines from joint to joint. The real wires are longer.'],
 upper_left_bracket:['Upper left bracket','Holds the plate. It limits the case on the left.'],
 lower_left_bracket:['Lower left bracket','Holds the plate.'],
 right_trim:['Black plastic trim','It limits the case on the right.']};
 for(const n of ['RUN','START','ACC','M'])INFO[n+' relay']=[n+' relay','The blades point up into open space, because the stiff red joint needs that room.'];
-for(const [n,t] of Object.entries({'board clamp, logic':'Holds the outer edge of the logic board.','board clamp, middle':'Holds the logic and driver boards where they meet.','board clamp, driver':'Holds the outer edge of the driver board.','power clamp, lower':'Holds the power board’s lower corner, clear of the cables.','power clamp, upper':'Holds the power board’s upper edge.','fob clamp':'Holds the fob’s lower edge and covers its buttons.','fob top clamp':'Holds the fob’s upper edge, between its wires.','buck clamp':'Keeps the power converter upright.','waveshare clamp, left':'Holds the low corner of the Waveshare board’s WiFi end. Its lip takes the pull of a USB plug.','waveshare clamp, right':'Holds the Waveshare board’s modem end. The antenna leads come up between its arms.'}))INFO[n]=['Clamp',t];
-for(const [n,t] of Object.entries({left:'Carries the Waveshare board’s WiFi end. It stands on the shelf in the lower left corner.',right:'Carries the Waveshare board’s modem end and the edge beside the USB port. Two nuts sit in it.'}))INFO['waveshare support, '+n]=['Support',t];
-const LABELS=[['Waveshare board','waveshare',[0,-35,-40]],['Logic board','logic',[55,8,-38]],['Driver board','driver',[-20,8,-38]],['Relays','relay',[-46,-12,-56],1],['CAN boards','can',[-12,-33,-46],1],['Power board','power',[30,-12,-52],1],['MCP2515, fob below','mcp',[76,-28,-44],1],['Knee plate','plate',[-95,-5,0]],['Antenna leads','gps',[-48,-66,-46]],['Black plastic trim','near',[146,20,-16]]].map(([t,k,at,rear])=>[t,k==='plate'||k==='near'?k:'boards',at,!!rear]);
+for(const [n,t] of Object.entries({'board clamp, logic':'Holds the outer edge of the logic board.','board clamp, middle':'Holds the logic and driver boards where they meet.','board clamp, driver':'Holds the outer edge of the driver board.','power clamp, lower':'Holds the power board’s lower corner, clear of the cables.','power clamp, upper':'Holds the power board’s upper edge.','fob clamp':'Holds the fob’s lower edge and covers its buttons.','fob top clamp':'Holds the fob’s upper edge, between its wires.','buck clamp':'Keeps the power converter upright.','waveshare clamp, left':'Holds the Waveshare board’s modem end, with foam under it.','waveshare clamp, right':'Holds the Waveshare board’s WiFi end and presses on the chips of both CAN boards, with foam under it. The sensor cable lies in its groove.'}))INFO[n]=['Clamp',t];
+const LABELS=[['Waveshare board','waveshare',[34,-36,-38]],['Logic board','logic',[55,8,-38]],['Driver board','driver',[-20,8,-38]],['Relays','relay',[-46,-12,-56],1],['CAN boards','can',[-42,-32,-38]],['Sensor cable','sense',[-34,-66,-42]],['Power board','power',[30,-12,-52],1],['MCP2515, fob below','mcp',[76,-28,-44],1],['Knee plate','plate',[-95,-5,0]],['Antenna leads','gps',[75,-66,-44]],['Black plastic trim','near',[146,20,-16]]].map(([t,k,at,rear])=>[t,k==='plate'||k==='near'?k:'boards',at,!!rear]);
 const LAYERS=[['case','Case',true],['boards','Boards',true],['clamps','Clamps',true],['wires','Wires',false],['plate','Knee plate',false],['near','Car parts nearby',false]];
 const VIEWS=[['From behind',[-.12,.22,-1]],['Driver side',[.3,.3,1]],['From above',[0,1,-.12]],['From the side',[1,.1,-.2]]];
 const on=Object.fromEntries(LAYERS.map(l=>[l[0],l[2]]));let view=0,apart=1;

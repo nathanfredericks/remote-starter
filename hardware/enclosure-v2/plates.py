@@ -1,12 +1,14 @@
 """Print files for four Prusa MINI+ printers: one 3MF project and one G-code file per printer, in print/.
 Every part also goes to print/parts/ as STL, in print position, and as STEP.
 
-Every G-code file is read back: the slicer must have no warnings, it must never pause, every nut slot in the halves and in the Waveshare board's support must be open, big enough and covered, and it must stay on the bed. Nothing is sent to a printer.
+Nuts are printed over: the print pauses, the nuts go into their pockets, and the next layers close them in. The pauses are part of the files.
+Every G-code file is read back: it must pause at the planned heights and nowhere else, every nut pocket must be open, big enough and covered,
+the slicer must have no warnings, and it must stay on the bed. Nothing is sent to a printer.
 
-    python plates.py [1 2 3 4 5]
-    RSTART_CASE_BOARD=waveshare python plates.py 6
+    python plates.py [1 2 3 4]
 """
 from concurrent.futures import ThreadPoolExecutor
+from functools import cache
 from math import dist
 from pathlib import Path
 import json
@@ -17,7 +19,6 @@ import sys
 import tempfile
 import zipfile
 
-import cadquery as cq
 import numpy as np
 import trimesh
 
@@ -25,11 +26,13 @@ import case_plan as plan
 import concept as K
 import layout as L
 import plate
+import sensor_case as S
 
 CLI = "/Applications/PrusaSlicer.app/Contents/MacOS/PrusaSlicer"
 PROFILES = Path.home() / "Library/Application Support/PrusaSlicer"
 OUT = Path(__file__).with_name("print")
 BED = 180
+GAP = EDGE = 5                              # least room between parts, and to the edge of the bed
 FILAMENT = np.pi * 1.75 ** 2 / 4
 PRESETS = {"printer": "Original Prusa MINI & MINI+ Input Shaper", "material": "Generic PETG @MINIIS", "print": "0.20mm SPEED @MINIIS 0.4"}
 SETTINGS = {
@@ -45,23 +48,20 @@ FASTER = {f"{line}-extrusion-width": .55 for line in ("perimeter", "external-per
 }
 CHANGES = {1: FASTER, 2: FASTER}        # printer: settings that differ from SETTINGS
 SWITCHES = ["--no-support-material", "--no-binary-gcode", "--avoid-crossing-perimeters", "--only-retract-when-crossing-perimeters", "--wipe"]
-TURN = {"fob clamp": 180, "buck clamp": 180, "waveshare clamp, right": 180, "waveshare clamp, left": -90}          # degrees about X, for what does not print as drawn
-
-# printer: {part: (left, front edge on the bed, quarter turns)}
-PLATES = {
-    1: {"front half": (5, 42, 0)},
-    2: {"rear half": (5, 42, 0)},
-    3: {"antenna block": (35, 120, 0), "left spacer": (55, 40, 0), "right spacer": (97, 40, 0)},
-    4: {"plain relay clamp": (15, 112, 0), "fob clamp": (138, 85, 0), "board clamp, logic": (30, 58, 0), "board clamp, middle": (50, 62, 0),
-        "board clamp, driver": (69, 58, 0), "controller clamp, left": (90, 66, 0), "controller clamp, right": (117, 66, 0),
-        "buck clamp": (30, 30, 0), "power clamp, upper": (72, 32, 0), "power clamp, lower": (122, 36, 0), "fob top clamp": (143, 34, 0)},
-    5: {"relay clamp": (30, 95, 0), "CAN bar": (112, 95, 0), "shelf": (50, 45, 0)},             # for the CAN boards. This relay clamp takes the place of the plain one
-    6: {"relay clamp": (20, 100, 0), "waveshare clamp, right": (95, 100, 0), "CAN bar": (140, 100, 0),          # the Waveshare board's parts with those of plate 5
-        "waveshare support, right": (20, 55, 0), "shelf": (75, 48, 0), "waveshare support, left": (124, 55, 0), "waveshare clamp, left": (147, 60, 0)},
+TURN = {"fob clamp": 180, "buck clamp": 180, "waveshare clamp, left": 180}          # degrees about X, for what does not print as drawn
+PLATES = {                                 # printer: its parts
+    1: ["front half"],
+    2: ["rear half"],
+    3: ["antenna block", "left spacer", "right spacer", "relay clamp", "fob clamp", "buck clamp", "fob top clamp",
+        "board clamp, logic", "board clamp, middle", "board clamp, driver", "power clamp, lower", "power clamp, upper",
+        "waveshare clamp, left", "cable saddle", "sensor lid", "sensor saddle"],
+    4: ["waveshare clamp, right", "shelf", "sensor base"],                 # with nuts, and what does not fit on plate 3
 }
-NAMES = {1: "printer-1-front-half", 2: "printer-2-rear-half", 3: "printer-3-spacers-antenna-block", 4: "printer-4-clamps", 5: "extra-can-parts",
-         6: "waveshare-and-can-parts"}
+HALF_AT = (5, 42, 0)                       # left, front edge on the bed, quarter turns. pack() places the parts of plates 3 and 4
+PAUSES = {1: [L.PAUSE_1], 2: [L.PAUSE_1, L.PAUSE_2], 4: [L.PAUSE_SMALL]}          # the layer that ends here is the last one before the nuts go in
+NAMES = {1: "printer-1-front-half", 2: "printer-2-rear-half", 3: "printer-3-parts-without-nuts", 4: "printer-4-parts-with-nuts"}
 
+TURNS = 6.35                               # a nut can turn in a pocket this wide
 SPACER_BOLT = 5.75                         # plastic under the head of the M3x12 that holds a spacer on the case
 
 
@@ -75,47 +75,113 @@ def spacer(side):
     return trimesh.boolean.difference([block, *tools], engine="manifold")
 
 
-def ours(name):
-    """Whether this part belongs to the chosen controller board. The spacers and the plain relay clamp are not in concept.BUILD."""
-    return name in K.BUILD or name.endswith("spacer") or name == "plain relay clamp"
-
-
 def solid(name):
-    return K.relay_clamp(plain=True).val() if name == "plain relay clamp" else K.load(name)
+    return S.BUILD[name]().val() if name in S.BUILD else K.load(name)
 
 
-def mesh(name):
-    """The part as it lies on the bed, its lower left corner at 0, 0."""
+@cache
+def lying(name):
+    """The part as it lies on the bed, its lower left corner at 0, 0, and the matrix that moves it there from the frame it is drawn in."""
     if name.endswith("spacer"):
         m = spacer(name.split()[0])
     else:
-        shape = solid(name)
-        if name in TURN:
-            shape = shape.rotate(cq.Vector(), cq.Vector(1, 0, 0), TURN[name])
-        points, faces = shape.tessellate(.01, .1)
+        points, faces = solid(name).tessellate(.01, .1)
         m = trimesh.Trimesh([p.toTuple() for p in points], faces)
-    m.apply_translation(-m.bounds[0])
     if not m.is_watertight:
         raise ValueError(f"{name} is not watertight")
-    return m
+    return moved(m, trimesh.transformations.rotation_matrix(np.radians(TURN.get(name, 0)), (1, 0, 0)), (0, 0))
+
+
+def moved(m, matrix, corner):
+    """A copy of a mesh turned by a matrix, with its lower left corner at a place on the bed, and the whole matrix."""
+    m = m.copy()
+    m.apply_transform(matrix)
+    shift = trimesh.transformations.translation_matrix((*corner, 0) - m.bounds[0])
+    m.apply_transform(shift)
+    return m, shift @ matrix
+
+
+def mesh(name):
+    return lying(name)[0].copy()
+
+
+def pack(names):
+    """{name: (left, front edge, quarter turns)} of the parts that fit on one bed, and the names of those that do not.
+    Each part goes as far to the front, then to the left, as it can. Of a few orders the one that leaves out the least counts."""
+    size = {n: lying(n)[0].extents[:2] for n in names}
+
+    def attempt(order):
+        spots, boxes = {}, []
+        for n in order:
+            free = []
+            for turns in (0, 1):
+                w, d = size[n][::-1] if turns else size[n]
+                for x in [EDGE] + [b[2] + GAP for b in boxes]:
+                    for y in [EDGE] + [b[3] + GAP for b in boxes]:
+                        if max(x + w, y + d) <= BED - EDGE and all(x >= b[2] + GAP or x + w + GAP <= b[0] or y >= b[3] + GAP or y + d + GAP <= b[1] for b in boxes):
+                            free.append((y + d, x, y, turns, x + w))
+            if free:
+                back, x, y, turns, right = min(free)
+                spots[n] = (x, y, turns)
+                boxes.append((x, y, right, back))
+        left = [n for n in names if n not in spots]
+        return sum(np.prod(size[n]) for n in left), max((b[3] for b in boxes), default=0), spots, left
+
+    orders = [sorted(names, key=lambda n: (-key(size[n]), n)) for key in (max, min, np.prod, sum)]
+    return min(map(attempt, orders), key=lambda a: a[:2])[2:]
+
+
+@cache
+def places():
+    """{printer: {part: place}}. Parts without nuts that do not fit on plate 3 go to plate 4."""
+    third, extra = pack(PLATES[3])
+    fourth, left = pack(PLATES[4] + extra)
+    if extra:
+        print("moved from plate 3 to plate 4:", ", ".join(extra), flush=True)
+    if left:
+        raise SystemExit(f"does not fit on plates 3 and 4: {', '.join(left)}")
+    return {3: third, 4: fourth}
+
+
+def placed(number):
+    """[(name, mesh, matrix)] of one plate, on the bed."""
+    spots = {PLATES[number][0]: HALF_AT} if number in (1, 2) else places()[number]
+    out = []
+    for name, (x, y, turns) in spots.items():
+        m, matrix = lying(name)
+        m, turn = moved(m, trimesh.transformations.rotation_matrix(turns * np.pi / 2, (0, 0, 1)), (x, y))
+        out.append((name, m, turn @ matrix))
+    return out
 
 
 def laid_out(number):
     """[(name, mesh)] of one plate, on the bed."""
+    return [p[:2] for p in placed(number)]
+
+
+def nuts_on(parts):
+    """[(part, x, y, underside)] of every nut pocket on a plate, on the bed."""
     out = []
-    for name, (x, y, turns) in PLATES[number].items():
-        m = mesh(name)
-        m.apply_transform(trimesh.transformations.rotation_matrix(turns * np.pi / 2, (0, 0, 1)))
-        m.apply_translation((x, y, 0) - m.bounds[0])
-        out.append((name, m))
+    for part, x, y, z in [(f"{side} half", *at) for side, *at in K.nuts()] + K.bracket_nuts() + S.nuts():
+        for name, _, matrix in parts:
+            if name == part:
+                a, b = trimesh.transform_points([(x, y, z), (x, y, z + L.POCKET_H)], matrix)
+                if dist(a[:2], b[:2]) > .01:
+                    raise ValueError(f"{name}: the nut at {x:.1f}, {y:.1f} does not lie flat")
+                out.append((name, *a[:2], round(min(a[2], b[2]), 3)))
     return out
 
 
-def support_zones(number):
-    """Boxes (low corner, high corner) on the bed that get support: only the roof of the USB opening, 13 wide. Nothing may end up in a nut slot."""
+def at_pause(nuts, z):
+    """The nuts that go in at one pause."""
+    return [n for n in nuts if abs(n[3] + L.POCKET_H - z) < .01]
+
+
+def support_zones(number, parts):
+    """Boxes (low corner, high corner) on the bed that get support: only the roof of the USB opening, 13 wide. Nothing may end up in a nut pocket."""
     if number != 1:
         return []
-    ox, oy, _ = PLATES[1]["front half"]
+    ox, oy = parts[0][2][:2, 3]
     x, z, w, h = L.USB
     return [((ox + x - w / 2 - 1, oy - 1, z), (ox + x + w / 2 + 1, oy + L.WALL + 1, z + h / 2 + 1))]
 
@@ -127,8 +193,9 @@ def with_support(config):
     return [f"{key} = {on.get(key, value)}" for key, value in (line.split(" = ", 1) for line in config)]
 
 
-def write_project(path, parts, config, zones=()):
-    """A PrusaSlicer project: the parts where they lie, the settings, and the support zones as part of the first object."""
+def write_project(path, parts, config, zones=(), pauses=()):
+    """A PrusaSlicer project: the parts [(name, mesh)] where they lie, the settings, the support zones as part of the first object,
+    and the pauses [(height, number of nuts)]. A pause comes before the layer it is written at, so that is the layer above the nuts."""
     objects, items, names = [], [], []
     for i, (name, m) in enumerate(parts, 1):
         last, zone = len(m.faces) - 1, ""
@@ -157,6 +224,9 @@ def write_project(path, parts, config, zones=()):
         "Metadata/Slic3r_PE_model.config": head + f'<config>{"".join(names)}</config>',
         "Metadata/Slic3r_PE.config": "; generated by PrusaSlicer 2.9.6\n" + "".join(f"; {line}\n" for line in config),
     }
+    codes = "".join(f'<code print_z="{z + L.LAYER:.2f}" type="1" extruder="1" color="" extra="Put in {n} nuts, then continue" gcode="M601"/>' for z, n in pauses)
+    if codes:
+        files["Metadata/Prusa_Slicer_custom_gcode_per_print_z.xml"] = head + f'<custom_gcodes_per_print_z bed_idx="0">{codes}<mode value="SingleExtruder"/></custom_gcodes_per_print_z>'
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
         for name, text in files.items():
             z.writestr(name, text)
@@ -194,16 +264,19 @@ def along(start, end, move, centre):
 
 
 def read_back(path):
-    """Layers of a G-code file as {top z: [(x0, y0, x1, y1, width)] of printed lines}, the number of pauses, and the slicer's own numbers.
-    Support is kept apart, as facts["support"]."""
-    layers, support, pauses, facts = {}, [], 0, {}
-    in_support = False
+    """Layers of a G-code file as {top z: [(x0, y0, x1, y1, width)] of printed lines}, the pauses [(height, minutes since the start)],
+    and the slicer's own numbers. Support is kept apart, as facts["support"]."""
+    layers, support, pauses, facts = {}, [], [], {}
+    in_support, start, left = False, None, 0
     x = y = z = 0.0
     for line in path.open():
         if line.startswith(";Z:"):
             z = float(line[3:])
         elif line.startswith("M601"):
-            pauses += 1
+            pauses.append((round(max(layers, default=0), 2), (start or 0) - left))
+        elif line.startswith("M73 P"):
+            left = int(re.search(r" R(\d+)", line)[1])
+            start = left if start is None else start
         elif line[:3] in ("G1 ", "G0 ", "G2 ", "G3 "):
             p = {k: float(v) for k, v in re.findall(r"([XYEIJ])(-?\d*\.?\d+)", line)}
             a, b = p.get("X", x), p.get("Y", y)
@@ -235,57 +308,59 @@ def nearest(lines, x, y):
     return (np.hypot(*((a + d * t[:, None]) - (x, y)).T) - p[:, 4] / 2).min()
 
 
-def check(number, layers, pauses, support=()):
-    """Problems of one G-code file, and the narrowest nut slot it leaves."""
-    bad, narrow = [], None
-    if pauses:
-        bad.append(f"{pauses} pauses")
-    lines = np.vstack([np.array(v) for z, v in layers.items() if z > 0])
+def check(nuts, planned, zones, layers, pauses, support=()):
+    """Problems of one G-code file, and the narrowest nut pocket it leaves. The nuts are those of nuts_on()."""
+    bad, flats = [], []
+    if [z for z, _ in pauses] != planned:
+        bad.append(f"pauses at {[z for z, _ in pauses]}, planned {planned}")
+    bad += [f"no nuts for the pause at {z}" for z in planned if not at_pause(nuts, z)]
     # the purge line of the start code lies outside the parts, at the front edge
     part = np.vstack([np.array(v) for z, v in layers.items() if z > L.LAYER])
     if part[:, :4].min() < 1 or part[:, :4].max() > BED - 1:
         bad.append(f"leaves the bed: {part[:, :4].min():.1f} to {part[:, :4].max():.1f}")
-    zones = support_zones(number)
     if bool(zones) != bool(len(support)):
         bad.append("support missing" if zones else "support where none belongs")
     for (x0, y0, _), (x1, y1, _) in zones:
         if len(support) and (support[:, [0, 2]].min() < x0 - 1 or support[:, [0, 2]].max() > x1 + 1 or support[:, [1, 3]].min() < y0 - 1 or support[:, [1, 3]].max() > y1 + 1):
             bad.append("support outside the USB opening")
-    holder = {1: "front half", 2: "rear half", 6: "waveshare support, right"}.get(number)
-    if holder:
-        side, nuts = ("rear" if number == 2 else "front"), (K.bracket_nuts() if number == 6 else K.nuts())
-        low, (ox, oy, _) = K.load(holder).BoundingBox(), PLATES[number][holder]
-        ox, oy = ox - low.xmin, oy - low.ymin
-        spots = [(x + ox, y + oy, z - low.zmin) for s, x, y, z, _ in nuts if s == side]
-        flats = []
-        for x, y, z in spots:
-            inside = [v for k, v in layers.items() if z + .01 < k <= z + L.POCKET_H + .01]
-            if len(inside) != round(L.POCKET_H / L.LAYER):
-                bad.append(f"nut at {x:.0f}, {y:.0f}: {len(inside)} open layers")
-            flats.append(2 * min(nearest(v, x, y) for v in inside))
-            roof = [v for k, v in layers.items() if z + L.POCKET_H + .01 < k <= z + L.POCKET_H + L.LAYER + .01]
-            if nearest(roof[0], x, y) > L.POCKET_AF / 2:
-                bad.append(f"nut at {x:.0f}, {y:.0f} is not covered")
-        narrow = min(flats)
-        if narrow < L.NUT_AF:
-            bad += [f"the nut slot at {x - ox:.0f}, {y - oy:.0f}, {z} is only {f:.2f} wide" for (x, y, z), f in zip(spots, flats) if f < L.NUT_AF]
-    return bad, narrow, len(lines)
+    for name, x, y, z in nuts:
+        nut, top = f"{name}, nut at {x:.0f}, {y:.0f} on the bed, {z:.2f} high:", z + L.POCKET_H
+        if not any(abs(top - p) < .01 for p in planned):
+            bad.append(f"{nut} no pause at its top, {top:.2f}")
+        inside = [v for k, v in layers.items() if z + .01 < k <= top + .01]
+        if len(inside) != round(L.POCKET_H / L.LAYER):
+            bad.append(f"{nut} {len(inside)} open layers")
+            continue
+        flat = 2 * min(nearest(v, x, y) for v in inside)
+        flats.append(flat)
+        if not L.NUT_AF <= flat < TURNS:
+            bad.append(f"{nut} the pocket is {flat:.2f} wide")
+        # over the nut the first layer leaves a slot as wide as the bolt, and the third only the bolt hole, which may be open toward one side
+        roof = [v for k, v in sorted(layers.items()) if k > top + .01][:3]
+        ring = [(x + 2.4 * np.cos(a), y + 2.4 * np.sin(a)) for a in np.arange(12) * np.pi / 6]
+        if len(roof) < 3 or nearest(roof[0], x, y) > L.BOLT_HOLE / 2 + .4 or sum(nearest(roof[2], *p) > .1 for p in ring) > 3:
+            bad.append(f"{nut} not covered")
+    return bad, min(flats, default=None)
 
 
 def make(number):
     project, code = OUT / f"{NAMES[number]}.3mf", OUT / f"{NAMES[number]}.gcode"
+    parts, planned = placed(number), PAUSES.get(number, [])
+    nuts, zones = nuts_on(parts), support_zones(number, parts)
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
-        config, zones = profiles(number, work), support_zones(number)
-        write_project(project, laid_out(number), with_support(config) if zones else config, zones)
+        config = profiles(number, work)
+        write_project(project, [p[:2] for p in parts], with_support(config) if zones else config, zones, [(z, len(at_pause(nuts, z))) for z in planned])
         said = run(work, "--dont-arrange", "--export-gcode", "-o", code, project)
     layers, pauses, facts = read_back(code)
     support = facts.pop("support")
-    bad, narrow, _ = check(number, layers, pauses, support)
+    bad, narrow = check(nuts, planned, zones, layers, pauses, support)
     warning = re.search(r"print warning: (.*?)(?=\n\d+ =>)", said, re.S)
     if warning:
         bad.append(" ".join(warning[1].split()))
-    return number, {**facts, "layers": len([z for z in layers if z > 0]), "narrowest nut slot": narrow and round(narrow, 2),
+    return number, {**facts, "layers": len([z for z in layers if z > 0]),
+                    "pauses": [{"height": z, "nuts": len(at_pause(nuts, z)), "after": f"{m // 60}h {m % 60}m"} for z, m in pauses],
+                    "narrowest nut pocket": narrow and round(float(narrow), 2),
                     "support from Z": [round(float(v), 2) for v in (support[:, 4].min(), support[:, 4].max())] if len(support) else None, "problems": bad}
 
 
@@ -293,7 +368,7 @@ def save_parts(number):
     """STL as printed, and STEP as drawn, of every part of one plate. The spacers follow the plate's shape, so they are STL only."""
     folder = OUT / "parts"
     folder.mkdir(parents=True, exist_ok=True)
-    for name in PLATES[number]:
+    for name, _ in laid_out(number):
         base = name.replace(",", "").replace(" ", "-")
         mesh(name).export(folder / f"{base}.stl")
         if not name.endswith("spacer"):
@@ -302,11 +377,16 @@ def save_parts(number):
 
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
-    whole = [n for n, parts in PLATES.items() if all(map(ours, parts))]
-    pick = [int(a) for a in sys.argv[1:]] or whole
-    if not set(pick) <= set(whole):
-        raise SystemExit(f"for {L.BOARD} there are only plates {sorted(whole)}")
+    pick = [int(a) for a in sys.argv[1:]] or list(PLATES)
+    known, failed = {n for parts in PLATES.values() for n in parts}, False
+    strangers = (set(K.BUILD) | set(S.BUILD) | {n[0] for n in K.bracket_nuts() + S.nuts()}) - known
+    if strangers:
+        raise SystemExit(f"on no plate: {', '.join(sorted(strangers))}")
+    if {3, 4} & set(pick):
+        places()
     with ThreadPoolExecutor(2) as pool:
         for n, facts in pool.map(make, pick):
             print(NAMES[n], json.dumps(facts), flush=True)
             save_parts(n)
+            failed |= bool(facts["problems"])
+    sys.exit(failed)
